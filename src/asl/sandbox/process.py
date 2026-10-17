@@ -378,18 +378,28 @@ class ProcessSandbox:
                 "Use egress='resource_only' for non-network work, or run under a VM."
             )
         if egress == EGRESS_MEDIATED:
-            raise SandboxRefusal(
-                "Mediated egress is not implemented in the process backend: without a "
-                "prepared veth/tap route to the gateway, a namespaced child cannot reach "
-                "the proxy at all, so claiming mediation would be a false guarantee. "
-                "Lands with the P1 mediated channel; use EGRESS_DENY for now.")
+            # Mediated egress is: no IP route at all, plus one reachable local
+            # socket to the gateway (`asl.egress.channel`). A unix socket is a
+            # filesystem object, so it stays reachable from a network-namespaced
+            # child; there is no IP path for anything else.
+            if not self.caps.can_deny_egress():
+                raise SandboxRefusal(
+                    "Mediated egress cannot be built without bubblewrap or "
+                    "'unshare --net' (Linux/WSL2): the child would keep a direct "
+                    "IP route, so mediation would be a false guarantee.")
+            if not proxy_url:
+                raise SandboxRefusal(
+                    "Mediated egress needs the gateway channel address "
+                    "(proxy_url); without it the sandbox would have no door out "
+                    "and no honest way to say so.")
+            if self.caps.bubblewrap:
+                return egress, True, self._bwrap_prefix(proxy_url)
+            return egress, True, ["unshare", "--net", "--"]
         if egress == EGRESS_RESOURCE_ONLY:
             return egress, False, []
         raise SandboxRefusal(f"Unknown egress mode: {egress}")
 
     def _bwrap_prefix(self, proxy_url: Optional[str]) -> List[str]:
-        if proxy_url:
-            raise SandboxRefusal("bubblewrap proxy routes are not built yet.")
         return [
             "bwrap", "--die-with-parent", "--unshare-all", "--unshare-net",
             "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",

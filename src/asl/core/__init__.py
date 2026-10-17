@@ -1,13 +1,15 @@
 """The trusted core (TCB) of the Agent Safety Layer.
 
 Everything in this package is trusted; everything outside it is not. The core
-exposes exactly three primitives and nothing else:
+exposes exactly four primitives and nothing else:
 
 * **capability tokens** (:mod:`asl.core.tokens`) — a signed grant for one action,
   single-use, verified fail-closed;
 * **the audit chain** (:mod:`asl.core.audit`) — append-only and tamper-evident,
   with an exportable signed checkpoint;
-* **kill-state storage** (:mod:`asl.core.killstate`) — the halt flag, fail-closed.
+* **kill-state storage** (:mod:`asl.core.killstate`) — the halt flag, fail-closed;
+* **kill paths and cascade** (:mod:`asl.core.kill`) — four independent ways to
+  halt a run and the cascade they all run through.
 
 :mod:`asl.core.canonical` is the shared canonical-JSON primitive those three
 build on. The package imports only the standard library and itself: no network,
@@ -39,6 +41,23 @@ from asl.core.killstate import (
     KillStateStore,
     SqliteKillStateStore,
 )
+from asl.core.kill import (
+    KILL_BUDGET,
+    KILL_HUMAN,
+    KILL_LEASE,
+    KILL_PATHS,
+    KILL_POLICY,
+    Budget,
+    DeadManLease,
+    HumanSwitch,
+    KillController,
+    KillError,
+    KillEvent,
+    KillSignal,
+    KillWatcher,
+    PolicyGate,
+    ProcessRegistry,
+)
 from asl.core.tokens import (
     CapabilityToken,
     ClockRollbackError,
@@ -48,6 +67,7 @@ from asl.core.tokens import (
     ReplayError,
     SignatureError,
     BindingError,
+    RevokedError,
     SqliteConsumptionStore,
     StoreError,
     TokenAuthority,
@@ -75,6 +95,7 @@ __all__ = [
     "ClockRollbackError",
     "ReplayError",
     "StoreError",
+    "RevokedError",
     "SqliteConsumptionStore",
     "core_key_path",
     "load_or_create_signing_key",
@@ -93,4 +114,20 @@ __all__ = [
     "KillStateStore",
     "InMemoryKillStateStore",
     "SqliteKillStateStore",
+    # kill paths and cascade
+    "KILL_POLICY",
+    "KILL_LEASE",
+    "KILL_BUDGET",
+    "KILL_HUMAN",
+    "KILL_PATHS",
+    "KillError",
+    "KillSignal",
+    "KillEvent",
+    "KillController",
+    "KillWatcher",
+    "ProcessRegistry",
+    "PolicyGate",
+    "Budget",
+    "DeadManLease",
+    "HumanSwitch",
 ]

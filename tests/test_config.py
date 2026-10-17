@@ -53,6 +53,22 @@ def test_config_has_safe_defaults() -> None:
     assert config.docker_timeout_seconds > 0
 
 
+def test_config_budget_limits_map_onto_the_kill_path_budget() -> None:
+    """The configured run limits are a valid Budget and fire when reached (P1b, I11)."""
+    from asl.core.kill import Budget
+
+    config = ASLConfig()
+    budget = Budget(
+        max_steps=config.run_max_steps,
+        max_seconds=config.run_max_seconds,
+        max_spend=config.run_max_spend,
+    )
+    assert budget.check() is None  # nothing charged yet
+    budget.charge_step(config.run_max_steps)
+    signal = budget.check()
+    assert signal is not None and signal.path == "budget"
+
+
 def test_config_no_network_on_load(monkeypatch: pytest.MonkeyPatch) -> None:
     """Verify initializing configuration makes zero external network calls."""
     mock_connect = MagicMock()

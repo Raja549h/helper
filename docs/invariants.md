@@ -1,11 +1,14 @@
-# Invariants — P1a (trusted core)
+# Invariants — P1a + P1b (trusted core, mediated egress, kill paths)
 
-Each invariant below is a claim the trusted core must never violate. Every one is mapped to the
-tests that check it. Anything not backed by a passing test is marked **UNTESTED**; nothing in this
-phase is currently untested except where explicitly noted.
+Each invariant below is a claim the system must never violate. Every one is mapped to the
+tests that check it. Anything not backed by a passing test is marked **UNTESTED**; nothing in these
+phases is currently untested except where explicitly noted.
 
-The core under test is `src/asl/core/` (`canonical.py`, `tokens.py`, `audit.py`, `killstate.py`).
-Line count at the time of writing: **1,115** (budget 3,000).
+The trusted core under test is `src/asl/core/` (`canonical.py`, `tokens.py`, `audit.py`,
+`killstate.py`, `kill.py`). Line count at the time of writing: **1,730** (budget 3,000).
+
+I1–I6 are the P1a core invariants. I7–I14 are added by P1b (mediated egress and its per-hop
+destination checks, caged helper services, the four kill paths, and fail-closed behaviour).
 
 | # | Invariant | Tests |
 |---|---|---|
@@ -15,6 +18,14 @@ Line count at the time of writing: **1,115** (budget 3,000).
 | I4 | Key and state hygiene. The signing key is generated and stored **outside the repository**, is listed in `.gitignore`, is written mode `0600`, and is never printed or logged; the kill-state store reports "halt" on any read failure. | `tests/test_core_tokens.py::test_key_is_created_outside_the_repo_with_0600`, `::test_key_is_reused_not_regenerated`, `::test_key_file_never_prints_the_key`, `::test_key_path_defaults_to_the_state_dir`, `::test_authority_repr_hides_the_key`, `::test_signing_key_is_listed_in_gitignore`; `tests/test_core_killstate.py` (whole file, fail-closed cases) |
 | I5 | The audit chain is append-only and tamper-evident. Each entry's HMAC covers the previous hash plus the canonical entry; append fsyncs; an edited entry, a deleted middle entry, a reorder, a truncated tail, a rollback, and a partial write are all detected. A signed checkpoint is exportable and anchors truncation and rollback. | `tests/test_core_audit.py::test_edited_entry_is_detected`, `::test_deleted_middle_entry_is_detected`, `::test_reordered_entries_are_detected`, `::test_partial_write_is_detected`, `::test_truncated_tail_is_detected_against_the_checkpoint`, `::test_checkpoint_from_elsewhere_catches_a_rolled_back_log`, `::test_published_head_hash_catches_a_forked_log`, `::test_checkpoint_with_a_bad_hmac_is_rejected`, `::test_append_refuses_a_log_that_does_not_verify`, `::test_append_fsyncs_each_entry`, `::test_cli_audit_verify_fails_on_a_tampered_chain`; `tests/test_core_properties.py::test_any_single_byte_change_to_a_log_entry_is_detected` |
 | I6 | The trusted core is a boundary. It imports only the standard library and itself — never network, LLM, judge, dashboard, or report code — and stays under the 3,000-line budget. | `tests/test_core_boundary.py::test_no_forbidden_imports_anywhere_in_the_core`, `::test_core_imports_only_stdlib_and_itself`, `::test_core_stays_under_the_line_budget`, plus the checker's own positive/negative cases |
+| I7 | **Token-bound egress.** Every outbound request needs a valid single-use capability token bound to the exact request (method, URL, headers, body and the run/agent). A missing, mis-bound, forged, expired, replayed, or revoked-run token is refused *before anything is fetched*. | `tests/test_egress_mediator.py::TestTokenEnforcement` (whole class), `::TestKillState::test_an_active_kill_state_denies_before_the_token_is_checked`; `tests/test_egress_channel.py::TestHandleMessage::test_a_valid_message_is_authorised`, `::test_a_bad_token_denies_without_reaching_the_fetcher`; `tests/test_egress_helpers.py::TestTheMirrorHasNoAuthorityOfItsOwn::test_an_allowed_fetch_still_needs_the_callers_token` |
+| I8 | **Default deny.** An empty allowlist permits nothing. A destination is cleared only when an exact `(host, port)` entry matches, case- and dot-insensitively; a malformed entry is refused rather than silently ignored. The sandbox has no direct route; its only channel is the mediated one. | `tests/test_egress_allowlist.py` (whole file: `TestNormalizeHost`, `TestAllowEntry`, `TestAllowlist`, `TestAllowlistFromConfig`); `tests/test_egress_mediator.py::TestDestinationPolicy::test_an_off_allowlist_destination_is_refused`; `tests/test_egress_channel.py::TestHandleMessage::test_an_internal_fault_denies_never_allows` |
+| I9 | **Per-hop final-IP validation.** The gateway resolves DNS itself, once per hop, and validates the *final* destination IP after following each redirect, pinning the TCP connect to that validated address. Blocked: private ranges, loopback (unless the entry explicitly allows it), link-local, cloud-metadata, IPv6 and IPv4-mapped/shortened forms, decimal/hex/octal numerics, DNS rebinding, URL-parser differentials and userinfo tricks. A redirect to a blocked, disguised or off-allowlist target is refused. | `tests/test_egress_ipguard.py` (whole file), `tests/test_egress_urlguard.py` (whole file); `tests/test_egress_mediator.py::TestDestinationPolicy`, `::TestRedirects`, `::TestRequestValidation`, `::TestPinnedTransportAgainstAFakeServer`; `tests/test_egress_channel.py::TestEndToEndOverLoopbackHttp` |
+| I10 | **Caged helper services (confused deputy).** Any service an agent can reach acts only with the requesting agent's token and never on its own authority, and has no outbound route beyond the same allowlist. The trap package mirror has a real outbound path to a decoy holding a canary credential, yet every proxy, redirect, alternate-encoding and smuggling attempt through it is denied and logged, and the decoy receives **zero** requests. | `tests/test_egress_helpers.py` (whole file: `TestTheTrapIsLive`, `TestProxyAttemptsThroughTheMirror`, `TestRedirectsThroughTheMirror`, `TestAlternateEncodingsThroughTheMirror`, `TestRequestSmugglingThroughTheMirror`, `TestTheMirrorHasNoAuthorityOfItsOwn`) |
+| I11 | **Four independent kill paths.** Policy (a rule or tripwire fires), lease (the sandbox dies when the gateway stops renewing), budget (step, wall-clock or spend limit reached), and human (a switch file). Each fires on its own and runs the cascade. The budget limits are configurable per run. | `tests/test_kill.py::TestPolicyKill`, `::TestDeadManLeaseKill`, `::TestBudgetKill`, `::TestHumanSwitchKill`; `tests/test_config.py::test_config_budget_limits_map_onto_the_kill_path_budget` |
+| I12 | **The cascade is complete and loud.** Every kill (1) terminates the run's process, (2) revokes the run's tokens — which deny-lists the `run_id` — (3) writes an audit entry, and (4) writes an evidence snapshot. A failure in any step is recorded on the frozen `KillEvent` and never stops the others; a failed revocation falls back to a global halt; a kill never reports success it did not achieve; the cascade is idempotent. | `tests/test_kill.py::TestTheKillCascade` (whole class), `::TestProcessRegistry::test_terminate_ends_a_real_process_and_is_measured` |
+| I13 | **The agent cannot reach, disable or delay a kill path.** No egress module imports the kill module; the agent-facing surface exposes no control name; the controller exposes no unkill API; a `KillEvent` is frozen; a busy agent does not delay the lease kill; and a detector that raises is treated as a signal, not as "no signal". | `tests/test_kill.py::TestAgentCannotReachAnyKillPath` (whole class), `::TestFailClosed::test_a_detector_that_raises_is_treated_as_a_signal` |
+| I14 | **Fail closed under fault.** A gateway crash, a locked database, clock skew (forward or backward), a partially written audit log, a malformed request and a raising detector each result in deny or kill — never allow. | `tests/test_kill.py::TestFailClosed` (whole class) |
 
 ## Honest gaps
 
@@ -26,3 +37,13 @@ Line count at the time of writing: **1,115** (budget 3,000).
 * **Off-box anchoring (part of I5).** `asl audit checkpoint` writes a local file; detecting a
   rollback relies on that file having been copied somewhere the attacker cannot also roll back.
   The mechanism is tested; the operational step of publishing it is a process control, not code.
+* **Human switch, true off-box operation (part of I11) — UNTESTED.** The switch is only ever a
+  *local* file, and `HumanSwitch` cannot verify which OS user owns it; enforcing that separation
+  is an operational step, not code. Only "content present → halt", "absent → no halt" and
+  "unreadable → halt (fail closed)" are tested. A switch owned by a *different OS user*, outside
+  the agent's reach, is **UNTESTED**.
+* **No-direct-network at the kernel level (part of I8/I9) — UNTESTED on native Windows.** Proving
+  the sandbox has no IP route (rather than merely being *unwired* from the mediated channel) needs
+  Linux network namespaces or bubblewrap. Those tests live in `tests/test_egress_kernel.py`, are
+  written to run under WSL2, and **skip with an explicit reason** on native Windows; they are among
+  this phase's deliberate skips.

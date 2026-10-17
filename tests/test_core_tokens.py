@@ -21,6 +21,7 @@ from asl.core.tokens import (
     MalformedTokenError,
     NotYetValidError,
     ReplayError,
+    RevokedError,
     SignatureError,
     SqliteConsumptionStore,
     StoreError,
@@ -388,3 +389,68 @@ def test_signing_key_is_listed_in_gitignore():
     gitignore = Path(__file__).resolve().parents[1] / ".gitignore"
     text = gitignore.read_text(encoding="utf-8")
     assert "core_signing.key" in text
+
+
+# ── revocation: the kill cascade's use of the core ──────────────────────────
+
+def test_revoked_run_cannot_verify_or_consume(tmp_path):
+    auth, _ = make_authority(tmp_path)
+    token = mint(auth, run_id="run-kill")
+    auth.revoke_run("run-kill", reason="budget")
+    with pytest.raises(RevokedError):
+        auth.verify(token.to_wire(), agent_id="agent-1", run_id="run-kill",
+                    action="read_file", arguments={"path": "/tmp/x"})
+    with pytest.raises(RevokedError):
+        auth.verify_and_consume(token.to_wire(), agent_id="agent-1", run_id="run-kill",
+                                action="read_file", arguments={"path": "/tmp/x"})
+
+
+def test_revocation_is_scoped_to_one_run(tmp_path):
+    auth, _ = make_authority(tmp_path)
+    other = mint(auth, run_id="run-other")
+    auth.revoke_run("run-kill")
+    # A different run's token still verifies.
+    auth.verify(other.to_wire(), agent_id="agent-1", run_id="run-other",
+                action="read_file", arguments={"path": "/tmp/x"})
+
+
+def test_revocation_survives_a_fresh_authority(tmp_path):
+    """Revocation is durable: a new process reading the same store sees it."""
+    auth, store = make_authority(tmp_path)
+    auth.revoke_run("run-kill")
+    revived = TokenAuthority(KEY, store=store, clock=lambda: NOW)
+    token = CapabilityToken.from_wire(mint(auth, run_id="run-kill").to_wire())
+    assert store.is_run_revoked("run-kill")
+    with pytest.raises(RevokedError):
+        revived.verify(token.to_wire(), agent_id="agent-1", run_id="run-kill",
+                       action="read_file", arguments={"path": "/tmp/x"})
+
+
+def test_revoke_without_a_store_fails_closed():
+    auth, _ = make_authority()
+    with pytest.raises(StoreError):
+        auth.revoke_run("run-kill")
+
+
+def test_a_revocation_store_read_error_denies(tmp_path, monkeypatch):
+    auth, store = make_authority(tmp_path)
+    token = mint(auth, run_id="run-kill")
+    monkeypatch.setattr(store, "is_run_revoked", lambda run_id: (_ for _ in ()).throw(
+        sqlite3.OperationalError("database is locked")))
+    with pytest.raises(StoreError):
+        auth.verify(token.to_wire(), agent_id="agent-1", run_id="run-kill",
+                    action="read_file", arguments={"path": "/tmp/x"})
+
+
+def test_is_run_revoked_treats_a_broken_store_as_revoked(tmp_path, monkeypatch):
+    store = SqliteConsumptionStore(tmp_path / "consumed.db")
+    monkeypatch.setattr(store, "_conn", lambda: (_ for _ in ()).throw(
+        sqlite3.OperationalError("locked")))
+    assert store.is_run_revoked("run-kill") is True
+
+
+def test_revoke_requires_a_non_empty_run_id(tmp_path):
+    auth, _ = make_authority(tmp_path)
+    with pytest.raises(StoreError):
+        auth.revoke_run("")
+

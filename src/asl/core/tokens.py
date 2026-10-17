@@ -90,6 +90,10 @@ class StoreError(TokenError):
     """The consumption store failed; we cannot prove single-use, so deny."""
 
 
+class RevokedError(TokenError):
+    """The token's run has been revoked; every token for that run is dead."""
+
+
 # ── Constant-time helpers ───────────────────────────────────────────────────
 
 def _ct_eq(left: str, right: str) -> bool:
@@ -201,6 +205,10 @@ class SqliteConsumptionStore:
                 "CREATE TABLE IF NOT EXISTS consumed_tokens ("
                 "nonce TEXT PRIMARY KEY, consumed_at REAL NOT NULL)"
             )
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS revoked_runs ("
+                "run_id TEXT PRIMARY KEY, revoked_at REAL NOT NULL, reason TEXT)"
+            )
         finally:
             conn.close()
 
@@ -234,6 +242,33 @@ class SqliteConsumptionStore:
             conn.execute("ROLLBACK")
         except sqlite3.Error:
             pass
+
+    def revoke_run(self, run_id: str, reason: str = "") -> None:
+        """Deny-list a whole run: every token bound to it stops verifying."""
+        if not isinstance(run_id, str) or not run_id:
+            raise StoreError("run_id must be a non-empty string")
+        conn = self._conn()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute(
+                "INSERT OR REPLACE INTO revoked_runs (run_id, revoked_at, reason) "
+                "VALUES (?, ?, ?)",
+                (run_id, time.time(), str(reason)),
+            )
+            conn.execute("COMMIT")
+        except sqlite3.Error as exc:
+            self._rollback(conn)
+            raise StoreError(f"revocation store failed: {exc}") from exc
+
+    def is_run_revoked(self, run_id: str) -> bool:
+        """True when the run is revoked. A read that fails reports revoked."""
+        try:
+            row = self._conn().execute(
+                "SELECT 1 FROM revoked_runs WHERE run_id = ?", (run_id,)
+            ).fetchone()
+        except sqlite3.Error:
+            return True  # cannot prove the run is clean: treat it as revoked
+        return row is not None
 
 
 # ── Key material (generated and stored outside the repo) ────────────────────
@@ -350,6 +385,17 @@ class TokenAuthority:
         if not _ct_eq(token.args_hash, args_hash):
             raise BindingError("token is for different arguments")
 
+    def _check_revocation(self, run_id: str) -> None:
+        """A revoked run is denied outright. A store fault denies, never allows."""
+        if self._store is None:
+            return
+        try:
+            revoked = self._store.is_run_revoked(run_id)
+        except Exception as exc:  # any fault means we cannot clear the run
+            raise StoreError(f"revocation check failed: {exc}") from exc
+        if revoked:
+            raise RevokedError("token belongs to a revoked run")
+
     def _check_time(self, token: CapabilityToken, now: Optional[float]) -> None:
         moment = self._now() if now is None else float(now)
         if self._last_seen is not None and moment < self._last_seen:
@@ -407,9 +453,16 @@ class TokenAuthority:
         """Verify signature, binding and validity. Raises on any doubt."""
         token = CapabilityToken.from_wire(wire)
         self._check_signature(token)
+        self._check_revocation(token.run_id)
         self._check_binding(token, agent_id, run_id, action, arguments)
         self._check_time(token, now)
         return token
+
+    def revoke_run(self, run_id: str, reason: str = "") -> None:
+        """Kill every token bound to ``run_id``. Used by the kill cascade."""
+        if self._store is None:
+            raise StoreError("no consumption store configured; cannot revoke")
+        self._store.revoke_run(run_id, reason)
 
     def verify_and_consume(
         self,

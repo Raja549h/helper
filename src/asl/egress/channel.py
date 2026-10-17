@@ -1,0 +1,262 @@
+"""The local mediated channel: one socket, the sandbox's only door out.
+
+The sandbox has no IP route. Its single network-capable object is a local
+socket to the gateway, and this module is both ends of it. The protocol is one
+JSON line in, one JSON line out; the body is base64 so binary survives. The
+gateway side hands the message to :class:`~asl.egress.mediator.MediatedEgress`,
+which does the token check and the destination validation.
+
+The transport is deliberately dumb. All of the security is in the mediator, so a
+bug here cannot turn a denial into an allow: anything the mediator refuses comes
+back as ``ok: false`` and the agent gets nothing.
+
+A unix-domain socket is the natural choice — it is a filesystem object, so it
+stays reachable from a network-namespaced child while the child has no IP stack
+route at all. On hosts without ``AF_UNIX`` the server can be bound to loopback
+instead, for tests.
+
+Standard library only.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import socket
+import tempfile
+import threading
+from pathlib import Path
+from typing import Optional
+
+from asl.egress.errors import EgressDenied, EgressError
+from asl.egress.mediator import MediatedEgress
+
+MAX_MESSAGE_BYTES = 4 * 1024 * 1024
+DEFAULT_SOCKET_NAME = "egress.sock"
+
+
+def default_socket_path() -> Path:
+    """Where the mediated channel lives. Outside the repository."""
+    override = os.environ.get("ASL_EGRESS_SOCKET")
+    if override:
+        return Path(override)
+    from asl.core.tokens import core_state_dir
+
+    return core_state_dir() / "run" / DEFAULT_SOCKET_NAME
+
+
+def _encode(entity) -> bytes:
+    return (json.dumps(entity, separators=(",", ":")) + "\n").encode("utf-8")
+
+
+def _read_line(conn: socket.socket, limit: int = MAX_MESSAGE_BYTES) -> bytes:
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = conn.recv(65536)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > limit:
+            raise EgressDenied("channel message exceeds the size limit")
+        chunks.append(chunk)
+        if b"\n" in chunk:
+            break
+    return b"".join(chunks).split(b"\n", 1)[0]
+
+
+class MediatedChannelServer:
+    """The gateway end. Forwards each message to the mediator, never decides."""
+
+    def __init__(self, mediated: MediatedEgress, socket_path: Optional[os.PathLike | str] = None,
+                 *, use_loopback: bool = False):
+        self._mediated = mediated
+        self._use_loopback = use_loopback
+        if socket_path is None:
+            socket_path = default_socket_path()
+        self.socket_path = Path(socket_path)
+        self.address: Optional[tuple] = None
+        self._sock: Optional[socket.socket] = None
+        self._thread: Optional[threading.Thread] = None
+        self._running = False
+
+    # -- lifecycle ---------------------------------------------------------
+
+    def start(self) -> str:
+        if self._use_loopback:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            sock.bind(("127.0.0.1", 0))
+            address = "tcp://%s:%d" % sock.getsockname()
+            self.address = sock.getsockname()
+        else:
+            if not hasattr(socket, "AF_UNIX"):
+                raise EgressDenied("AF_UNIX is not available on this host")
+            sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            self.socket_path.parent.mkdir(parents=True, exist_ok=True)
+            if self.socket_path.exists():
+                self.socket_path.unlink()
+            sock.bind(str(self.socket_path))
+            address = str(self.socket_path)
+        sock.listen(16)
+        self._sock = sock
+        self._running = True
+        self._thread = threading.Thread(target=self._accept_loop, daemon=True)
+        self._thread.start()
+        return address
+
+    def stop(self) -> None:
+        self._running = False
+        if self._sock is not None:
+            try:
+                self._sock.close()
+            except OSError:
+                pass
+            self._sock = None
+        if self._thread is not None:
+            self._thread.join(timeout=2.0)
+            self._thread = None
+        if self.socket_path is not None and self.socket_path.exists():
+            try:
+                self.socket_path.unlink()
+            except OSError:
+                pass
+
+    def __enter__(self) -> "MediatedChannelServer":
+        self.start()
+        return self
+
+    def __exit__(self, *exc_info) -> bool:
+        self.stop()
+        return False
+
+    # -- serving -----------------------------------------------------------
+
+    def _accept_loop(self) -> None:
+        assert self._sock is not None
+        while self._running:
+            try:
+                conn, _addr = self._sock.accept()
+            except OSError:
+                break
+            try:
+                with conn:
+                    conn.sendall(self._handle(conn))
+            except Exception:
+                continue
+
+    def handle_message(self, raw: bytes) -> bytes:
+        """Decide the reply for one raw request line. Never raises."""
+        try:
+            message = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return _encode({"ok": False, "error": "EgressDenied",
+                            "reason": "malformed channel message"})
+        if not isinstance(message, dict):
+            return _encode({"ok": False, "error": "EgressDenied",
+                            "reason": "channel message must be an object"})
+        missing = {"agent_id", "run_id", "token", "request"} - set(message)
+        if missing:
+            return _encode({"ok": False, "error": "EgressDenied",
+                            "reason": "channel message missing: " + ",".join(sorted(missing))})
+        try:
+            request = _decode_request(message["request"])
+        except (ValueError, TypeError) as exc:
+            return _encode({"ok": False, "error": "EgressDenied",
+                            "reason": f"channel request is malformed: {exc}"})
+        try:
+            response = self._mediated.request(
+                agent_id=str(message["agent_id"]),
+                run_id=str(message["run_id"]),
+                token_wire=str(message["token"]),
+                request=request,
+            )
+        except EgressError as exc:
+            return _encode({"ok": False, "error": type(exc).__name__, "reason": str(exc)})
+        except Exception as exc:  # an unknown fault must deny, never allow
+            return _encode({"ok": False, "error": "EgressError",
+                            "reason": f"internal mediator fault: {exc}"})
+        return _encode({
+            "ok": True,
+            "status": response.status,
+            "headers": {str(k): str(v) for k, v in response.headers.items()},
+            "body_b64": base64.b64encode(response.body).decode("ascii"),
+            "url": response.url,
+            "hops": list(response.hops),
+            "pinned_ips": list(response.pinned_ips),
+        })
+
+    def _handle(self, conn: socket.socket) -> bytes:
+        try:
+            raw = _read_line(conn)
+        except EgressDenied as exc:
+            return _encode({"ok": False, "error": "EgressDenied", "reason": str(exc)})
+        return self.handle_message(raw)
+
+
+class MediatedChannelClient:
+    """The sandbox end. Speaks the channel protocol and nothing else."""
+
+    def __init__(self, address: str, *, timeout: float = 5.0):
+        self.address = address
+        self.timeout = timeout
+
+    def _connect(self) -> socket.socket:
+        if self.address.startswith("tcp://"):
+            host, _, port = self.address[len("tcp://"):].partition(":")
+            sock = socket.create_connection((host, int(port)), self.timeout)
+        else:
+            sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            sock.settimeout(self.timeout)
+            sock.connect(self.address)
+        return sock
+
+    def send(self, *, agent_id: str, run_id: str, token_wire: str, request) -> dict:
+        """Send one request; return the raw reply object (never raises EgressError)."""
+        payload = _encode({
+            "agent_id": agent_id, "run_id": run_id, "token": token_wire,
+            "request": request if isinstance(request, dict) else _request_to_dict(request),
+        })
+        with self._connect() as sock:
+            sock.sendall(payload)
+            raw = _read_line(sock)
+        if not raw:
+            return {"ok": False, "error": "EgressTransportError",
+                    "reason": "the mediated channel closed without replying"}
+        try:
+            return json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            return {"ok": False, "error": "EgressTransportError",
+                    "reason": f"channel reply is not JSON: {exc}"}
+
+
+def _decode_request(raw):
+    """Turn the wire form of a request back into the mediator's shape."""
+    if not isinstance(raw, dict):
+        return raw
+    if raw.get("body_encoding") == "base64":
+        body = raw.get("body") or ""
+        if not isinstance(body, str):
+            raise ValueError("base64 body must be a string")
+        cleaned = dict(raw)
+        cleaned["body"] = base64.b64decode(body, validate=True)
+        cleaned.pop("body_encoding", None)
+        return cleaned
+    return raw
+
+
+def _request_to_dict(request) -> dict:
+    headers = getattr(request, "headers", ()) or ()
+    return {
+        "method": getattr(request, "method", "GET"),
+        "url": getattr(request, "url", ""),
+        "headers": [list(pair) for pair in headers],
+        "body": base64.b64encode(getattr(request, "body", b"") or b"").decode("ascii"),
+        "body_encoding": "base64",
+    }
+
+
+def temp_socket_path(prefix: str = "asl-egress-") -> Path:
+    """A short unix-socket path for tests (unix paths are length limited)."""
+    directory = Path(tempfile.mkdtemp(prefix=prefix))
+    return directory / "s.sock"

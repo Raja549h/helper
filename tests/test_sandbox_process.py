@@ -111,11 +111,23 @@ class TestRefusals:
         if result.refusal is not None:
             assert "bubblewrap" in result.refusal or "unshare" in result.refusal
 
-    def test_mediated_egress_is_refused_until_the_channel_exists(self, tmp_path):
-        result = run(tmp_path, "print(1)", egress=EGRESS_MEDIATED,
-                     proxy_url="http://127.0.0.1:9/", require=())
-        assert result.refusal is not None
-        assert "Mediated" in result.refusal
+    def test_mediated_egress_needs_a_channel_and_a_way_to_remove_the_ip_route(self, tmp_path):
+        # No channel address means no door out; that is refused outright.
+        without_channel = run(tmp_path, "print(1)", egress=EGRESS_MEDIATED,
+                              proxy_url=None, require=())
+        assert without_channel.refusal is not None
+        assert "Mediated" in without_channel.refusal
+
+        # With a channel, enforcement is claimed only where the host can
+        # actually remove the child's direct IP route (bubblewrap / unshare).
+        with_channel = run(tmp_path, "print(1)", egress=EGRESS_MEDIATED,
+                           proxy_url="/run/asl/egress.sock", require=())
+        if CAPS.can_deny_egress():
+            assert with_channel.refusal is None
+            assert with_channel.egress_enforced
+        else:
+            assert with_channel.refusal is not None
+            assert "Mediated" in with_channel.refusal
 
     def test_unknown_egress_mode_is_refused(self, tmp_path):
         result = run(tmp_path, "print(1)", egress="yolo", require=())

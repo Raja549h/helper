@@ -60,6 +60,13 @@ class ASLConfig(BaseSettings):
     retention_days: int = 0
     docker_timeout_seconds: int = 30
 
+    # Kill-path budget (P1b, Section C). A run is halted when any of its limits
+    # is reached. These are the defaults the gateway applies to a new run and
+    # may override per run; a value of ``None`` means that limit is not enforced.
+    run_max_steps: Optional[int] = 1000
+    run_max_seconds: Optional[float] = 3600.0
+    run_max_spend: Optional[float] = 5.0
+
     model_config = SettingsConfigDict(
         env_prefix="ASL_",
         env_file=".env",
