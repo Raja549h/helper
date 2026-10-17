@@ -396,5 +396,71 @@ def verify(witness_remote):
         click.echo(f"Failed to verify against remote: {e}")
         sys.exit(1)
 
+@main.group()
+def audit() -> None:
+    """Verify and export the trusted-core audit chain."""
+
+
+@audit.command(name="verify")
+@click.option('--log', 'log_path', default=None,
+              help="Audit log to verify (default: the core state directory).")
+@click.option('--checkpoint', 'checkpoint_path', default=None,
+              help="Checkpoint to verify against (default: <log>.checkpoint).")
+def audit_verify(log_path, checkpoint_path):
+    """Verify the tamper-evident chain against the latest checkpoint."""
+    import sys
+    from pathlib import Path
+
+    from asl.core.audit import default_audit_log_path, verify_chain
+    from asl.core.tokens import TokenError, load_or_create_signing_key
+
+    log = Path(log_path) if log_path else default_audit_log_path()
+    checkpoint = Path(checkpoint_path) if checkpoint_path else Path(str(log) + ".checkpoint")
+    try:
+        key = load_or_create_signing_key()
+    except TokenError as exc:
+        click.secho(f"Cannot read the core signing key: {exc}", fg="red", bold=True)
+        sys.exit(1)
+
+    status = verify_chain(log, key, checkpoint_path=checkpoint)
+    if status.ok:
+        click.secho(
+            f"Audit chain verified: {status.count} entries, head {status.head_hash}", fg="green")
+        return
+    click.secho("AUDIT CHAIN FAILED VERIFICATION:", fg="red", bold=True)
+    for error in status.errors:
+        click.secho(f"  - {error}", fg="red")
+    sys.exit(1)
+
+
+@audit.command(name="checkpoint")
+@click.option('--log', 'log_path', default=None,
+              help="Audit log to checkpoint (default: the core state directory).")
+@click.option('--out', 'out_path', required=True,
+              help="Local file to write the checkpoint copy to (never uploaded).")
+def audit_checkpoint(log_path, out_path):
+    """Export the current (count, head_hash) checkpoint for off-box publishing.
+
+    Writes a local file only: there is deliberately no network upload here.
+    """
+    import sys
+    from pathlib import Path
+
+    from asl.core.audit import AuditChain, default_audit_log_path
+    from asl.core.tokens import TokenError, load_or_create_signing_key
+
+    log = Path(log_path) if log_path else default_audit_log_path()
+    try:
+        key = load_or_create_signing_key()
+        chain = AuditChain(log, key)
+        target = chain.write_checkpoint(out_path)
+    except (TokenError, OSError, ValueError) as exc:
+        click.secho(f"Failed to export checkpoint: {exc}", fg="red", bold=True)
+        sys.exit(1)
+    click.secho(
+        f"Checkpoint exported to {target} (entries={chain.count}, head={chain.head_hash})",
+        fg="green")
+
+
 if __name__ == '__main__':
     main()

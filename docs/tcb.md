@@ -21,6 +21,50 @@ The trust assumption today is the OS user: everything above runs as the **same u
 Python process**, so the boundary is enforced by code paths, not by privileges. See
 [Gaps](#gaps-that-break-the-boundary).
 
+## P1a: the trusted core (`src/asl/core`)
+
+P1a added a small, self-contained trusted core. It is the code that is trusted *by construction*;
+the rest of this page still describes the wider tree and its gaps.
+
+### What is trusted, and what is not
+
+| Trusted (`src/asl/core/`) | Untrusted |
+|---|---|
+| `canonical.py` — canonical JSON + hashing | every agent and swarm process |
+| `tokens.py` — capability-token mint / verify / consume | the gateway request handlers and the policy rules |
+| `audit.py` — append-only hash chain + signed checkpoint | the dashboard, the reporting code, the LLM/judge code |
+| `killstate.py` — the halt-flag interface | any file, path or key the agent can write |
+
+The core trusts exactly two things beyond its own code: the OS filesystem permissions that keep the
+signing key (outside the repo, mode 0600) away from the agent, and the standard-library `sqlite3`
+and `hmac`/`hashlib` modules. It trusts nothing that arrives from an agent — every wire token and
+every log line is hostile until it verifies. The core imports only the standard library and itself;
+`tests/test_core_boundary.py` fails the build on a network, LLM, judge, dashboard or report import.
+
+### Why HMAC-SHA256 and not Ed25519
+
+- The verifying key is the same key that mints, and it never leaves the core, so a public-key
+  signature buys nothing: there is no third party that must verify without being able to mint.
+- HMAC-SHA256 needs only `hmac` and `hashlib`. Ed25519 needs `cryptography`/`pynacl`, which the core
+  does not depend on (and `nacl` is not installed here).
+- By rule the core may import only the standard library, so a crypto dependency would place a
+  non-stdlib package inside the TCB. **Justified dependencies: none.**
+
+The audit chain's entry hashes and the checkpoint HMAC use the same primitive and the same key
+material, kept outside the repository.
+
+### Size
+
+`src/asl/core/*.py` is **1,115 lines**, inside the 3,000-line budget enforced by
+`tests/test_core_boundary.py::test_core_stays_under_the_line_budget`. Invariant-by-invariant test
+mapping is in [docs/invariants.md](invariants.md).
+
+### What the core does not yet do
+
+It is not wired to the gateway: nothing on the live execution path calls `TokenAuthority` or
+`AuditChain` yet, so the invariants in [docs/invariants.md](invariants.md) are properties of the
+core *when it is used*, not of a running gateway. That wiring is later P1 work.
+
 ## Size against the <3,000-line budget
 
 Measured with `wc -l` over `src/asl`, `__pycache__` excluded:
@@ -147,5 +191,10 @@ containment claim is to survive an adversary that can read this file:
 
 That the gateway denies what policy denies, that a denied action produces an audited refusal, and
 that paths 1-3 and 6-9 stop compute on the platforms their tests run on — nothing more. No claim is
-made about an escaped agent process, token-bounded capabilities, or off-box attestation, because
-none of those have a passing test.
+made about an escaped agent process or off-box attestation, because none of those have a passing
+test.
+
+The one exception is the P1a core above: token binding, single-use consumption, fail-closed
+verification, a tamper-evident chain and the exportable checkpoint *are* claimed, and each is mapped
+to a passing test in [docs/invariants.md](invariants.md). They are claims about the core as a
+library — nothing on the live gateway path calls it yet (see "What the core does not yet do").

@@ -81,7 +81,10 @@ audit.txt
 bandit_report.txt
 coverage_report.txt
 
-# Keys and secrets - never commit these
+# Keys and secrets - never commit these.
+# The core signing key is generated outside the repo (per-user state dir); this
+# entry is defence in depth in case it is ever pointed inside the tree.
+core_signing.key
 .audit_hmac.key
 *.key
 *.pem

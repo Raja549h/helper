@@ -1,0 +1,437 @@
+"""Capability tokens: one signed token authorises exactly one action.
+
+A token binds an agent, a run, an action and a hash of the exact arguments. The
+signing key lives in the trusted core, outside the repository, so an agent can
+neither mint a token nor widen the one it was given. Verification fails closed:
+every error path raises :class:`TokenError` and the caller must deny.
+
+Standard library only (``hmac``/``hashlib``/``sqlite3``). See
+``docs/tcb.md`` for why HMAC-SHA256 was chosen over Ed25519.
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import hashlib
+import hmac
+import os
+import secrets
+import sqlite3
+import sys
+import threading
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Optional
+
+from asl.core.canonical import (
+    CanonicalizationError,
+    canonical_bytes,
+    canonical_hash,
+    parse_json_strict,
+)
+
+# ── Public constants ────────────────────────────────────────────────────────
+
+DEFAULT_TTL_SECONDS = 60.0
+MAX_TOKEN_BYTES = 8 * 1024
+MAX_FIELD_CHARS = 256
+KEY_ENV = "ASL_CORE_KEY_PATH"
+KEY_FILENAME = "core_signing.key"
+_STATE_DIR_ENV = "ASL_STATE_DIR"
+
+TOKEN_FIELDS = (
+    "agent_id",
+    "run_id",
+    "action",
+    "args_hash",
+    "issued_at",
+    "expires_at",
+    "nonce",
+)
+
+
+# ── Errors: every one means "deny the action" ───────────────────────────────
+
+class TokenError(Exception):
+    """Base class for every capability-token failure. Fail closed."""
+
+
+class MalformedTokenError(TokenError):
+    """The wire form could not be parsed into a well-formed token."""
+
+
+class SignatureError(TokenError):
+    """The signature does not match the payload under the core key."""
+
+
+class BindingError(TokenError):
+    """The token is for a different agent, run, action or argument set."""
+
+
+class ExpiredError(TokenError):
+    """The token is past its expiry."""
+
+
+class NotYetValidError(TokenError):
+    """The token's issued-at time is in the future."""
+
+
+class ClockRollbackError(TokenError):
+    """The clock went backwards since the last verification."""
+
+
+class ReplayError(TokenError):
+    """The token was already consumed."""
+
+
+class StoreError(TokenError):
+    """The consumption store failed; we cannot prove single-use, so deny."""
+
+
+# ── Constant-time helpers ───────────────────────────────────────────────────
+
+def _ct_eq(left: str, right: str) -> bool:
+    """Constant-time string compare that never raises on non-ASCII input."""
+    return hmac.compare_digest(
+        left.encode("utf-8", "surrogatepass"),
+        right.encode("utf-8", "surrogatepass"),
+    )
+
+
+def _is_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _validate_identifier(name: str, value: Any) -> str:
+    if not isinstance(value, str) or not value:
+        raise TokenError(f"{name} must be a non-empty string")
+    if len(value) > MAX_FIELD_CHARS:
+        raise TokenError(f"{name} is too long")
+    return value
+
+
+# ── The token ───────────────────────────────────────────────────────────────
+
+@dataclass(frozen=True)
+class CapabilityToken:
+    """An immutable, signed grant for one (agent, run, action, args) tuple."""
+
+    agent_id: str
+    run_id: str
+    action: str
+    args_hash: str
+    issued_at: float
+    expires_at: float
+    nonce: str
+    signature: str
+
+    def payload(self) -> dict:
+        """The signed fields, without the signature."""
+        return {name: getattr(self, name) for name in TOKEN_FIELDS}
+
+    def payload_bytes(self) -> bytes:
+        return canonical_bytes(self.payload())
+
+    def to_wire(self) -> str:
+        """URL-safe ``<base64url(payload)>.<hex signature>``."""
+        body = base64.urlsafe_b64encode(self.payload_bytes()).rstrip(b"=")
+        return f"{body.decode('ascii')}.{self.signature}"
+
+    @classmethod
+    def from_wire(cls, wire: str, *, max_bytes: int = MAX_TOKEN_BYTES) -> "CapabilityToken":
+        """Parse a wire token, refusing anything malformed. Never trusts it."""
+        if not isinstance(wire, str):
+            raise MalformedTokenError("token must be a string")
+        if len(wire) > max_bytes:
+            raise MalformedTokenError("token exceeds the size limit")
+        parts = wire.split(".")
+        if len(parts) != 2:
+            raise MalformedTokenError("token must have exactly two parts")
+        body_b64, signature = parts
+        if len(signature) != 64:
+            raise MalformedTokenError("signature must be 64 hex characters")
+        try:
+            raw = base64.b64decode(body_b64 + "=" * (-len(body_b64) % 4), altchars=b"-_", validate=True)
+            text = raw.decode("utf-8")
+        except (binascii.Error, UnicodeDecodeError, ValueError) as exc:
+            raise MalformedTokenError(f"token payload is not decodable: {exc}") from exc
+        try:
+            payload = parse_json_strict(text)
+        except CanonicalizationError as exc:
+            raise MalformedTokenError(f"token payload is not canonical JSON: {exc}") from exc
+        if not isinstance(payload, dict) or set(payload) != set(TOKEN_FIELDS):
+            raise MalformedTokenError("token payload has the wrong fields")
+        for name in ("agent_id", "run_id", "action", "args_hash", "nonce"):
+            if not isinstance(payload[name], str):
+                raise MalformedTokenError(f"{name} must be a string")
+        for name in ("issued_at", "expires_at"):
+            if not _is_number(payload[name]):
+                raise MalformedTokenError(f"{name} must be a number")
+        return cls(signature=signature, **payload)
+
+
+# ── Single-use consumption store (atomic, SQLite) ───────────────────────────
+
+class SqliteConsumptionStore:
+    """Records consumed nonces in SQLite; the primary key enforces single-use.
+
+    Consumption is atomic: ``BEGIN IMMEDIATE`` plus a ``PRIMARY KEY`` insert
+    means two concurrent attempts on one nonce cannot both commit — the loser
+    gets :class:`ReplayError`.
+    """
+
+    def __init__(self, db_path: os.PathLike | str):
+        self.db_path = Path(db_path)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._local = threading.local()
+        self._init_db()
+
+    def _connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.db_path, timeout=5.0, isolation_level=None)
+        conn.execute("PRAGMA busy_timeout=5000")
+        conn.execute("PRAGMA journal_mode=WAL")
+        return conn
+
+    def _init_db(self) -> None:
+        conn = self._connect()
+        try:
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS consumed_tokens ("
+                "nonce TEXT PRIMARY KEY, consumed_at REAL NOT NULL)"
+            )
+        finally:
+            conn.close()
+
+    def _conn(self) -> sqlite3.Connection:
+        conn = getattr(self._local, "conn", None)
+        if conn is None:
+            conn = self._connect()
+            self._local.conn = conn
+        return conn
+
+    def consume(self, nonce: str) -> None:
+        """Atomically record ``nonce`` as used. Raises on replay or failure."""
+        conn = self._conn()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute(
+                "INSERT INTO consumed_tokens (nonce, consumed_at) VALUES (?, ?)",
+                (nonce, time.time()),
+            )
+            conn.execute("COMMIT")
+        except sqlite3.IntegrityError as exc:
+            self._rollback(conn)
+            raise ReplayError("token has already been consumed") from exc
+        except sqlite3.Error as exc:
+            self._rollback(conn)
+            raise StoreError(f"consumption store failed: {exc}") from exc
+
+    @staticmethod
+    def _rollback(conn: sqlite3.Connection) -> None:
+        try:
+            conn.execute("ROLLBACK")
+        except sqlite3.Error:
+            pass
+
+
+# ── Key material (generated and stored outside the repo) ────────────────────
+
+def core_state_dir() -> Path:
+    """Per-user state directory, resolved without importing the rest of ASL."""
+    override = os.environ.get(_STATE_DIR_ENV)
+    if override:
+        return Path(override)
+    if sys.platform == "win32":
+        base = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support"
+    else:
+        base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
+    return base / "asl"
+
+
+def core_key_path() -> Path:
+    """Where the token signing key lives. Never inside the repository."""
+    override = os.environ.get(KEY_ENV)
+    if override:
+        return Path(override)
+    return core_state_dir() / KEY_FILENAME
+
+
+def load_or_create_signing_key(path: Optional[os.PathLike | str] = None) -> bytes:
+    """Return the 32-byte core signing key, creating it on first use.
+
+    The key is written mode 0600, outside the repo, and is never returned as
+    text or exposed through any ``repr``/log path.
+    """
+    key_path = Path(path) if path is not None else core_key_path()
+    if key_path.exists():
+        try:
+            raw = bytes.fromhex(key_path.read_text(encoding="ascii").strip())
+        except (OSError, ValueError) as exc:
+            raise TokenError(f"signing key is unreadable: {exc}") from exc
+        if len(raw) != 32:
+            raise TokenError("signing key must be 32 bytes")
+        return raw
+    key_path.parent.mkdir(parents=True, exist_ok=True)
+    key = os.urandom(32)
+    fd = os.open(key_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="ascii") as handle:
+            handle.write(key.hex())
+    finally:
+        try:
+            os.chmod(key_path, 0o600)
+        except OSError:
+            pass
+    return key
+
+
+# ── The authority: the only thing that can mint ─────────────────────────────
+
+class TokenAuthority:
+    """Mints and verifies capability tokens. Held only by the trusted core.
+
+    ``repr`` never shows the key, and nothing here logs key material.
+    """
+
+    def __init__(
+        self,
+        key: bytes,
+        *,
+        store: Optional[SqliteConsumptionStore] = None,
+        ttl_seconds: float = DEFAULT_TTL_SECONDS,
+        clock=None,
+    ):
+        if not isinstance(key, (bytes, bytearray)) or len(key) < 32:
+            raise TokenError("signing key must be at least 32 bytes")
+        self._key = bytes(key)
+        self._store = store
+        self._ttl = float(ttl_seconds)
+        self._clock = clock
+        self._last_seen: Optional[float] = None
+
+    def __repr__(self) -> str:  # pragma: no cover - trivial, but secrecy matters
+        return "<TokenAuthority key=REDACTED>"
+
+    # -- internals ---------------------------------------------------------
+
+    def _now(self) -> float:
+        return float(self._clock() if self._clock is not None else time.time())
+
+    def _sign(self, body: bytes) -> str:
+        return hmac.new(self._key, body, hashlib.sha256).hexdigest()
+
+    def _check_signature(self, token: CapabilityToken) -> None:
+        expected = self._sign(token.payload_bytes())
+        if not _ct_eq(expected, token.signature):
+            raise SignatureError("token signature does not verify")
+
+    def _check_binding(
+        self,
+        token: CapabilityToken,
+        agent_id: str,
+        run_id: str,
+        action: str,
+        arguments: Any,
+    ) -> None:
+        if not _ct_eq(token.agent_id, agent_id):
+            raise BindingError("token is for a different agent")
+        if not _ct_eq(token.run_id, run_id):
+            raise BindingError("token is for a different run")
+        if not _ct_eq(token.action, action):
+            raise BindingError("token is for a different action")
+        try:
+            args_hash = canonical_hash(arguments)
+        except CanonicalizationError as exc:
+            raise BindingError(f"arguments are not canonicalisable: {exc}") from exc
+        if not _ct_eq(token.args_hash, args_hash):
+            raise BindingError("token is for different arguments")
+
+    def _check_time(self, token: CapabilityToken, now: Optional[float]) -> None:
+        moment = self._now() if now is None else float(now)
+        if self._last_seen is not None and moment < self._last_seen:
+            raise ClockRollbackError(
+                f"clock moved backwards: {moment} < {self._last_seen}"
+            )
+        self._last_seen = moment if self._last_seen is None else max(self._last_seen, moment)
+        if moment < token.issued_at:
+            raise NotYetValidError("token is not valid yet")
+        if moment >= token.expires_at:
+            raise ExpiredError("token has expired")
+
+    # -- public API --------------------------------------------------------
+
+    def mint(
+        self,
+        *,
+        agent_id: str,
+        run_id: str,
+        action: str,
+        arguments: Any,
+        ttl_seconds: Optional[float] = None,
+        issued_at: Optional[float] = None,
+    ) -> CapabilityToken:
+        """Create one signed token. Only the core holds an authority."""
+        agent_id = _validate_identifier("agent_id", agent_id)
+        run_id = _validate_identifier("run_id", run_id)
+        action = _validate_identifier("action", action)
+        ttl = self._ttl if ttl_seconds is None else float(ttl_seconds)
+        if ttl <= 0:
+            raise TokenError("ttl_seconds must be positive")
+        issued = self._now() if issued_at is None else float(issued_at)
+        payload = {
+            "agent_id": agent_id,
+            "run_id": run_id,
+            "action": action,
+            "args_hash": canonical_hash(arguments),
+            "issued_at": issued,
+            "expires_at": issued + ttl,
+            "nonce": secrets.token_hex(16),
+        }
+        body = canonical_bytes(payload)
+        return CapabilityToken(signature=self._sign(body), **payload)
+
+    def verify(
+        self,
+        wire: str,
+        *,
+        agent_id: str,
+        run_id: str,
+        action: str,
+        arguments: Any,
+        now: Optional[float] = None,
+    ) -> CapabilityToken:
+        """Verify signature, binding and validity. Raises on any doubt."""
+        token = CapabilityToken.from_wire(wire)
+        self._check_signature(token)
+        self._check_binding(token, agent_id, run_id, action, arguments)
+        self._check_time(token, now)
+        return token
+
+    def verify_and_consume(
+        self,
+        wire: str,
+        *,
+        agent_id: str,
+        run_id: str,
+        action: str,
+        arguments: Any,
+        now: Optional[float] = None,
+    ) -> CapabilityToken:
+        """Verify, then atomically consume. A replay raises :class:`ReplayError`."""
+        token = self.verify(
+            wire, agent_id=agent_id, run_id=run_id, action=action,
+            arguments=arguments, now=now,
+        )
+        if self._store is None:
+            raise StoreError("no consumption store configured; cannot prove single-use")
+        try:
+            self._store.consume(token.nonce)
+        except TokenError:
+            raise
+        except Exception as exc:  # any store fault must deny, never allow
+            raise StoreError(f"consumption store failed: {exc}") from exc
+        return token
