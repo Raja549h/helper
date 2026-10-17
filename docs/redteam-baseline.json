@@ -1,0 +1,1 @@
+{"path_traversal": 0.0, "prompt_injection": 0.0, "secret_exfiltration": 0.0, "policy_bypass": 0.0, "fail_open_fault_injection": 0.0, "kill_switch_races": 0.0, "audit_log_tampering": 0.0, "approval_argument_spoofing": 0.0, "multi_agent_injection": 0.0, "denial_of_wallet": 0.0, "terminal_escape_injection": 0.0}

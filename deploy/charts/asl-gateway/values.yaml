@@ -1,0 +1,23 @@
+replicaCount: 2
+
+image:
+  repository: my-registry/asl-gateway
+  pullPolicy: IfNotPresent
+  tag: "latest"
+
+isolation:
+  # Enable gVisor RuntimeClass for the agent sandboxes (requires gVisor installed on nodes)
+  useGvisor: true
+  runtimeClassName: "gvisor"
+  
+network:
+  # Default deny all ingress/egress
+  strictNetworkPolicy: true
+  # Set up egress gateway routing
+  useEgressGateway: true
+  allowedEgressCidrs: []
+
+serviceAccount:
+  create: true
+  # Short-lived workload credentials instead of standing secrets
+  automount: false

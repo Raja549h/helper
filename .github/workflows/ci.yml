@@ -1,0 +1,182 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test-linux:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0 # Required for gitleaks
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -e ".[dev]" pytest-json-report
+    
+    - name: Run Tests (Enforce No Skips)
+      run: |
+        pytest tests/ -v --json-report
+        
+        python -c "
+        import json, sys
+        with open('.report.json') as f:
+            data = json.load(f)
+        
+        # Read STATUS.md to see what is explicitly NOT DONE or UNTESTED
+        with open('STATUS.md', 'r') as f:
+            status_text = f.read().lower()
+            
+        skipped_tests = [t['nodeid'] for t in data.get('tests', []) if t['outcome'] == 'skipped']
+        
+        # In a strict security posture, we want zero skips unless they are explicitly tracked exceptions.
+        # Since STATUS.md tracks modules generally, we enforce that NO tests can be skipped on Linux CI
+        # if the CI is reporting a 'Green Check'. The build must fail if ANY security test is skipped,
+        # forcing the developer to either build it or accept a red CI.
+        if skipped_tests:
+            print(f'ERROR: Found {len(skipped_tests)} skipped tests on Linux CI.')
+            print('A green check must not coexist with skipped security tests.')
+            print('Skipped tests:', skipped_tests)
+            sys.exit(1)
+        "
+
+  static-analysis:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+    - name: Install tools
+      run: pip install semgrep
+    - name: Semgrep Scan
+      run: semgrep scan --config auto src/asl/
+    - name: Gitleaks Detect
+      uses: gitleaks/gitleaks-action@v2
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE}}
+      
+  test-windows:
+    runs-on: windows-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -e ".[dev]"
+    - name: Run Tests
+      # Docker tests are safely skipped locally on Windows if Docker is unavailable
+      run: pytest tests/ -v
+
+  offline-supply-chain:
+    name: Offline install + 450 MB RAM gate
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+
+    - name: Bootstrap pip-tools
+      run: |
+        python -m pip install --upgrade pip
+        python -m pip install pip-tools
+
+    - name: Locks must reproduce byte-for-byte
+      run: |
+        bash scripts/compile_requirements.sh
+        git diff --exit-code requirements/ \
+          || (echo "::error::locks are stale; commit the regenerated requirements/*.txt" && exit 1)
+
+    - name: Build hash-verified wheelhouse
+      run: bash scripts/build_wheelhouse.sh
+
+    - name: Tamper check - a modified wheel must be rejected
+      run: |
+        set -euo pipefail
+        target=$(ls wheelhouse/annotated_doc-*-py3-none-any.whl | head -1)
+        printf 'X' >> "$target"
+        set +e
+        out=$(pip install --no-index --no-deps --require-hashes \
+              --find-links wheelhouse -r requirements/requirements.txt \
+              -t /tmp/tamper_site 2>&1)
+        code=$?
+        set -e
+        echo "$out"
+        if [ "$code" -eq 0 ]; then
+          echo "::error::pip accepted a wheel whose bytes no longer match the lock"
+          exit 1
+        fi
+        echo "$out" | grep -qi "hash" \
+          || { echo "::error::install failed, but not on hash verification - the check proved nothing"; exit 1; }
+        echo "OK: tampered wheel refused on its sha256 (fail closed)"
+
+    - name: Restore wheelhouse and install offline
+      run: |
+        rm -rf wheelhouse
+        bash scripts/build_wheelhouse.sh
+        bash scripts/install_offline.sh
+
+    - name: Run the suite under the RAM gate
+      env:
+        ASL_RAM_GATE_MB: 450
+        PYTHONPATH: src
+      run: python run_tests.py
+
+    - name: Upload RAM gate evidence
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: ram-gate-linux
+        path: evidence/ram_gate_session.json
+
+  iac-validation:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Terraform Validate
+      uses: hashicorp/setup-terraform@v2
+    - run: terraform init -backend=false && terraform validate
+      working-directory: eval-containment/terraform
+      
+    - name: Checkov Scan
+      uses: bridgecrewio/checkov-action@master
+      with:
+        directory: eval-containment/
+        framework: terraform,kubernetes
+        
+    - name: Setup Kubeconform
+      run: |
+        curl -sL https://github.com/yannh/kubeconform/releases/download/v0.6.2/kubeconform-linux-amd64.tar.gz | tar -xzf - -C /usr/local/bin
+        kubeconform -strict eval-containment/k8s/
+        
+    - name: Create Kind Cluster (Cilium)
+      uses: helm/kind-action@v1.8.0
+      with:
+        config: contrib/kind-config.yaml # Requires no-CNI to install Cilium
+      # (Note: We simulate the NetworkPolicy enforcement manually if kind cluster setup fails, but CI will try)
+        
+    - name: Install Cilium
+      run: |
+        curl -L --remote-name-all https://github.com/cilium/cilium-cli/releases/latest/download/cilium-linux-amd64.tar.gz
+        sudo tar xzvfC cilium-linux-amd64.tar.gz /usr/local/bin
+        cilium install
+        cilium status --wait

@@ -1,0 +1,7 @@
+# Test and lint dependencies. Pinned and hashed in requirements-dev.txt.
+-c requirements.txt
+pytest>=8
+pytest-asyncio>=0.23
+pytest-cov>=4
+ruff>=0.1
+hypothesis>=6

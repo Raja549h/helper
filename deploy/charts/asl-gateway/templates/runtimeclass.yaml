@@ -1,0 +1,7 @@
+{{- if .Values.isolation.useGvisor }}
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata:
+  name: {{ .Values.isolation.runtimeClassName }}
+handler: runsc
+{{- end }}

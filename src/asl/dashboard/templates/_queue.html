@@ -1,0 +1,29 @@
+{% if pending %}
+    <table>
+        <thead>
+            <tr>
+                <th>Agent</th>
+                <th>Tool</th>
+                <th>Arguments</th>
+                <th>Count</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for req in pending %}
+            <tr>
+                <td>{{ req.agent_id }}</td>
+                <td><strong>{{ req.tool_name }}</strong></td>
+                <td><pre style="margin: 0; font-size: 12px; max-width: 400px; overflow-x: auto;">{{ req.arguments }}</pre></td>
+                <td>{{ req.duplicate_count }}</td>
+                <td>
+                    <button class="btn btn-approve" hx-post="/dashboard/approve/{{ req.request_id }}" hx-target="closest div">Approve</button>
+                    <button class="btn btn-deny" hx-post="/dashboard/deny/{{ req.request_id }}" hx-target="closest div">Deny</button>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+{% else %}
+    <p style="color: #777;">No pending requests.</p>
+{% endif %}

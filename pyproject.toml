@@ -1,0 +1,76 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-safety-layer"
+version = "0.1.0"
+description = "A safety layer between AI agents and the real world"
+license = {text = "Apache-2.0"}
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.100.0",
+    "uvicorn[standard]>=0.23.0",
+    "pydantic>=2.0",
+    "pydantic-settings>=2.0",
+    "pyyaml>=6.0",
+    "click>=8.0",
+    "httpx>=0.24.0",
+    "jinja2>=3.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "pytest-asyncio>=0.21",
+    "ruff>=0.1.0",
+    "pytest-cov>=4.0",
+]
+vault = [
+    "cryptography>=41.0",
+]
+sandbox = [
+    "docker>=6.0",
+]
+
+[project.scripts]
+asl = "asl.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+addopts = "--strict-markers"
+markers = [
+    "docker: optional suite that needs a working Docker daemon (skipped when absent)",
+    "windows: exercised only on Windows hosts",
+    "posix: exercised only on POSIX hosts",
+    "slow: exceeds one second; excluded from fast gates",
+    "memory_hungry: allocates close to the 450 MB RAM gate on purpose",
+    "network: test intends to reach a non-loopback host; disables the test socket guard",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = [
+    "E",
+    "F",
+    "W",
+    "I",
+    "N",
+    "UP",
+    "S",
+    "B",
+    "A",
+    "C4",
+    "SIM",
+    "TCH",
+]
+ignore = [
+    "S101",
+]

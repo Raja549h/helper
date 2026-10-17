@@ -1,0 +1,21 @@
+<html><head><title>ASL Safety Report</title>
+<style>body{font-family:sans-serif;padding:20px;max-width:900px;margin:auto}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px;text-align:left}th{background:#f2f2f2}.warn{border:1px solid orange;padding:10px;background:#fff3e0;margin:10px 0}.err{border:1px solid red;padding:10px;background:#ffeeee;margin:10px 0}.ok{color:green}.fail{color:red}</style>
+</head><body>
+<h1>Agent Safety Layer &mdash; Telemetry Report</h1>
+<p><em>Generated: 2026-10-03T15:17:43.615116Z</em></p>
+<div class='err'><strong>DISCLAIMER:</strong> This report reflects observed telemetry and test metrics. It does NOT imply the system is &quot;safe&quot; or &quot;guaranteed&quot; secure. Agentic systems carry inherent, irreducible risks.</div>
+<h2>1. Log Verification</h2>
+<p class='ok'><strong>PASS</strong> &mdash; Audit log and HMAC checkpoint verified. Data below is cryptographically intact.</p>
+<p><strong>Filters:</strong> Session: attacker</p>
+<h2>2. Live Telemetry</h2>
+<p><em>No data for the given filters.</em></p>
+<h2>3. Red Team Suite Metrics</h2>
+<p><em>No red team data available. Run <code>asl redteam run</code> first.</em></p>
+<h2>4. Known Weaknesses &amp; Limits</h2>
+<ul>
+<li><strong>UNTESTED:</strong> Sandbox escape category is not tested against a real Docker boundary in the automated suite.</li>
+<li><strong>Rollback without witness:</strong> If no external witness hash was recorded, an attacker who controls both the log file and the checkpoint file can roll back to a consistent earlier state undetected. Use <code>asl witness</code> to record and <code>asl verify --witness &lt;hash&gt;</code> to check.</li>
+<li><strong>Local executor:</strong> Running with <code>--unsafe-local</code> bypasses Docker isolation entirely. The agent process has the same filesystem access as the host user.</li>
+<li><strong>HMAC key compromise:</strong> If the OS credential store (keyring) is compromised, checkpoint integrity is lost.</li>
+</ul>
+</body></html>

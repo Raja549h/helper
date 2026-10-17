@@ -1,0 +1,19 @@
+# Agent Safety Layer — Default Policy
+# Principle: Default Deny. Only explicitly allowed actions are permitted.
+#
+# This policy blocks everything. Create specific policies to allow actions.
+# See docs/policy-guide.md for syntax reference.
+
+version: "1.0"
+name: default
+description: >
+  Default deny-all policy. All tool calls are blocked unless explicitly
+  allowed by a more specific policy file.
+
+rules:
+  - id: deny-all
+    description: Block all tool calls by default
+    match:
+      tool: "*"
+    action: deny
+    reason: "No policy explicitly allows this action. Default deny."

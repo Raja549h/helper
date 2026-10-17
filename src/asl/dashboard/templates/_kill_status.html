@@ -1,0 +1,5 @@
+{% if is_killed %}
+    <button class="resume-btn" hx-post="/dashboard/resume" hx-target="#kill-status-container">⚠️ SYSTEM HALTED - RESUME</button>
+{% else %}
+    <button class="kill-btn" hx-post="/dashboard/kill" hx-target="#kill-status-container">🛑 PULL KILL SWITCH</button>
+{% endif %}

@@ -1,0 +1,5 @@
+# Optional backends: install only when the feature is used.
+# Pinned and hashed in requirements-optional.txt.
+-c requirements.txt
+cryptography>=41.0
+docker>=6.0
