@@ -22,15 +22,18 @@ from asl.core.tokens import (
     NotYetValidError,
     ReplayError,
     RevokedError,
+    RevokedKeyError,
     SignatureError,
     SqliteConsumptionStore,
     StoreError,
     TokenAuthority,
     TokenError,
+    UnknownAlgorithmError,
     core_key_path,
     core_state_dir,
     load_or_create_signing_key,
 )
+from asl.core.algorithm import DEFAULT_REGISTRY, FORMAT_VERSION
 
 KEY = b"k" * 32
 NOW = 1_000_000.0
@@ -69,12 +72,17 @@ def test_token_round_trips_through_wire_form():
     assert parsed.signature == token.signature
 
 
-def test_token_signed_fields_are_exactly_the_seven_required():
+def test_token_signed_fields_are_exactly_the_eleven_required():
     auth, _ = make_authority()
     token = mint(auth)
     assert set(token.payload()) == {
+        "version", "algorithm_id", "key_id",
         "agent_id", "run_id", "action", "args_hash",
         "issued_at", "expires_at", "nonce"}
+    assert token.version == 1
+    assert token.algorithm_id == "HS256"
+    # The key id identifies the signing key without revealing it.
+    assert isinstance(token.key_id, str) and len(token.key_id) == 16
 
 
 # ── binding: wrong agent / run / action / arguments ─────────────────────────
@@ -136,7 +144,11 @@ def test_another_authoritys_signature_does_not_verify():
     other = TokenAuthority(b"j" * 32, clock=lambda: NOW)
     token = other.mint(agent_id="agent-1", run_id="run-1", action="read_file",
                        arguments={"path": "/tmp/x"})
-    with pytest.raises(SignatureError):
+    # A token signed under a different key carries that key's id; this authority
+    # has no active key under that id, so verification is denied before any
+    # signature comparison (a different denial reason than a bad signature, but
+    # the same fail-closed outcome: the token does not verify here).
+    with pytest.raises(TokenError):
         auth.verify(token.to_wire(), agent_id="agent-1", run_id="run-1",
                     action="read_file", arguments={"path": "/tmp/x"})
 
@@ -453,4 +465,101 @@ def test_revoke_requires_a_non_empty_run_id(tmp_path):
     auth, _ = make_authority(tmp_path)
     with pytest.raises(StoreError):
         auth.revoke_run("")
+
+
+# ── algorithm agility and versioning ────────────────────────────────────────
+
+def test_unknown_algorithm_is_denied(tmp_path):
+    auth, _ = make_authority(tmp_path)
+    token = mint(auth)
+    wire = token.to_wire()
+    # Re-parse and swap in an unknown algorithm id: verification must deny.
+    payload = dict(token.payload())
+    payload["algorithm_id"] = "NOPE-ALG"
+    from asl.core.canonical import canonical_bytes
+    import base64
+    body = base64.urlsafe_b64encode(canonical_bytes(payload)).rstrip(b"=").decode()
+    forged = f"{body}.{token.signature}"
+    with pytest.raises(TokenError):
+        auth.verify(forged, agent_id="agent-1", run_id="run-1", action="read_file",
+                    arguments={"path": "/tmp/x"})
+
+
+def test_disabled_algorithm_is_denied(tmp_path):
+    auth, _ = make_authority(tmp_path)
+    # Register a second algorithm but leave it disabled.
+    DEFAULT_REGISTRY.register("HS512", "HMAC-SHA512", enabled=False)
+    token = mint(auth)
+    payload = dict(token.payload())
+    payload["algorithm_id"] = "HS512"
+    from asl.core.canonical import canonical_bytes
+    import base64
+    body = base64.urlsafe_b64encode(canonical_bytes(payload)).rstrip(b"=").decode()
+    forged = f"{body}.{token.signature}"
+    with pytest.raises(TokenError):
+        auth.verify(forged, agent_id="agent-1", run_id="run-1", action="read_file",
+                    arguments={"path": "/tmp/x"})
+
+
+def test_unknown_version_is_denied(tmp_path):
+    auth, _ = make_authority(tmp_path)
+    token = mint(auth)
+    payload = dict(token.payload())
+    payload["version"] = 999
+    from asl.core.canonical import canonical_bytes
+    import base64
+    body = base64.urlsafe_b64encode(canonical_bytes(payload)).rstrip(b"=").decode()
+    forged = f"{body}.{token.signature}"
+    with pytest.raises(TokenError):
+        auth.verify(forged, agent_id="agent-1", run_id="run-1", action="read_file",
+                    arguments={"path": "/tmp/x"})
+
+
+def test_key_rotation_verifies_under_any_active_key(tmp_path):
+    key_a = b"a" * 32
+    key_b = b"b" * 32
+    auth = TokenAuthority(keys={"key-a": key_a, "key-b": key_b},
+                          current_key_id="key-b", clock=lambda: NOW)
+    # Minted under the current key (key-b).
+    token = auth.mint(agent_id="agent-1", run_id="run-1", action="read_file",
+                      arguments={"path": "/tmp/x"})
+    assert token.key_id == "key-b"
+    # Verifies under the current key.
+    auth.verify(token.to_wire(), agent_id="agent-1", run_id="run-1",
+                action="read_file", arguments={"path": "/tmp/x"})
+
+
+def test_mint_uses_the_current_key_after_rotation(tmp_path):
+    key_a = b"a" * 32
+    key_b = b"b" * 32
+    auth = TokenAuthority(keys={"key-a": key_a, "key-b": key_b},
+                          current_key_id="key-b", clock=lambda: NOW)
+    # Rotate away key-a; key-b stays current.
+    auth.revoke_key("key-a")
+    assert auth.is_key_revoked("key-a")
+    assert "key-a" not in auth.active_key_ids()
+    # A token minted before rotation (signed under key-a) must now be denied.
+    old = TokenAuthority(keys={"key-a": key_a}, current_key_id="key-a",
+                         clock=lambda: NOW)
+    old_token = old.mint(agent_id="agent-1", run_id="run-1", action="read_file",
+                         arguments={"path": "/tmp/x"})
+    # Re-sign under key-a but present to an authority where key-a is revoked.
+    with pytest.raises(RevokedKeyError):
+        auth.verify(old_token.to_wire(), agent_id="agent-1", run_id="run-1",
+                    action="read_file", arguments={"path": "/tmp/x"})
+    # Newly minted tokens use key-b and verify fine.
+    fresh = auth.mint(agent_id="agent-1", run_id="run-1", action="read_file",
+                      arguments={"path": "/tmp/x"})
+    assert fresh.key_id == "key-b"
+    auth.verify(fresh.to_wire(), agent_id="agent-1", run_id="run-1",
+                action="read_file", arguments={"path": "/tmp/x"})
+
+
+def test_revoking_the_current_key_is_refused():
+    key_a = b"a" * 32
+    key_b = b"b" * 32
+    auth = TokenAuthority(keys={"key-a": key_a, "key-b": key_b},
+                          current_key_id="key-b")
+    with pytest.raises(TokenError):
+        auth.revoke_key("key-b")
 

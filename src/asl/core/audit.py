@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
 
+from asl.core.algorithm import DEFAULT_ALGORITHM_ID, FORMAT_VERSION, key_id
 from asl.core.canonical import CanonicalizationError, canonical_bytes, parse_json_strict
 
 GENESIS_HASH = "0" * 64
@@ -27,7 +28,10 @@ CHECKPOINT_VERSION = 1
 AUDIT_LOG_ENV = "ASL_CORE_AUDIT_LOG"
 _MAX_ENTRY_BYTES = 256 * 1024
 _MAX_LOG_BYTES = 512 * 1024 * 1024
-_ENTRY_FIELDS = frozenset({"seq", "timestamp", "event", "data", "prev_hash", "hash"})
+_ENTRY_FIELDS = frozenset({
+    "seq", "timestamp", "event", "data", "prev_hash",
+    "version", "algorithm_id", "key_id", "hash",
+})
 
 
 class AuditError(Exception):
@@ -67,13 +71,17 @@ def default_audit_log_path() -> Path:
     return core_state_dir() / "core_audit.jsonl"
 
 
-def _entry_body(seq: int, timestamp: float, event: str, data: Any, prev_hash: str) -> dict:
+def _entry_body(seq: int, timestamp: float, event: str, data: Any, prev_hash: str,
+                key_id: str) -> dict:
     return {
         "seq": seq,
         "timestamp": timestamp,
         "event": event,
         "data": data,
         "prev_hash": prev_hash,
+        "version": FORMAT_VERSION,
+        "algorithm_id": DEFAULT_ALGORITHM_ID,
+        "key_id": key_id,
     }
 
 
@@ -127,13 +135,18 @@ def read_checkpoint(checkpoint_path: os.PathLike | str, key: bytes) -> tuple[int
     if doc["version"] != CHECKPOINT_VERSION:
         raise CheckpointError("unsupported checkpoint version")
     payload = doc["checkpoint"]
-    if not isinstance(payload, dict) or set(payload) != {"count", "head_hash"}:
+    if not isinstance(payload, dict) or set(payload) != {
+            "count", "head_hash", "algorithm_id", "key_id"}:
         raise CheckpointError("checkpoint payload has the wrong shape")
     count, head = payload["count"], payload["head_hash"]
     if not isinstance(count, int) or isinstance(count, bool) or count < 0:
         raise CheckpointError("checkpoint count is invalid")
     if not isinstance(head, str) or len(head) != 64:
         raise CheckpointError("checkpoint head hash is invalid")
+    if payload["algorithm_id"] != DEFAULT_ALGORITHM_ID:
+        raise CheckpointError("unsupported checkpoint algorithm")
+    if not isinstance(payload["key_id"], str) or payload["key_id"] != key_id(key):
+        raise CheckpointError("checkpoint key id does not match the verifying key")
     expected = _checkpoint_hmac(key, payload)
     if not hmac.compare_digest(expected, str(doc["hmac"])):
         raise CheckpointError("checkpoint HMAC does not verify")
@@ -152,6 +165,7 @@ def verify_chain(
     tails, partial writes, and rollback (a shorter log than the anchor).
     """
     key = _validate_key(key)
+    entry_key_id = key_id(key)
     path = Path(log_path)
     errors: list[str] = []
     checkpoint_checked = False
@@ -215,11 +229,18 @@ def verify_chain(
             errors.append(f"line {index}: sequence {entry['seq']} out of order")
         if entry["prev_hash"] != expected_prev:
             errors.append(f"line {index}: chain broken (prev_hash mismatch)")
+        if entry["version"] != FORMAT_VERSION:
+            errors.append(f"line {index}: unsupported entry version {entry['version']!r}")
+        if entry["algorithm_id"] != DEFAULT_ALGORITHM_ID:
+            errors.append(
+                f"line {index}: unsupported entry algorithm {entry['algorithm_id']!r}")
+        if not isinstance(entry["key_id"], str) or entry["key_id"] != entry_key_id:
+            errors.append(f"line {index}: entry key id does not match the verifying key")
         try:
             computed = _entry_hash(
                 key,
                 _entry_body(entry["seq"], entry["timestamp"], entry["event"],
-                            entry["data"], entry["prev_hash"]),
+                            entry["data"], entry["prev_hash"], entry_key_id),
             )
         except CanonicalizationError:
             errors.append(f"line {index}: entry data is not canonicalisable")
@@ -301,7 +322,8 @@ class AuditChain:
         seq = self._count + 1
         timestamp = time.time()
         prev_hash = self._head
-        body = _entry_body(seq, timestamp, event, dict(data), prev_hash)
+        entry_key_id = key_id(self._key)
+        body = _entry_body(seq, timestamp, event, dict(data), prev_hash, entry_key_id)
         try:
             digest = _entry_hash(self._key, body)
             line = canonical_bytes({**body, "hash": digest}) + b"\n"
@@ -329,7 +351,12 @@ class AuditChain:
             os.close(fd)
 
     def checkpoint_document(self) -> dict:
-        payload = {"count": self._count, "head_hash": self._head}
+        payload = {
+            "count": self._count,
+            "head_hash": self._head,
+            "algorithm_id": DEFAULT_ALGORITHM_ID,
+            "key_id": key_id(self._key),
+        }
         return {
             "version": CHECKPOINT_VERSION,
             "checkpoint": payload,

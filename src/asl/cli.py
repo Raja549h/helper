@@ -562,5 +562,142 @@ def audit_checkpoint(log_path, out_path):
         fg="green")
 
 
+@main.group(name="run-assurance")
+def run_assurance_group() -> None:
+    """Write and verify a signed run-assurance manifest into the audit chain."""
+
+
+@run_assurance_group.command(name="write")
+@click.option('--run-id', required=True, help="Run id the manifest describes.")
+@click.option('--policy-hash', required=True, help="SHA-256 of the governing policy.")
+@click.option('--backend-class', required=True,
+              help="Assurance class (e.g. B1_NAMESPACES).")
+@click.option('--verified-property', 'props', multiple=True, default=(),
+              help="A verified backend property (repeatable).")
+@click.option('--signal-provider', 'providers', multiple=True, default=(),
+              help="A present risk signal provider (repeatable).")
+@click.option('--watchdog/--no-watchdog', default=False,
+              help="Whether the heartbeat watchdog was running.")
+@click.option('--workspace-image-hash', required=True,
+              help="SHA-256 of the read-only golden workspace image.")
+@click.option('--issued-at', type=float, default=None,
+              help="Manifest issue time (epoch seconds; default now).")
+@click.option('--ttl-seconds', type=float, default=3600.0,
+              help="Manifest validity window in seconds.")
+def run_assurance_write(run_id, policy_hash, backend_class, props, providers,
+                        watchdog, workspace_image_hash, issued_at,
+                        ttl_seconds):
+    """Write a signed run-assurance manifest into the audit chain.
+
+    The manifest is appended as a tamper-evident audit-chain entry; its
+    HMAC signature covers run_id, policy hash, backend class and verified
+    properties, workspace image hash, and the validity window.
+    """
+    import sys
+    from pathlib import Path
+
+    from asl.core.audit import AuditChain, default_audit_log_path
+    from asl.core.run_manifest import build_manifest, write_manifest
+    from asl.core.tokens import TokenError, load_or_create_signing_key
+
+    try:
+        key = load_or_create_signing_key()
+        chain = AuditChain(default_audit_log_path(), key)
+        manifest = build_manifest(
+            run_id=run_id,
+            versions={"asl": "0.1.0", "core": "2.188"},
+            policy_hash=policy_hash,
+            backend_class=backend_class,
+            backend_verified_properties=tuple(props),
+            signal_providers=tuple(providers),
+            watchdog_present=bool(watchdog),
+            workspace_image_hash=workspace_image_hash,
+            issued_at=issued_at,
+            ttl_seconds=ttl_seconds,
+        )
+        write_manifest(chain, manifest)
+    except (TokenError, OSError, ValueError) as exc:
+        click.secho(f"Failed to write run-assurance manifest: {exc}",
+                    fg="red", bold=True)
+        sys.exit(1)
+    click.secho(
+        f"Run-assurance manifest written for run {run_id} "
+        f"(backend={backend_class}, expires_at={manifest.expires_at})",
+        fg="green")
+
+
+@run_assurance_group.command(name="verify")
+@click.option('--run-id', required=True, help="Run id whose manifest to verify.")
+@click.option('--log', 'log_path', default=None,
+              help="Audit log to search (default: the core state directory).")
+@click.option('--checkpoint', 'checkpoint_path', default=None,
+              help="Checkpoint to verify against.")
+def run_assurance_verify(run_id, log_path, checkpoint_path):
+    """Verify a run-assurance manifest is intact and within its validity window."""
+    import sys
+    import time
+    from pathlib import Path
+
+    from asl.core.audit import default_audit_log_path, verify_chain
+    from asl.core.run_manifest import EVENT_RUN_ASSURANCE
+    from asl.core.tokens import TokenError, load_or_create_signing_key
+
+    log = Path(log_path) if log_path else default_audit_log_path()
+    checkpoint = Path(checkpoint_path) if checkpoint_path else Path(
+        str(log) + ".checkpoint")
+    try:
+        key = load_or_create_signing_key()
+    except TokenError as exc:
+        click.secho(f"Cannot read the core signing key: {exc}", fg="red", bold=True)
+        sys.exit(1)
+
+    status = verify_chain(log, key, checkpoint_path=checkpoint)
+    if not status.ok:
+        click.secho("AUDIT CHAIN FAILED VERIFICATION:", fg="red", bold=True)
+        for error in status.errors:
+            click.secho(f"  - {error}", fg="red")
+        sys.exit(1)
+
+    # Find the manifest entry for this run.
+    try:
+        raw = log.read_bytes()
+    except OSError as exc:
+        click.secho(f"Audit log is unreadable: {exc}", fg="red", bold=True)
+        sys.exit(1)
+
+    import json
+    found = None
+    for line in raw.split(b"\n"):
+        if not line:
+            continue
+        try:
+            entry = json.loads(line.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            continue
+        if entry.get("event") == EVENT_RUN_ASSURANCE:
+            manifest = entry.get("data", {}).get("manifest", {})
+            if manifest.get("run_id") == run_id:
+                found = manifest
+                break
+
+    if found is None:
+        click.secho(f"No run-assurance manifest for run {run_id}", fg="red", bold=True)
+        sys.exit(1)
+
+    now = time.time()
+    if now >= found["expires_at"]:
+        click.secho(
+            f"Manifest for run {run_id} has expired "
+            f"(expires_at={found['expires_at']})", fg="red", bold=True)
+        sys.exit(1)
+
+    click.secho(
+        f"Run-assurance manifest for run {run_id} is intact and valid "
+        f"(backend={found['backend']['class']}, "
+        f"properties={found['backend']['verified_properties']}, "
+        f"expires_at={found['expires_at']})",
+        fg="green")
+
+
 if __name__ == '__main__':
     main()

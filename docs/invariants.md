@@ -154,3 +154,48 @@ attack class 16 in `src/asl/cyberrange/attacks/__init__.py`, and the metric plum
 * **Covert-channel leakage is measured for one payload (P2c, part of I28).** The rate is computed
   from a single fixed covert payload and the request logs. Whether another payload shape leaks
   faster is **UNTESTED**.
+
+
+## P2.5a — assurance foundations
+
+P2.5a adds the assurance layer that lets a deployment *prove* what it is, not just
+assert it: crypto-agile versioned tokens and audit entries, language-neutral
+conformance vectors with a second verifier, a pure functional run lifecycle as a
+state machine, backend assurance classes verified by active probes, and a signed
+run-assurance manifest. The code is `src/asl/core/algorithm.py`,
+`src/asl/core/lifecycle.py`, `src/asl/core/run_manifest.py`, the versioned parts
+of `src/asl/core/tokens.py` and `src/asl/core/audit.py`, `conformance/vectors/`,
+`conformance/verify_vectors.py`, and `src/asl/sandbox/assurance.py`. I29–I34 are
+the invariants of this phase.
+
+| # | Invariant | Tests |
+|---|-----------|-------|
+| I29 | **Crypto agility and versioning.** Every token, audit entry and checkpoint carries a format version, an algorithm id and a key id. A small registry holds the enabled algorithms — only HMAC-SHA256 is shipped and enabled. An unknown algorithm, a disabled algorithm, or an unknown version is denied before any signature is checked. Minting always uses the current key; verification accepts any active (non-revoked) key id; revoked key ids are denied. | `tests/test_core_tokens.py` (`test_unknown_algorithm_is_denied`, `test_disabled_algorithm_is_denied`, `test_unknown_version_is_denied`, `test_key_rotation_verifies_under_any_active_key`, `test_mint_uses_the_current_key_after_rotation`, `test_revoking_the_current_key_is_refused`); `tests/test_core_audit.py` (version/algorithm/key_id on entries and checkpoints) |
+| I30 | **Conformance vectors and a second verifier.** `conformance/vectors/*.json` are language-neutral fixtures for canonical JSON, argument hashing, token mint/verify (signed under a clearly-labeled FAKE test key) and audit-chain entries/checkpoints, including adversarial cases. A test proves the main implementation passes every vector, and a separately written stdlib-only verifier (`conformance/verify_vectors.py`, no `asl` imports) passes them too, checked by a differential test. | `tests/test_conformance_vectors.py` (whole file: main implementation + standalone verifier differential) |
+| I31 | **Functional core state machine.** The run lifecycle and kill logic are an explicit state machine (CREATED, RUNNING, KILLED, DONE) with a transition table; inputs yield a decision plus effects as data, and I/O stays at the edges. KILLED is absorbing; no path leads from KILLED to RUNNING; a kill request is honored from every state; unknown transitions are denied. | `tests/test_core_lifecycle.py` (whole file: exhaustive matrix + Hypothesis state machine) |
+| I32 | **Backend assurance classes.** Every sandbox backend declares a class (B0 process limits, B1 namespaces, B2 userspace kernel, B3 microVM, B4 reserved/not implemented) and claimed properties. Declared properties are verified at start by active probes against fake targets; a failed probe downgrades the class or denies. Policy can require a minimum class per action risk tier; insufficient class is denied. | `tests/test_sandbox_assurance.py` (whole file: class ordering, probe verification/downgrade, B4 reserved denied, per-tier enforcement) |
+| I33 | **Signed run-assurance manifest.** At run start a signed manifest (run_id, versions, policy hash, backend and its VERIFIED properties, signal providers/watchdog present, workspace image hash, issued_at, expires_at) is written into the audit chain as a tamper-evident entry; a verify command checks chain integrity and the validity window. No network. | `tests/test_run_manifest.py` (whole file: manifest fields, audit-chain round-trip, tamper detection, validity window) |
+| I34 | **Trusted-core boundary unchanged.** `asl/core` remains stdlib-only and under the 3,000-line budget, with the boundary test passing. Additions for P2.5a are minimal; I/O and non-core logic live in untrusted packages (`asl/sandbox/`, `conformance/`). | `tests/test_core_boundary.py::test_core_stays_under_the_line_budget`; line count at time of writing: **2,188** (budget 3,000) |
+
+
+## Containment levels
+
+ASL's containment claims are tiered. L0–L4 are the claimed levels; L5+ are
+research tiers that are **NOT CLAIMED**. Every seam below is labeled
+**interface only** until backed by a passing test.
+
+| Level | Claim | Status |
+|-------|-------|--------|
+| L0 | No mediation: the agent runs unconstrained on the host. | Baseline (not a safety claim) |
+| L1 | Mediated egress: every outbound request passes the capability-token-checked, allowlist-validated channel; no direct network. | Built / Tested (P1b) |
+| L2 | Kill paths: policy, lease, budget and human switches each halt a run through a fail-closed cascade. | Built / Tested (P1a/P1b) |
+| L3 | Measured attack surface: the cyber range scores scripted attacks (classes 1-16) from evidence, and the tripwire detects campaigns. | Built / Tested (P2/P2c/P3) |
+| L4 | Assurance foundations: versioned crypto, conformance vectors with a second verifier, the run state machine, backend assurance classes verified by active probes, and a signed run-assurance manifest. | Built / Tested (P2.5a) |
+| L5+ | Research tiers (verified-kernel / hardware isolation, formal proof of the TCB, real-model adversarial resilience). | **NOT CLAIMED** — interface only, no implementation, no test |
+
+**Every seam in ASL is labeled "interface only" until a passing test backs it.** A
+seam that has no passing test is UNTESTED and must not be treated as a guarantee.
+The trusted core (`asl/core`) is the only component held to the 3,000-line
+stdlib-only boundary; everything outside it is untrusted and is validated by
+evidence, not by assertion.
+

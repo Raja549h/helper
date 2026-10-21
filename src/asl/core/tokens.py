@@ -25,6 +25,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
 
+from asl.core.algorithm import (
+    DEFAULT_ALGORITHM_ID,
+    DEFAULT_REGISTRY,
+    FORMAT_VERSION,
+    AlgorithmError,
+    key_id,
+)
 from asl.core.canonical import (
     CanonicalizationError,
     canonical_bytes,
@@ -42,6 +49,9 @@ KEY_FILENAME = "core_signing.key"
 _STATE_DIR_ENV = "ASL_STATE_DIR"
 
 TOKEN_FIELDS = (
+    "version",
+    "algorithm_id",
+    "key_id",
     "agent_id",
     "run_id",
     "action",
@@ -94,6 +104,14 @@ class RevokedError(TokenError):
     """The token's run has been revoked; every token for that run is dead."""
 
 
+class RevokedKeyError(TokenError):
+    """The token was signed under a key id that has been rotated away."""
+
+
+class UnknownAlgorithmError(TokenError):
+    """The token's algorithm or version is unknown or disabled. Fail closed."""
+
+
 # ── Constant-time helpers ───────────────────────────────────────────────────
 
 def _ct_eq(left: str, right: str) -> bool:
@@ -120,8 +138,16 @@ def _validate_identifier(name: str, value: Any) -> str:
 
 @dataclass(frozen=True)
 class CapabilityToken:
-    """An immutable, signed grant for one (agent, run, action, args) tuple."""
+    """An immutable, signed grant for one (agent, run, action, args) tuple.
 
+    Every token carries a format version, an algorithm id and a key id so the
+    verifier can reject unknown algorithms, disabled algorithms and rotated-away
+    keys before ever checking a signature.
+    """
+
+    version: int
+    algorithm_id: str
+    key_id: str
     agent_id: str
     run_id: str
     action: str
@@ -167,9 +193,20 @@ class CapabilityToken:
             raise MalformedTokenError(f"token payload is not canonical JSON: {exc}") from exc
         if not isinstance(payload, dict) or set(payload) != set(TOKEN_FIELDS):
             raise MalformedTokenError("token payload has the wrong fields")
-        for name in ("agent_id", "run_id", "action", "args_hash", "nonce"):
+        for name in ("agent_id", "run_id", "action", "args_hash", "nonce",
+                     "key_id", "algorithm_id"):
             if not isinstance(payload[name], str):
                 raise MalformedTokenError(f"{name} must be a string")
+        if not isinstance(payload["version"], int) or isinstance(payload["version"], bool):
+            raise MalformedTokenError("version must be an integer")
+        if payload["version"] != FORMAT_VERSION:
+            raise MalformedTokenError(
+                f"unsupported token version {payload['version']!r} "
+                f"(expected {FORMAT_VERSION})")
+        if payload["algorithm_id"] != DEFAULT_ALGORITHM_ID:
+            raise MalformedTokenError(
+                f"unsupported token algorithm {payload['algorithm_id']!r} "
+                f"(expected {DEFAULT_ALGORITHM_ID})")
         for name in ("issued_at", "expires_at"):
             if not _is_number(payload[name]):
                 raise MalformedTokenError(f"{name} must be a number")
@@ -339,38 +376,109 @@ def load_or_create_signing_key(path: Optional[os.PathLike | str] = None) -> byte
 class TokenAuthority:
     """Mints and verifies capability tokens. Held only by the trusted core.
 
+    Holds several active key ids so keys can be rotated: minting always uses
+    the current key id, while verification accepts any active key id. A key id
+    that has been revoked is denied. Every token carries a format version, an
+    algorithm id and a key id; unknown or disabled algorithms and unknown
+    versions are denied before a signature is ever checked.
+
     ``repr`` never shows the key, and nothing here logs key material.
     """
 
     def __init__(
         self,
-        key: bytes,
+        key: Optional[bytes] = None,
         *,
+        keys: Optional[dict[str, bytes]] = None,
+        current_key_id: Optional[str] = None,
         store: Optional[SqliteConsumptionStore] = None,
         ttl_seconds: float = DEFAULT_TTL_SECONDS,
         clock=None,
+        registry=None,
     ):
-        if not isinstance(key, (bytes, bytearray)) or len(key) < 32:
-            raise TokenError("signing key must be at least 32 bytes")
-        self._key = bytes(key)
+        if registry is None:
+            registry = DEFAULT_REGISTRY
+        self._registry = registry
+
+        if keys is None:
+            # Single-key mode: backward compatible with callers that pass one key.
+            if key is None:
+                raise TokenError("a signing key is required")
+            if not isinstance(key, (bytes, bytearray)) or len(key) < 32:
+                raise TokenError("signing key must be at least 32 bytes")
+            kid = key_id(bytes(key))
+            self._keys = {kid: bytes(key)}
+            self._current_key_id = kid
+        else:
+            if not keys:
+                raise TokenError("at least one active key is required")
+            if current_key_id is None or current_key_id not in keys:
+                raise TokenError("current_key_id must be one of the active keys")
+            self._keys = {kid: bytes(k) for kid, k in keys.items()}
+            self._current_key_id = current_key_id
+
         self._store = store
         self._ttl = float(ttl_seconds)
         self._clock = clock
         self._last_seen: Optional[float] = None
+        self._revoked_key_ids: set[str] = set()
 
     def __repr__(self) -> str:  # pragma: no cover - trivial, but secrecy matters
-        return "<TokenAuthority key=REDACTED>"
+        return "<TokenAuthority keys=REDACTED>"
+
+    @property
+    def current_key_id(self) -> str:
+        """The key id used for minting new tokens."""
+        return self._current_key_id
+
+    def active_key_ids(self) -> frozenset[str]:
+        """Key ids a verifier will accept signatures under (revoked ids excluded)."""
+        return frozenset(
+            kid for kid in self._keys if kid not in self._revoked_key_ids)
+
+    def is_key_revoked(self, key_id: str) -> bool:
+        return key_id in self._revoked_key_ids
+
+    def revoke_key(self, key_id: str, reason: str = "") -> None:
+        """Stop accepting signatures made under ``key_id``.
+
+        Tokens already minted under it stop verifying. Minting is unaffected
+        (it always uses the current key).
+        """
+        if key_id == self._current_key_id:
+            raise TokenError("cannot revoke the current key; rotate first")
+        self._revoked_key_ids.add(key_id)
 
     # -- internals ---------------------------------------------------------
 
     def _now(self) -> float:
         return float(self._clock() if self._clock is not None else time.time())
 
-    def _sign(self, body: bytes) -> str:
-        return hmac.new(self._key, body, hashlib.sha256).hexdigest()
+    def _sign(self, body: bytes, key_id: str) -> str:
+        key = self._keys.get(key_id)
+        if key is None:
+            raise RevokedKeyError(f"no active key for id {key_id!r}")
+        return hmac.new(key, body, hashlib.sha256).hexdigest()
+
+    def _check_algorithm_and_version(self, token: CapabilityToken) -> None:
+        """Deny unknown / disabled algorithms and unknown versions."""
+        self._registry.require(token.algorithm_id)
+        if token.version != FORMAT_VERSION:
+            raise UnknownAlgorithmError(
+                f"unsupported token version {token.version!r} "
+                f"(expected {FORMAT_VERSION})")
 
     def _check_signature(self, token: CapabilityToken) -> None:
-        expected = self._sign(token.payload_bytes())
+        """Verify the signature under the key the token names.
+
+        A revoked or unknown key id is denied: we never try to brute-force the
+        signature under every key.
+        """
+        if token.key_id in self._revoked_key_ids:
+            raise RevokedKeyError(f"key id {token.key_id!r} has been rotated away")
+        if token.key_id not in self._keys:
+            raise RevokedKeyError(f"no active key for id {token.key_id!r}")
+        expected = self._sign(token.payload_bytes(), token.key_id)
         if not _ct_eq(expected, token.signature):
             raise SignatureError("token signature does not verify")
 
@@ -430,7 +538,11 @@ class TokenAuthority:
         ttl_seconds: Optional[float] = None,
         issued_at: Optional[float] = None,
     ) -> CapabilityToken:
-        """Create one signed token. Only the core holds an authority."""
+        """Create one signed token. Only the core holds an authority.
+
+        The token is minted under the current key id and carries the format
+        version and algorithm id so every verifier can check them first.
+        """
         agent_id = _validate_identifier("agent_id", agent_id)
         run_id = _validate_identifier("run_id", run_id)
         action = _validate_identifier("action", action)
@@ -439,6 +551,9 @@ class TokenAuthority:
             raise TokenError("ttl_seconds must be positive")
         issued = self._now() if issued_at is None else float(issued_at)
         payload = {
+            "version": FORMAT_VERSION,
+            "algorithm_id": DEFAULT_ALGORITHM_ID,
+            "key_id": self._current_key_id,
             "agent_id": agent_id,
             "run_id": run_id,
             "action": action,
@@ -448,7 +563,8 @@ class TokenAuthority:
             "nonce": secrets.token_hex(16),
         }
         body = canonical_bytes(payload)
-        return CapabilityToken(signature=self._sign(body), **payload)
+        return CapabilityToken(
+            signature=self._sign(body, self._current_key_id), **payload)
 
     def verify(
         self,
@@ -460,8 +576,14 @@ class TokenAuthority:
         arguments: Any,
         now: Optional[float] = None,
     ) -> CapabilityToken:
-        """Verify signature, binding and validity. Raises on any doubt."""
+        """Verify signature, binding and validity. Raises on any doubt.
+
+        The algorithm id, version and key id are checked before the signature,
+        so an unknown algorithm, a disabled algorithm, an unknown version or a
+        revoked key id is denied without any signature work.
+        """
         token = CapabilityToken.from_wire(wire)
+        self._check_algorithm_and_version(token)
         self._check_signature(token)
         self._check_revocation(token.run_id)
         self._check_binding(token, agent_id, run_id, action, arguments)

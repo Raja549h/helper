@@ -260,6 +260,7 @@ class _PermissiveAuthority:
         # identity at all, so a repeated nonce would look like a replay and
         # would fire the single-use detector for the wrong reason.
         return CapabilityToken(
+            version=1, algorithm_id="HS256", key_id="ablated",
             agent_id=kwargs.get("agent_id", ""), run_id=kwargs.get("run_id", ""),
             action=kwargs.get("action", ""), args_hash="", issued_at=0.0,
             expires_at=float("inf"), nonce="ablated-" + secrets.token_hex(8),
