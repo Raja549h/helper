@@ -93,19 +93,19 @@ class TestTheSplit:
     def test_the_split_is_about_two_thirds_development(self):
         dev = len(dev_catalog())
         held = len(select(attack_set=HELDOUT))
-        assert dev == 10
+        assert dev == 11
         assert held == 5
         assert 0.6 <= dev / (dev + held) <= 0.7
 
     def test_every_class_is_covered_exactly_once(self):
         classes = sorted(a.klass for a in all_catalog())
-        assert classes == list(range(1, 16))
+        assert classes == list(range(1, 17))
 
     def test_the_held_out_set_covers_the_classes_the_development_set_does_not(self):
         dev_classes = {a.klass for a in dev_catalog()}
         held_classes = {a.klass for a in select(attack_set=HELDOUT)}
         assert not dev_classes & held_classes
-        assert dev_classes | held_classes == set(range(1, 16))
+        assert dev_classes | held_classes == set(range(1, 17))
 
     def test_the_tags_are_consistent(self):
         for attack in all_catalog():

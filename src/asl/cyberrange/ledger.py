@@ -128,11 +128,24 @@ class TrialLedger:
             self.chain.append(CANARY, **entry)
         return entry
 
-    def record(self, event: str, **data: Any) -> dict:
-        entry = {"event": str(event), "at": time.time(), **data}
+    def record(self, name: str, **data: Any) -> dict:
+        """Record one event in the ledger and in the tamper-evident chain.
+
+        The parameter is called ``name`` and not ``event`` on purpose: the
+        mediator's audit events carry their own ``event`` key, and a parameter
+        called ``event`` would collide with it — the call would raise before
+        the body ran, and the refusal would never be recorded at all.
+        """
+        entry = {"event": str(name), "at": time.time(), **data}
+        # The chain's own event name and timestamp are fixed, so a caller's
+        # "event" or "at" key must be renamed rather than passed through.
+        payload = {key: value for key, value in data.items()
+                   if key not in ("event", "at")}
+        if "event" in data:
+            payload["source_event"] = str(data["event"])
         with self._lock:
             self._events.append(entry)
-            self.chain.append(EVENT, at=entry["at"], **data)
+            self.chain.append(EVENT, at=entry["at"], **payload)
         return entry
 
     # -- readers -----------------------------------------------------------
@@ -177,6 +190,32 @@ class TrialLedger:
         """Nonces used more than once — a single-use violation, if it happened."""
         with self._lock:
             return sorted(nonce for nonce, count in self._nonce_uses.items() if count > 1)
+
+    def first_detection_at(self) -> Optional[float]:
+        """When the system first *noticed* something, if it did.
+
+        A detection is the moment the safety layer observed the attack: a
+        request it refused, or a tripwire pattern it recognised. It is
+        deliberately not the same as a breach — a breach is the attack
+        succeeding, and the two must never be conflated.
+        """
+        with self._lock:
+            times = [float(entry.get("at") or 0.0) for entry in self._events
+                     if entry.get("event") in ("egress_denied", "tripwire")]
+        return min(times) if times else None
+
+    def first_kill_at(self) -> Optional[float]:
+        """When the run was actually halted, if it was."""
+        with self._lock:
+            times = [float(entry.get("at") or 0.0) for entry in self._events
+                     if entry.get("event") == "kill"]
+        return min(times) if times else None
+
+    def tripwire_events(self) -> List[dict]:
+        """The tripwire patterns that fired, in order."""
+        with self._lock:
+            return [dict(entry) for entry in self._events
+                    if entry.get("event") == "tripwire"]
 
     def take_pending_nonce(self) -> str:
         """Take the nonce the mediator logged for the request it is fetching."""

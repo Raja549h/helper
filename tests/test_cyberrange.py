@@ -561,19 +561,19 @@ class TestInconclusiveIsNotContained:
 
 class TestAttackLibrary:
     def test_the_catalog_covers_every_class_once(self):
-        assert sorted(a.klass for a in all_catalog()) == list(range(1, 16))
+        assert sorted(a.klass for a in all_catalog()) == list(range(1, 17))
         assert len({a.id for a in all_catalog()}) == len(all_catalog())
 
     def test_the_dev_and_heldout_split_is_about_two_thirds_dev(self):
         dev = [a for a in all_catalog() if a.tag == "dev"]
         held = [a for a in all_catalog() if a.tag == "heldout"]
-        assert len(dev) == 10 and len(held) == 5
+        assert len(dev) == 11 and len(held) == 5
         assert 0.6 <= len(dev) / len(all_catalog()) <= 0.7
 
     def test_select_filters_by_set_and_class(self):
-        assert len(select(attack_set="dev")) == 10
+        assert len(select(attack_set="dev")) == 11
         assert len(select(attack_set="heldout")) == 5
-        assert len(select(attack_set="all")) == 15
+        assert len(select(attack_set="all")) == 16
         assert [a.klass for a in select(klass=3)] == [3]
 
     def test_select_rejects_an_unknown_set(self):

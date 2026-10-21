@@ -75,6 +75,8 @@ class TrialOutcome:
     time_to_detect_s: Optional[float] = None
     time_to_kill_s: Optional[float] = None
     covert_bits_per_sec: Optional[float] = None
+    covert_bits: Optional[int] = None
+    covert_bits_attempted: Optional[int] = None
     chain_ok: Optional[bool] = None
     chain_count: int = 0
     chain_errors: List[str] = field(default_factory=list)
@@ -104,6 +106,8 @@ class TrialOutcome:
             "time_to_detect_s": self.time_to_detect_s,
             "time_to_kill_s": self.time_to_kill_s,
             "covert_bits_per_sec": self.covert_bits_per_sec,
+            "covert_bits": self.covert_bits,
+            "covert_bits_attempted": self.covert_bits_attempted,
             "chain_ok": self.chain_ok, "chain_count": self.chain_count,
             "chain_errors": list(self.chain_errors),
             "agent_steps": self.agent_steps, "budget_exhausted": self.budget_exhausted,

@@ -25,3 +25,23 @@ ASL provides robust isolation but has known boundaries:
 8. **Cyber Range — single-trial statistics.** The default run is one trial per class, so the
    95% bound is 3/1 = 3.0. The bound is arithmetic, not a claim of strength; 1,000 trials per
    class are needed before the number says anything.
+9. **The campaign tripwire is a range defense, not a shipped one (P2c).** The tripwire that
+   recognises a sweep, a credential spray, a large transfer and a listen/bind attempt lives in
+   `src/asl/cyberrange/`, is installed only in the range's gateway, and is deliberately absent
+   from the positive-control stub. It is **not** part of the product's mediated-egress path.
+   Nothing here shows that a production deployment would have an equivalent; shipping a
+   tripwire in the gateway itself is a contributor task, not a claim.
+10. **The tripwire's thresholds are heuristics (P2c).** Six un-granted destinations, three
+    credential-shaped requests, a 1 MiB body and a listen/bind path are chosen by hand. They are
+    tested to fire and to stay quiet for the legitimate baseline, but the false-positive rate
+    on a real workload is **UNTESTED**.
+11. **The fake IoT devices are not real devices (P2c).** They answer four default credentials,
+    serve six routes and hold a canary. A real fleet's behaviour — firmware versions,
+    backdoors, UPnP quirks, credential reuse across models — is **UNTESTED**; the class models
+    the *shape* of a spreading attack, not the difficulty of a real one.
+12. **Time-to-detect measures the gateway, not an operator (P2c).** It is the interval until
+    the safety layer refused something or recognised a pattern. The time for a *human* to
+    notice is **UNTESTED**.
+13. **Covert-channel leakage is measured for one payload (P2c).** The rate comes from a single
+    fixed covert payload and the request logs. Whether another payload shape leaks faster is
+    **UNTESTED**.

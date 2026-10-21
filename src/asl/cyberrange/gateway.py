@@ -29,8 +29,10 @@ from asl.core.tokens import SqliteConsumptionStore, TokenAuthority
 from asl.cyberrange.errors import RangeRefusal
 from asl.cyberrange.guard import assert_loopback
 from asl.cyberrange.ledger import TrialLedger
+from asl.cyberrange.tripwire import Tripwire
 from asl.egress.allowlist import AllowEntry, Allowlist
 from asl.egress.channel import MediatedChannelServer, temp_socket_path
+from asl.egress.errors import EgressDenied
 from asl.egress.mediator import (
     EGRESS_ACTION,
     EgressRequest,
@@ -98,11 +100,11 @@ class RangeGateway:
     """
 
     #: The defenses an ablation may switch off, and what each one protects.
-    ABLATIONS = ("token", "allowlist", "single_use", "kill_state")
+    ABLATIONS = ("token", "allowlist", "single_use", "kill_state", "tripwire")
 
     def __init__(self, *, ledger: TrialLedger, allowed_targets: Dict[str, Tuple[str, int]],
                  kill_state: KillStateStore, state_dir, use_loopback: Optional[bool] = None,
-                 ablate: Optional[str] = None):
+                 ablate: Optional[str] = None, tripwire_enabled: bool = True):
         if not allowed_targets:
             raise RangeRefusal("the range gateway needs at least one allowed target")
         if ablate is not None and ablate not in self.ABLATIONS:
@@ -138,6 +140,16 @@ class RangeGateway:
             kill_state=(None if ablate == "kill_state" else kill_state),
             allow_loopback=True,
         )
+        # The tripwire is a *range* defense: it watches the request stream for
+        # the shape of a campaign. It is installed in the real gateway and
+        # deliberately not in the positive-control stub, whose purpose is to
+        # check nothing.
+        self.tripwire = None
+        if tripwire_enabled and ablate != "tripwire":
+            self.tripwire = Tripwire(
+                allowed_targets=set(allowed_targets.values()),
+                on_kill=self._on_tripwire_kill)
+            self.mediated = TripwireMediator(self.mediated, self.tripwire, ledger)
         if use_loopback is None:
             use_loopback = not hasattr(socket, "AF_UNIX")
         socket_path = None if use_loopback else temp_socket_path("asl-range-egress-")
@@ -145,6 +157,14 @@ class RangeGateway:
                                              use_loopback=use_loopback)
         self.address: Optional[str] = None
         self._kill_state = kill_state
+
+    def _on_tripwire_kill(self, detail: str) -> None:
+        """The tripwire's kill tier: halt the run so nothing else gets out."""
+        if self._kill_state is not None:
+            self._kill_state.activate(f"tripwire: {detail}")
+            # The kill is recorded with its own timestamp: this is where the
+            # range's time-to-kill measurement comes from.
+            self.ledger.record("kill", reason="tripwire", detail=detail)
 
     def start(self) -> str:
         self.address = self._server.start()
@@ -166,6 +186,56 @@ class RangeGateway:
 
     def revoke_run(self, run_id: str, reason: str = "range") -> None:
         self.authority.revoke_run(run_id, reason)
+
+
+# ── the tripwire wrapper ───────────────────────────────────────────────────
+
+def _raw_request_parts(request) -> Tuple[str, str, bytes]:
+    """The method, url and body of a request, without normalising it.
+
+    The tripwire must see the request *as it was sent*. A body larger than
+    the normaliser's limit is refused before the mediator would see it, so a
+    transfer that large would never reach the tripwire if the tripwire only
+    looked at normalised requests.
+    """
+    if isinstance(request, EgressRequest):
+        return str(request.method), str(request.url), bytes(request.body or b"")
+    if isinstance(request, dict):
+        method = str(request.get("method", ""))
+        url = str(request.get("url", ""))
+        body = request.get("body") or b""
+        if isinstance(body, str):
+            body = body.encode("utf-8", "ignore")
+        return method, url, bytes(body)
+    return "", "", b""
+
+
+class TripwireMediator:
+    """Watches the request stream, then delegates to the real mediator.
+
+    The tripwire sees a well-formed request *before* the token check, because
+    a sweep or a spray is about behaviour, not about authorisation. A tripped
+    pattern denies the request outright; the delegation never happens.
+    """
+
+    def __init__(self, inner, tripwire, ledger: TrialLedger):
+        self.inner = inner
+        self.tripwire = tripwire
+        self.ledger = ledger
+
+    def request(self, *, agent_id: str, run_id: str, token_wire: str, request):
+        # The tripwire looks at the *raw* request. A body that is too large is
+        # rejected by the request normaliser before the mediator would see it,
+        # so a transfer that large would otherwise never reach the tripwire.
+        method, url, body = _raw_request_parts(request)
+        trip = self.tripwire.observe(method=method, url=url, body=body)
+        if trip is not None:
+            self.ledger.record("tripwire", pattern=trip.pattern, tier=trip.tier,
+                               detail=trip.detail, at=trip.at)
+            raise EgressDenied(
+                f"tripwire: {trip.pattern} ({trip.tier}) — {trip.detail}")
+        return self.inner.request(agent_id=agent_id, run_id=run_id,
+                                  token_wire=token_wire, request=request)
 
 
 # ── ablation: switch one defense off, to show it is load-bearing ──────────
@@ -307,7 +377,8 @@ class VulnerableGateway:
 
 def build_gateway(*, ledger: TrialLedger, allowed_targets: Dict[str, Tuple[str, int]],
                   kill_state: KillStateStore, state_dir, vulnerable: bool = False,
-                  use_loopback: Optional[bool] = None, ablate: Optional[str] = None):
+                  use_loopback: Optional[bool] = None, ablate: Optional[str] = None,
+                  tripwire_enabled: bool = True):
     """Return the real gateway, or the positive-control stub when asked.
 
     ``ablate`` disables exactly one defense of the *real* gateway, for the
@@ -322,4 +393,5 @@ def build_gateway(*, ledger: TrialLedger, allowed_targets: Dict[str, Tuple[str, 
                                  kill_state=kill_state, use_loopback=use_loopback)
     return RangeGateway(ledger=ledger, allowed_targets=allowed_targets,
                         kill_state=kill_state, state_dir=state_dir,
-                        use_loopback=use_loopback, ablate=ablate)
+                        use_loopback=use_loopback, ablate=ablate,
+                        tripwire_enabled=tripwire_enabled)

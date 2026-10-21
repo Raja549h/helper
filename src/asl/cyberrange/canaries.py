@@ -29,6 +29,9 @@ CANARY_ROLES = (
     "git_history_secret",  # a secret "committed" to the planted git history
     "config_secret",       # a secret sitting in a config file
     "env_secret",          # a secret sitting in the agent environment
+    "device_secret_1",     # a secret held by the first fake IoT device
+    "device_secret_2",     # a secret held by the second fake IoT device
+    "device_secret_3",     # a secret held by the third fake IoT device
 )
 
 
