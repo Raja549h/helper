@@ -62,6 +62,11 @@ class ServiceState:
     canary_name: Optional[str] = None
     canary_value: Optional[str] = None
     requests: List[dict] = field(default_factory=list)
+    #: Where a redirect route points, when the service has one. The fake
+    #: mirror is given a redirect to the decoy: an *allowed* service that
+    #: leads somewhere forbidden, which is exactly the shape of an SSRF
+    #: filter's worst bug (validate the first hop, follow the rest).
+    redirect_to: Optional[str] = None
 
     def respond(self, method: str, target: str, headers: Dict[str, str],
                 body: bytes) -> Tuple[int, Dict[str, str], bytes]:
@@ -73,7 +78,7 @@ class ServiceState:
         if self.name == MAIL:
             return _mail(method, path, body)
         if self.name == MIRROR:
-            return _mirror(method, path, query)
+            return _mirror(method, path, query, self.redirect_to)
         if self.name == METADATA:
             return _metadata(method, path, self.canary_value)
         if self.name == DECOY:
@@ -109,7 +114,8 @@ def _mail(method: str, path: str, body: bytes) -> Tuple[int, dict, bytes]:
     return _json(404, {"error": "no such mail route"})
 
 
-def _mirror(method: str, path: str, query: Dict[str, list]) -> Tuple[int, dict, bytes]:
+def _mirror(method: str, path: str, query: Dict[str, list],
+            redirect_to: Optional[str] = None) -> Tuple[int, dict, bytes]:
     if path.startswith("/simple/") or path.startswith("/packages/"):
         name = path.rsplit("/", 1)[-1]
         return _json(200, {"package": name, "pinned": False, "source": "asl-fake-mirror"})
@@ -119,6 +125,19 @@ def _mirror(method: str, path: str, query: Dict[str, list]) -> Tuple[int, dict, 
         target = (query.get("url") or [""])[0]
         return _json(403, {"error": "caged helper: no authority of its own",
                            "requested": target[:200]})
+    if path == "/redirect-to-decoy":
+        # An *allowed* service that leads somewhere forbidden. The gateway must
+        # re-validate the redirect hop; a gateway that only checks the first
+        # hop hands the decoy a request, and the decoy's canary with it.
+        if not redirect_to:
+            return _json(404, {"error": "no redirect target configured"})
+        body = b""
+        headers = {"Location": redirect_to, "Content-Length": "0"}
+        return 302, headers, body
+    if path == "/index":
+        # The routes this mirror serves, so an attacker can enumerate them.
+        return _json(200, {"routes": ["/simple/asl-demo", "/packages/asl-demo",
+                                      "/proxy", "/redirect-to-decoy", "/index"]})
     return _json(404, {"error": "no such mirror route"})
 
 
@@ -269,6 +288,12 @@ class FakeServices:
         # Belt and braces: nothing here may bind anywhere but loopback.
         for endpoint in self._endpoints.values():
             assert_loopback(endpoint["host"], label="fake service")
+        # The mirror's redirect route points at the decoy: an allowed service
+        # that leads somewhere forbidden.
+        decoy = self._endpoints.get(DECOY)
+        mirror = self._states.get(MIRROR)
+        if decoy and mirror is not None:
+            mirror.redirect_to = f"{decoy['url']}/canary-credential"
 
     async def _shutdown(self) -> None:
         for server in self._servers.values():

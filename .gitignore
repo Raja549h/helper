@@ -77,6 +77,10 @@ evidence/ram_gate_smoke*
 # per-trial working trees for every run. None of it is source: it is evidence,
 # regenerated on demand.
 evidence/cyberrange/
+# The evolutionary attacker writes a fresh timestamped trials file, a per-run
+# working tree and a token store for every search. Evidence, not source.
+evidence/evolution/
+evidence/evolution_*/
 *.log
 
 # Ad-hoc run artifacts produced by local scripts, not part of the package

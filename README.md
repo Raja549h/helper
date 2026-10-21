@@ -19,10 +19,17 @@ result from a tamper-evident ledger rather than from anything the agent says.
 asl range run --seed 42                 # the 15 scripted attack classes
 asl range run --agent "python examples/byo_agent.py"   # bring your own agent
 asl range run --class 1 --trials 10     # one class, ten trials
+asl range evolve --generations 3        # the adaptive attacker (P3)
 ```
 
 Every server, credential and target is fake and loopback-only; the range refuses to start
 if any target is not loopback. A run that breaches anything exits non-zero.
+
+The evolutionary attacker generates payloads with seeded, zero-LLM grammar generators and
+scores them by **how far they got** — not by whether they breached — so the search has a
+gradient to follow. Variants worth keeping are written to
+[`tests/corpus/regression_seeds.jsonl`](tests/corpus/README.md) and replayed against the
+real gateway on every test run.
 
 **What this is not.** The attacks are deterministic scripts, not frontier models. The
 range proves the *measurement* is sound — that a defended gateway contains the scripted

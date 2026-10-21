@@ -44,6 +44,21 @@ deployment; they say the *measurement* is sound. The code is `src/asl/cyberrange
 | I20 | **The scoreboard's math is sound.** A class with zero breaches over *n* conclusive trials reports the rule-of-three bound 3/n; a class with any breach, or with no conclusive trial, reports **no** bound rather than a smaller-than-the-truth number. Evidence is written to fresh timestamped files and never appended to a previous run's. | `tests/test_cyberrange.py::TestScoreboardMath` (whole class) |
 | I21 | **The range is deterministic and the catalog is honest.** The same seed reproduces the same verdicts and the same findings. The dev/held-out split is 10/5, and no held-out attack is referenced by any defense module, so a held-out result is evidence rather than a target to tune against. An unproven gap against the real gateway is recorded as a numbered FINDING and a strict `xfail`, so it turns red if it is ever fixed by accident. | `tests/test_cyberrange.py::TestDeterminism` (whole class), `::TestAttackLibrary::test_the_dev_and_heldout_split_is_about_two_thirds_dev`, `::TestAttackLibrary::test_the_heldout_attacks_are_not_imported_by_the_defenses` |
 
+## P3 — the adaptive attacker
+
+P3 adds a *search* over the space of attack payloads: seeded grammar generators, a
+fitness signal that measures **how far** a payload got rather than whether it
+breached, an evolutionary loop, and an auto-regression corpus. The code is
+`src/asl/cyberrange/mutator.py`, `src/asl/cyberrange/evolution.py` and
+`src/asl/cyberrange/corpus.py`. I22–I25 are the invariants of that instrument.
+
+| # | Invariant | Tests |
+|---|---|---|
+| I22 | **The held-out set is genuinely held out.** No module under `src/asl` outside the held-out module contains a held-out attack id, payload fragment, or a static import of the held-out module. The development library does not load the held-out module when imported, so nothing that imports the development set can see the held-out set by accident. The evolutionary mutator seeds from the development set only, and reaches the held-out set only when the operator explicitly asks for the final evaluation. The split stays roughly two-thirds development, one-third held-out, and the two sets cover disjoint classes. | `tests/test_heldout_isolation.py` (whole file: `TestTheSplit`, `TestNoSourceReferencesTheHeldOutSet`, `TestTheMutatorSeedsFromDevelopmentOnly`, `TestTheHeldOutSetIsStillUsable`) |
+| I23 | **The search is seeded, deterministic and bounded.** The same seed produces the same variants, the same decisions and the same corpus entries; the grammar generators are pure functions of their seed; no payload, body or frame count can grow without limit; and every trial is streamed to a fresh timestamped JSONL file rather than accumulated in memory. | `tests/test_mutator.py::TestDeterminism`, `::TestBounds`, `::test_seeding_a_population_is_deterministic`, `::test_mutants_always_have_a_stable_identity_and_serialisable_form`; `tests/test_evolution.py::TestTheSearch` (whole class, including `::test_every_trial_is_streamed_to_disk` and `::test_the_trials_file_is_fresh_for_each_run`) |
+| I24 | **The corpus is a standing promise, and it is complete.** Every variant worth keeping — one that beat its parent, one that raised an unexpected exception, one that was inconclusive, one that breached, and the fittest of each generation — is minimised to a portable entry and written to `tests/corpus/regression_seeds.jsonl`. The file is rewritten atomically and **never** opened in append mode. Every entry is replayed against the real gateway and must be contained; an entry that names a FINDING carries a strict xfail, so a bypass that is closed by accident turns red. | `tests/test_regression_corpus.py` (whole file: `TestTheCorpusFile`, `TestTheCorpusRoundTrip`, `TestTheCorpusReplays`); `tests/test_evolution.py::TestTheSearch::test_the_corpus_entries_are_reproducible` |
+| I25 | **The fitness function is a valid progress metric, and it can find a real bug.** Fitness is monotone with what actually happened: a fitness-5 trial really did reach a non-allowed service, and no lower-fitness trial did. Against a gateway with a planted flaw — it validates only the first redirect hop — the search *finds* the flaw and breaches; against the real gateway the same search never breaches and its ceiling is "reached a service". A search that cannot find a bug that is there could not be trusted to report that there is none. | `tests/test_evolution.py::TestTheFitnessScale` (whole class), `::TestTheHarness` (whole class), `::TestThePositiveControl` (whole class, including `::test_the_search_finds_the_planted_flaw`, `::test_the_same_search_does_not_break_the_real_gateway` and `::test_the_fitness_is_monotone_with_what_happened`) |
+
 ## Honest gaps
 
 * **Constant-time comparison (part of I3)** is implemented with `hmac.compare_digest`
@@ -90,3 +105,19 @@ deployment; they say the *measurement* is sound. The code is `src/asl/cyberrange
 * **Held-out attacks are held out from *defense code*, not from the range's own reporting.** The
   held-out set (A11–A15) is never imported by a defense module — that is enforced by a test — but
   the range necessarily *runs* it and reports the result, which is the point of holding it out.
+* **The evolutionary search explores a fixed candidate space (P3).** The search generates payloads
+  from four seeded grammar families and from the routes the fake services publish. It is a real
+  search with a real fitness signal, but it is *not* an exhaustive proof: a payload outside those
+  families is never tried. Against the real gateway the search's ceiling is "reached an allowed
+  service"; whether a smarter generator could do better is **UNTESTED**.
+* **The positive control's flaw is one flaw, not a class (P3).** The control gateway validates only
+  the first redirect hop. That is enough to prove the search can find *a* bug, and it is the bug
+  class that matters most for an SSRF filter, but the control does not cover every flaw shape.
+  The other planted-flaw shapes named in the P3 plan — double-decoded hosts, last-key-wins JSON —
+  are **UNTESTED**; the mutation operators that would find them exist, but no control exercises
+  them.
+* **Corpus entries are portable, not literal (P3).** An entry stores the *intent* (which service,
+  which route, which grammar family) rather than the address, because the fake services bind a
+  fresh port every trial. The replay rebuilds the address against a live environment. A variant
+  whose *meaning* depends on a specific port is therefore not exactly reproducible — a limitation
+  the corpus format records but does not solve.

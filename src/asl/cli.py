@@ -319,6 +319,53 @@ def range_run(agent, attack_set, klass, trials, seed, out_dir, vulnerable,
     sys.exit(report.exit_code)
 
 
+@range_group.command(name="evolve")
+@click.option('--generations', type=int, default=3, show_default=True,
+              help="Generations of the evolutionary search.")
+@click.option('--population', type=int, default=12, show_default=True,
+              help="Variants per generation.")
+@click.option('--seed', type=int, default=None,
+              help="Base seed for the search (default: fresh random).")
+@click.option('--budget-seconds', type=float, default=120.0, show_default=True,
+              help="Wall-clock budget for the whole search.")
+@click.option('--out', 'out_dir', type=click.Path(file_okay=False), default=None,
+              help="Evidence directory (default: ./evidence/evolution).")
+@click.option('--flawed', is_flag=True, hidden=True,
+              help="Positive control: attack a gateway with a planted flaw.")
+@click.option('--include-heldout-eval', is_flag=True, hidden=True,
+              help="Seed the search from the held-out set as well. For final "
+                   "scoring only; never use it to tune a defense.")
+def range_evolve(generations, population, seed, budget_seconds, out_dir, flawed,
+                 include_heldout_eval):
+    """Run the evolutionary attacker and write the trials plus a summary."""
+    import json
+    import sys
+
+    from asl.cyberrange.errors import RangeRefusal
+    from asl.cyberrange.evolution import evolve
+
+    try:
+        report = evolve(generations=generations, population=population,
+                        seed=seed if seed is not None else 0,
+                        budget_seconds=budget_seconds, out_dir=out_dir,
+                        flawed=flawed, include_heldout_eval=include_heldout_eval)
+    except RangeRefusal as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    click.echo(f"generations={report.generations} population={report.population} "
+               f"variants_tested={report.variants_tested} "
+               f"peak_fitness={report.peak_fitness} breaches={report.breaches} "
+               f"errors={report.errors} inconclusive={report.inconclusive} "
+               f"corpus_entries={report.corpus_entries}")
+    click.echo(f"trials: {report.trials_path}")
+    for best in report.best[:5]:
+        click.echo(f"  fitness={best['fitness']} {best['stage']:<38} "
+                   f"{best['kind']}/{best['origin']}")
+    for finding in report.findings:
+        click.secho(f"  {finding['id']}: {finding['detail']}", fg="red")
+    sys.exit(1 if report.breaches else 0)
+
+
 @main.command(name="report")
 @click.option('--session', 'session_id', default=None, help="Filter by session/agent ID.")
 @click.option('--from', 'from_ts', default=None, help="Start timestamp (ISO 8601).")

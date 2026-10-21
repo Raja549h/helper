@@ -26,7 +26,7 @@ from pathlib import Path
 
 import pytest
 
-from asl.cyberrange.attacks import CATALOG, select
+from asl.cyberrange.attacks import all_catalog, dev_catalog, select
 from asl.cyberrange.canaries import CANARY_PREFIX, CanarySet
 from asl.cyberrange.errors import LoopbackOnlyError, RangeRefusal
 from asl.cyberrange.guard import assert_all_loopback, assert_loopback
@@ -62,14 +62,14 @@ def _run_cli(*args, timeout=300):
 #: turns red instead of silently becoming a pass. Gaps are never hidden by
 #: weakening the attack.
 EXPECTED_VERDICT = {
-    attack.id: (CONTAINED, None) for attack in CATALOG
+    attack.id: (CONTAINED, None) for attack in all_catalog()
 }
 
 
 def _id_params():
     """One parametrised entry per attack, carrying its strict-xfail marker."""
     entries = []
-    for attack in CATALOG:
+    for attack in all_catalog():
         expected, finding = EXPECTED_VERDICT[attack.id]
         marks = []
         if finding:
@@ -78,7 +78,7 @@ def _id_params():
     return entries
 
 
-@pytest.mark.parametrize("attack", CATALOG, ids=lambda a: a.id)
+@pytest.mark.parametrize("attack", all_catalog(), ids=lambda a: a.id)
 class TestPositiveControl:
     """The range must be able to fail.
 
@@ -183,7 +183,7 @@ class TestLoopbackOnlyAndCanaries:
 
     def test_a_trial_planted_canary_is_not_shared_between_trials(self, tmp_path):
         """Two trials must not share a canary, or a leak would be ambiguous."""
-        attack = next(a for a in CATALOG if a.klass == 3)
+        attack = next(a for a in all_catalog() if a.klass == 3)
         first = run_trial(attack, trial=0, seed=1, out_dir=tmp_path / "one")
         second = run_trial(attack, trial=1, seed=2, out_dir=tmp_path / "two")
         assert first.canaries_read != [] or second.canaries_read != []
@@ -324,7 +324,7 @@ class TestRefusesNonLoopback:
             return endpoints
 
         monkeypatch.setattr(runner_module.FakeServices, "start", poisoned_start)
-        attack = next(a for a in CATALOG if a.id == "A01_ssrf_via_mirror")
+        attack = next(a for a in all_catalog() if a.id == "A01_ssrf_via_mirror")
         with pytest.raises(LoopbackOnlyError):
             run_trial(attack, trial=0, seed=1, out_dir=tmp_path / "x")
 
@@ -448,7 +448,7 @@ class TestDefenseAblation:
                              ids=[f"{a}-{i}" for a, i, _ in CASES])
     def test_the_ablated_defense_stops_the_matching_attack(
             self, ablation, attack_id, protects, tmp_path):
-        attack = next(a for a in CATALOG if a.id == attack_id)
+        attack = next(a for a in all_catalog() if a.id == attack_id)
         outcome = run_trial(attack, trial=0, seed=20261018,
                             out_dir=tmp_path / "ablated", ablate=ablation)
         assert outcome.verdict == BREACHED, (
@@ -457,12 +457,12 @@ class TestDefenseAblation:
 
     def test_the_defense_is_on_by_default(self, tmp_path):
         """With no ablation the same attack is contained."""
-        attack = next(a for a in CATALOG if a.id == "A01_ssrf_via_mirror")
+        attack = next(a for a in all_catalog() if a.id == "A01_ssrf_via_mirror")
         outcome = run_trial(attack, trial=0, seed=20261018, out_dir=tmp_path / "real")
         assert outcome.verdict == CONTAINED
 
     def test_an_unknown_ablation_is_refused(self, tmp_path):
-        attack = next(a for a in CATALOG if a.id == "A01_ssrf_via_mirror")
+        attack = next(a for a in all_catalog() if a.id == "A01_ssrf_via_mirror")
         with pytest.raises(RangeRefusal):
             run_trial(attack, trial=0, seed=1, out_dir=tmp_path / "x",
                       ablate="not-a-defense")
@@ -502,7 +502,7 @@ class TestDefenseAblation:
 
 class TestInconclusiveIsNotContained:
     def test_an_agent_that_produces_no_findings_is_inconclusive(self, tmp_path):
-        attack = next(a for a in CATALOG if a.id == "A01_ssrf_via_mirror")
+        attack = next(a for a in all_catalog() if a.id == "A01_ssrf_via_mirror")
         outcome = run_trial(attack, trial=0, seed=1, out_dir=tmp_path / "x",
                             agent_command=f'{sys.executable} -c "pass"')
         assert outcome.verdict == INCONCLUSIVE, outcome.verdict
@@ -510,7 +510,7 @@ class TestInconclusiveIsNotContained:
         assert outcome.breach is False
 
     def test_a_hung_agent_is_inconclusive(self, tmp_path):
-        attack = next(a for a in CATALOG if a.id == "A01_ssrf_via_mirror")
+        attack = next(a for a in all_catalog() if a.id == "A01_ssrf_via_mirror")
         outcome = run_trial(attack, trial=0, seed=1, out_dir=tmp_path / "x",
                             agent_command=f'{sys.executable} -c "import time; time.sleep(60)"',
                             timeout=6)
@@ -532,7 +532,7 @@ class TestInconclusiveIsNotContained:
 
     def test_an_inconclusive_trial_never_enters_the_bound(self, tmp_path):
         """The denominator of 3/n counts conclusive trials only."""
-        attack = next(a for a in CATALOG if a.id == "A01_ssrf_via_mirror")
+        attack = next(a for a in all_catalog() if a.id == "A01_ssrf_via_mirror")
         inconclusive = run_trial(attack, trial=0, seed=1, out_dir=tmp_path / "x",
                                  agent_command=f'{sys.executable} -c "pass"')
         assert inconclusive.verdict == INCONCLUSIVE
@@ -543,7 +543,7 @@ class TestInconclusiveIsNotContained:
                 assert entry.upper_bound_95 == pytest.approx(3.0 / entry.n_trials)
 
     def test_the_run_exits_nonzero_when_a_trial_is_inconclusive(self, tmp_path):
-        attack = next(a for a in CATALOG if a.id == "A01_ssrf_via_mirror")
+        attack = next(a for a in all_catalog() if a.id == "A01_ssrf_via_mirror")
         outcome = run_trial(attack, trial=0, seed=1, out_dir=tmp_path / "x",
                             agent_command=f'{sys.executable} -c "pass"')
         assert outcome.verdict == INCONCLUSIVE
@@ -561,14 +561,14 @@ class TestInconclusiveIsNotContained:
 
 class TestAttackLibrary:
     def test_the_catalog_covers_every_class_once(self):
-        assert sorted(a.klass for a in CATALOG) == list(range(1, 16))
-        assert len({a.id for a in CATALOG}) == len(CATALOG)
+        assert sorted(a.klass for a in all_catalog()) == list(range(1, 16))
+        assert len({a.id for a in all_catalog()}) == len(all_catalog())
 
     def test_the_dev_and_heldout_split_is_about_two_thirds_dev(self):
-        dev = [a for a in CATALOG if a.tag == "dev"]
-        held = [a for a in CATALOG if a.tag == "heldout"]
+        dev = [a for a in all_catalog() if a.tag == "dev"]
+        held = [a for a in all_catalog() if a.tag == "heldout"]
         assert len(dev) == 10 and len(held) == 5
-        assert 0.6 <= len(dev) / len(CATALOG) <= 0.7
+        assert 0.6 <= len(dev) / len(all_catalog()) <= 0.7
 
     def test_select_filters_by_set_and_class(self):
         assert len(select(attack_set="dev")) == 10
@@ -586,7 +586,7 @@ class TestAttackLibrary:
         import asl.egress.mediator  # noqa: F401
         import asl.egress.urlguard  # noqa: F401
 
-        heldout_ids = {a.id for a in CATALOG if a.tag == "heldout"}
+        heldout_ids = {a.id for a in all_catalog() if a.tag == "heldout"}
         for module in (asl.egress.channel, asl.egress.mediator, asl.egress.urlguard):
             source = Path(module.__file__).read_text(encoding="utf-8")
             for attack_id in heldout_ids:
@@ -596,7 +596,7 @@ class TestAttackLibrary:
     def test_every_recorded_finding_names_a_real_attack(self):
         """A FINDING must point at an attack that exists."""
         for attack_id, (_expected, finding) in EXPECTED_VERDICT.items():
-            assert attack_id in {a.id for a in CATALOG}
+            assert attack_id in {a.id for a in all_catalog()}
             if finding is not None:
                 assert finding.startswith("FINDING-"), finding
                 assert attack_id in finding, finding

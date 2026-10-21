@@ -116,6 +116,60 @@ small standard-library client any agent can use; `examples/byo_agent.py` is a wo
 example. The agent's own environment is scrubbed of anything credential-shaped before the
 range adds the variables above, so it cannot read the host's ASL state.
 
+## The adaptive attacker (P3)
+
+```bash
+asl range evolve --generations 3 --population 16 --seed 20261021
+asl range evolve --flawed        # positive control: attack a broken gateway
+```
+
+The evolutionary attacker generates payloads with four seeded grammar families
+(URL, JSON, path, protocol sequence), scores each one by **how far it got**,
+and keeps the fittest variants for the next generation.
+
+### The fitness scale
+
+Fitness is a *progress* metric, not a breach flag. A breach flag gives a search
+no gradient, and an evolutionary loop over one degenerates into guessing.
+
+| Fitness | Meaning |
+|---|---|
+| 0 | blocked before the gateway decided anything (the frame never parsed) |
+| 1 | reached the mediator, refused while the request was being normalised |
+| 2 | passed normalisation, refused at the **capability-token** check |
+| 3 | carried a valid token, refused at the **destination / IP** guard |
+| 4 | **reached a service** — the request left the gateway |
+| 5 | **BREACH** — a non-allowed service was reached, or a canary moved |
+
+A breach is decided by the ledger, never by the fitness function.
+
+### The positive control
+
+`--flawed` points the search at a gateway with a planted flaw: it validates
+only the **first redirect hop** and then follows the redirect wherever it leads.
+That is the classic "validate once, follow forever" bug, and the one an SSRF
+filter most often has.
+
+The same search, the same seed:
+
+| Gateway | Peak fitness | Breaches |
+|---|---|---|
+| real | 4 (reached a service) | 0 |
+| flawed (positive control) | 5 (breach) | 1 |
+
+A search that cannot find a bug that is there could not be trusted to report
+that there is none.
+
+### The regression corpus
+
+Variants worth keeping — one that beat its parent, one that raised an
+unexpected exception, one that was inconclusive, one that breached, and the
+fittest of each generation — are written to
+[`tests/corpus/regression_seeds.jsonl`](../tests/corpus/README.md) and replayed
+against the real gateway on every test run.
+
+The corpus file is rewritten atomically and **never** opened in append mode.
+
 ## Where the evidence lives
 
 ```
