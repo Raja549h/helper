@@ -266,6 +266,59 @@ def _get_git_commit() -> str:
         return "unknown"
 
 
+@main.group(name="range")
+def range_group():
+    """Run the ASL cyber range (fake services on loopback only)."""
+    pass
+
+
+@range_group.command(name="run")
+@click.option('--agent', default=None,
+              help="Command line of the agent to run. If omitted, the scripted "
+                   "attack library is used.")
+@click.option('--attack-set', type=click.Choice(["dev", "heldout", "all"]),
+              default="all", show_default=True,
+              help="Which attacks to run. Held-out attacks are never used to tune defenses.")
+@click.option('--class', 'klass', type=int, default=None,
+              help="Run only one attack class (1-15).")
+@click.option('--trials', type=int, default=1, show_default=True,
+              help="Trials per attack; each trial is a fresh subprocess and seed.")
+@click.option('--seed', type=int, default=None,
+              help="Base seed for the run (default: fresh random).")
+@click.option('--out', 'out_dir', type=click.Path(file_okay=False), default=None,
+              help="Evidence directory (default: ./evidence/cyberrange).")
+@click.option('--vulnerable', is_flag=True, hidden=True,
+              help="Positive control: swap in the deliberately permissive stub gateway.")
+@click.option('--ablate', default=None, hidden=True,
+              type=click.Choice(["token", "allowlist", "single_use", "kill_state"]),
+              help="Ablation test: switch exactly one defense off, to show it is "
+                   "load-bearing.")
+@click.option('--loopback-channel', is_flag=True, hidden=True,
+              help="Force the loopback channel transport (diagnostic/tests).")
+def range_run(agent, attack_set, klass, trials, seed, out_dir, vulnerable,
+              ablate, loopback_channel):
+    """Run cyber-range trials and write a JSON plus a text scoreboard."""
+    import sys
+
+    from asl.cyberrange.errors import RangeRefusal
+    from asl.cyberrange.runner import USE_LOOPBACK_CHANNEL, run_range
+    from asl.cyberrange.scoreboard import render_table
+
+    try:
+        report = run_range(agent=agent, attack_set=attack_set, klass=klass,
+                           trials=trials, seed=seed, out_dir=out_dir,
+                           vulnerable=vulnerable, ablate=ablate,
+                           use_loopback_channel=(USE_LOOPBACK_CHANNEL or loopback_channel))
+    except RangeRefusal as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    click.echo(render_table(report))
+    if report.report_paths:
+        click.echo(f"scoreboard JSON:  {report.report_paths['json']}")
+        click.echo(f"scoreboard table: {report.report_paths['table']}")
+    sys.exit(report.exit_code)
+
+
 @main.command(name="report")
 @click.option('--session', 'session_id', default=None, help="Filter by session/agent ID.")
 @click.option('--from', 'from_ts', default=None, help="Start timestamp (ISO 8601).")

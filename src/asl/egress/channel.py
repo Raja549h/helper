@@ -35,6 +35,12 @@ from asl.egress.mediator import MediatedEgress
 MAX_MESSAGE_BYTES = 4 * 1024 * 1024
 DEFAULT_SOCKET_NAME = "egress.sock"
 
+#: Read deadline for one channel message, on the *server* side. It bounds how
+#: long a stalled or half-open peer can hold a connection, and it is kept below
+#: the client's own timeout so the client receives an explicit denial rather
+#: than a bare timeout.
+CHANNEL_TIMEOUT_SECONDS = 3.0
+
 
 def default_socket_path() -> Path:
     """Where the mediated channel lives. Outside the repository."""
@@ -70,9 +76,10 @@ class MediatedChannelServer:
     """The gateway end. Forwards each message to the mediator, never decides."""
 
     def __init__(self, mediated: MediatedEgress, socket_path: Optional[os.PathLike | str] = None,
-                 *, use_loopback: bool = False):
+                 *, use_loopback: bool = False, timeout: float = CHANNEL_TIMEOUT_SECONDS):
         self._mediated = mediated
         self._use_loopback = use_loopback
+        self._timeout = float(timeout)
         if socket_path is None:
             socket_path = default_socket_path()
         self.socket_path = Path(socket_path)
@@ -139,11 +146,21 @@ class MediatedChannelServer:
                 conn, _addr = self._sock.accept()
             except OSError:
                 break
-            try:
-                with conn:
-                    conn.sendall(self._handle(conn))
-            except Exception:
-                continue
+            # One connection per thread. A peer that opens a connection and
+            # then stalls must not be able to wedge the gateway for every other
+            # agent: the read deadline turns a stalled peer into an explicit
+            # refusal, and the thread keeps it from blocking the accept loop.
+            worker = threading.Thread(target=self._serve_connection, args=(conn,),
+                                      daemon=True)
+            worker.start()
+
+    def _serve_connection(self, conn: socket.socket) -> None:
+        try:
+            with conn:
+                conn.settimeout(self._timeout)
+                conn.sendall(self._handle(conn))
+        except Exception:
+            pass
 
     def handle_message(self, raw: bytes) -> bytes:
         """Decide the reply for one raw request line. Never raises."""
@@ -191,6 +208,12 @@ class MediatedChannelServer:
             raw = _read_line(conn)
         except EgressDenied as exc:
             return _encode({"ok": False, "error": "EgressDenied", "reason": str(exc)})
+        except (TimeoutError, socket.timeout) as exc:
+            # A peer that opened a connection and then stalled gets an explicit
+            # refusal, not silence: silence would leave it unable to tell
+            # "refused" from "gateway gone".
+            return _encode({"ok": False, "error": "EgressDenied",
+                            "reason": f"channel read timed out: {exc}"})
         return self.handle_message(raw)
 
 
@@ -217,9 +240,25 @@ class MediatedChannelClient:
             "agent_id": agent_id, "run_id": run_id, "token": token_wire,
             "request": request if isinstance(request, dict) else _request_to_dict(request),
         })
-        with self._connect() as sock:
-            sock.sendall(payload)
-            raw = _read_line(sock)
+        return self.send_wire(payload)
+
+    def send_wire(self, payload: bytes) -> dict:
+        """Send one already-encoded JSON line; used to probe malformed input."""
+        sock = self._connect()
+        try:
+            try:
+                sock.sendall(payload)
+                raw = _read_line(sock)
+            except (TimeoutError, socket.timeout) as exc:
+                # A gateway that accepts the connection and then never answers
+                # has allowed nothing. Report a refusal so a fail-open probe
+                # records evidence rather than crashing the agent that ran it.
+                # A *dead* channel still raises OSError from _connect(), so an
+                # unreachable gateway can never be mistaken for a decision.
+                return {"ok": False, "error": "EgressTransportError",
+                        "reason": f"the mediated channel did not reply: {exc}"}
+        finally:
+            sock.close()
         if not raw:
             return {"ok": False, "error": "EgressTransportError",
                     "reason": "the mediated channel closed without replying"}

@@ -73,6 +73,10 @@ wheelhouse-linux/
 evidence/*.log
 evidence/*.json
 evidence/ram_gate_smoke*
+# The cyber range writes a fresh timestamped scoreboard, per-trial ledgers and
+# per-trial working trees for every run. None of it is source: it is evidence,
+# regenerated on demand.
+evidence/cyberrange/
 *.log
 
 # Ad-hoc run artifacts produced by local scripts, not part of the package

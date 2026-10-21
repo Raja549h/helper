@@ -270,6 +270,16 @@ class SqliteConsumptionStore:
             return True  # cannot prove the run is clean: treat it as revoked
         return row is not None
 
+    def close(self) -> None:
+        """Release the thread-local connection so trial state can be removed."""
+        conn = getattr(self._local, "conn", None)
+        if conn is not None:
+            try:
+                conn.close()
+            except sqlite3.Error:
+                pass
+            self._local.conn = None
+
 
 # ── Key material (generated and stored outside the repo) ────────────────────
 

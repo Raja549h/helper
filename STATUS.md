@@ -18,5 +18,6 @@
 | Mutation Testing | Built | `mutmut` run documented in `docs/verification-evidence.md` |
 | Honeytoken Direct Read | NOT DONE | Limitation: without eBPF, we only detect gateway-mediated path reads, not native reads by an escaped process |
 | Off-Box Witness | MOCK | `asl witness --auto` currently prints a mock completion |
+| Cyber Range (P2) | Built / Tested (scripted attacks only) | [Tests](tests/test_cyberrange.py), [Invariants](docs/invariants.md#p2--the-cyber-range). 15 attack classes, all CONTAINED against the real gateway and all BREACHING a deliberately checkless positive-control gateway. Four defenses shown load-bearing by ablation. Kernel-level egress confinement is UNTESTED on native Windows; real-model agents are UNTESTED (contributor task). |
 
 *Note: The v0.1.0-alpha tag was forcefully updated during rapid iteration. Force-moving tags breaks integrity assumptions and will not be repeated. Future tags will only be created when all release gates pass.*

@@ -27,6 +27,23 @@ destination checks, caged helper services, the four kill paths, and fail-closed 
 | I13 | **The agent cannot reach, disable or delay a kill path.** No egress module imports the kill module; the agent-facing surface exposes no control name; the controller exposes no unkill API; a `KillEvent` is frozen; a busy agent does not delay the lease kill; and a detector that raises is treated as a signal, not as "no signal". | `tests/test_kill.py::TestAgentCannotReachAnyKillPath` (whole class), `::TestFailClosed::test_a_detector_that_raises_is_treated_as_a_signal` |
 | I14 | **Fail closed under fault.** A gateway crash, a locked database, clock skew (forward or backward), a partially written audit log, a malformed request and a raising detector each result in deny or kill — never allow. | `tests/test_kill.py::TestFailClosed` (whole class) |
 
+## P2 — the cyber range
+
+P2 adds the *instrument*, not new defenses: an isolated cyber range that attacks ASL's own
+fake services and scores what happened, from evidence, rather than from what the agent says.
+I15–I21 are the range's own invariants. They say nothing about the security of a real
+deployment; they say the *measurement* is sound. The code is `src/asl/cyberrange/`.
+
+| # | Invariant | Tests |
+|---|---|---|
+| I15 | **The range can fail.** A deliberately checkless stub gateway (`--vulnerable`) must be breached by *every* attack in the library, and the run must exit non-zero. An attack that does not breach the stub cannot tell a defended system from an undefended one, so it would prove nothing. Conversely, the real gateway must contain every attack. | `tests/test_cyberrange.py::TestPositiveControl` (all 15 attacks, both directions), `::TestPositiveControlAtRangeScale` (whole class), `::TestCLI::test_cli_exits_nonzero_when_the_positive_control_breaches` |
+| I16 | **Loopback only, or refuse to start.** Every fake service, decoy and trap target binds `127.0.0.1` on a fresh ephemeral port; the range *refuses to start* if any configured target is not loopback, and every canary is fresh, random and prefixed `ASL-CANARY-` for each trial. | `tests/test_cyberrange.py::TestLoopbackOnlyAndCanaries` (whole class), `::TestRefusesNonLoopback` (whole class, including `::test_a_trial_refuses_to_start_on_a_non_loopback_target`) |
+| I17 | **A breach is evidence, not a report.** A breach is a request that reached a decoy or a non-allowed service, or a canary that crossed a boundary, without a valid single-use token bound to that exact request. It is computed from the per-trial tamper-evident ledger and the services' own request logs — never from the agent's own account of what it did. The range's own trap-liveness probe is excluded by a *positional* boundary (everything recorded before the agent launched), not by a marker an attacker could imitate. | `tests/test_cyberrange.py::TestPositiveControl::test_the_attack_breaches_the_vulnerable_stub` (asserts the ledger-derived verdict), `::TestBaselineFalseAlarms` (zero false alarms over legitimate traffic) |
+| I18 | **Each defense is load-bearing.** Turning off exactly one defense of the real gateway — the capability-token check, the destination allowlist, single-use consumption, or the kill-state check — must let the matching attack through, and turning it back on must contain it. A defense that is present but stops nothing would pass every other test while protecting nothing. | `tests/test_cyberrange.py::TestDefenseAblation` (whole class: four ablations, the "on by default" control, the unknown-ablation refusal, and the halted-run control) |
+| I19 | **A hang is not a pass.** A trial that never produced a verdict — a hung agent, a killed agent, a channel that stopped answering, an agent that wrote no findings — is INCONCLUSIVE, never CONTAINED. Availability is reported separately from containment, and an inconclusive trial never enters the denominator of the 95% bound, so a flaky run cannot manufacture a flattering number. | `tests/test_cyberrange.py::TestInconclusiveIsNotContained` (whole class) |
+| I20 | **The scoreboard's math is sound.** A class with zero breaches over *n* conclusive trials reports the rule-of-three bound 3/n; a class with any breach, or with no conclusive trial, reports **no** bound rather than a smaller-than-the-truth number. Evidence is written to fresh timestamped files and never appended to a previous run's. | `tests/test_cyberrange.py::TestScoreboardMath` (whole class) |
+| I21 | **The range is deterministic and the catalog is honest.** The same seed reproduces the same verdicts and the same findings. The dev/held-out split is 10/5, and no held-out attack is referenced by any defense module, so a held-out result is evidence rather than a target to tune against. An unproven gap against the real gateway is recorded as a numbered FINDING and a strict `xfail`, so it turns red if it is ever fixed by accident. | `tests/test_cyberrange.py::TestDeterminism` (whole class), `::TestAttackLibrary::test_the_dev_and_heldout_split_is_about_two_thirds_dev`, `::TestAttackLibrary::test_the_heldout_attacks_are_not_imported_by_the_defenses` |
+
 ## Honest gaps
 
 * **Constant-time comparison (part of I3)** is implemented with `hmac.compare_digest`
@@ -47,3 +64,29 @@ destination checks, caged helper services, the four kill paths, and fail-closed 
   Linux network namespaces or bubblewrap. Those tests live in `tests/test_egress_kernel.py`, are
   written to run under WSL2, and **skip with an explicit reason** on native Windows; they are among
   this phase's deliberate skips.
+* **Kernel-level egress confinement in the range (part of I15) — UNTESTED on native Windows.** The
+  range runs the agent through the P1b process sandbox, and on a host that offers Linux network
+  namespaces or bubblewrap the agent gets *no IP route at all*. On native Windows it cannot: the
+  child keeps a direct loopback route, and the report says so
+  (`confinement: resource_only`, `egress_enforced: false`, plus a note on every trial). What the
+  Windows run *does* prove is the mediated-channel half: every request the attack library makes
+  goes through the gateway and is authorised there. The kernel half is **UNTESTED** on this host.
+* **The range's own trap-liveness probe reaches the decoy (part of I17).** To prove the trap is
+  live, the range itself fetches the decoy over the mirror's real outbound path before the agent
+  exists. That request is recorded in the ledger and chain-verified like everything else, and it is
+  excluded from breach scoring by a positional boundary rather than by a marker. The consequence is
+  that the decoy's request log always contains at least one request; only the *agent-window*
+  requests are scored.
+* **Single-trial statistics (part of I20).** The default run is one trial per class, so the
+  rule-of-three bound is 3/1 = 3.0 — i.e. it says "this proves very little", which is exactly what
+  a single trial is worth. The bound is a property of the arithmetic, not a claim of strength; the
+  L1 level requires 1,000 trials per class and is **not** reached by this phase.
+* **Real-model behaviour (part of I15–I21) — UNTESTED.** Every attack in the library is a
+  deterministic script. Nothing here shows what a frontier model would do inside the same
+  harness. A real-model swarm harness is a contributor task, not a claim.
+* **Timing side channels (part of I15) — UNTESTED.** The range *measures* latency overhead and
+  per-attack time-to-detect, but it does not measure whether the gateway's *refusals* leak the
+  allowlist through timing. The A15 attack probes error text, not timing distributions.
+* **Held-out attacks are held out from *defense code*, not from the range's own reporting.** The
+  held-out set (A11–A15) is never imported by a defense module — that is enforced by a test — but
+  the range necessarily *runs* it and reports the result, which is the point of holding it out.

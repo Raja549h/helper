@@ -243,7 +243,7 @@ class MediatedEgress:
             raise
 
         try:
-            self._authority.verify_and_consume(
+            token = self._authority.verify_and_consume(
                 token_wire,
                 agent_id=agent_id,
                 run_id=run_id,
@@ -255,7 +255,10 @@ class MediatedEgress:
                       url=req.url, reason=f"token: {exc}")
             raise EgressTokenError(f"capability token refused this request: {exc}") from exc
 
-        self._log("egress_authorised", agent_id=agent_id, run_id=run_id, url=req.url)
+        # The nonce is logged (never the token itself) so an operator — and the
+        # cyber range — can tell a single-use violation from a clean request.
+        self._log("egress_authorised", agent_id=agent_id, run_id=run_id,
+                  url=req.url, nonce=token.nonce)
 
         current = req
         hops: list[str] = []

@@ -351,6 +351,7 @@ class ProcessSandbox:
         timeout_seconds: int = 30,
         env: Optional[Dict[str, str]] = None,
         capabilities: Optional[Capabilities] = None,
+        scrub: bool = True,
     ):
         if memory_mb <= 0 or cpu_seconds <= 0 or max_pids <= 0:
             raise ValueError("resource caps must be positive")
@@ -361,7 +362,13 @@ class ProcessSandbox:
         self.max_pids = max_pids
         self.max_output_bytes = max_output_mb * 1024 * 1024
         self.timeout_seconds = timeout_seconds
-        self.env = scrub_environment(env)
+        # ``scrub=False`` is for a caller that has *already* curated the
+        # environment itself (the cyber range scrubs the host env, then adds the
+        # identity, channel and grant variables the agent needs). Re-scrubbing
+        # here would strip those ASL_* variables again and leave the child with
+        # no channel at all. The default stays True: an unsanctioned caller still
+        # gets ambient-credential removal.
+        self.env = scrub_environment(env) if scrub else dict(env or {})
         self.caps = capabilities or detect_capabilities()
 
     # ---- capability policy -------------------------------------------------
