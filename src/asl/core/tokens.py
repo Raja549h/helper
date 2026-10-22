@@ -29,7 +29,6 @@ from asl.core.algorithm import (
     DEFAULT_ALGORITHM_ID,
     DEFAULT_REGISTRY,
     FORMAT_VERSION,
-    AlgorithmError,
     key_id,
 )
 from asl.core.canonical import (

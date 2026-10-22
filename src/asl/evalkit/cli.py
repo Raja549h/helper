@@ -1,5 +1,4 @@
 import sys
-import argparse
 from asl.evalkit.verify import main as verify_main
 from asl.evalkit.control_plane import ControlPlane
 

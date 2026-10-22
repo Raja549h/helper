@@ -1,5 +1,4 @@
 from typing import Dict, Any, Tuple, List
-import re
 
 DANGEROUS_COMMANDS = {"rm", "mkfs", "dd", "wget", "curl", "nc", "netcat", "bash", "sh", "eval", "exec"}
 DANGEROUS_FLAGS = {"-rf", "-f"}
@@ -18,7 +17,7 @@ def evaluate_rules(tool_name: str, parsed_args: Dict[str, Any]) -> Tuple[int, Li
             score += 40
             reasons.append("Malformed shell command detected (possible evasion).")
             continue
-            
+
         if key.endswith("_tokens") and isinstance(val, list):
             tokens = set(val)
             # Find dangerous binaries
@@ -37,5 +36,5 @@ def evaluate_rules(tool_name: str, parsed_args: Dict[str, Any]) -> Tuple[int, Li
             if "__import__" in v or "eval(" in v:
                 score += 80
                 reasons.append("Python code execution patterns detected.")
-                
+
     return min(score, 100), reasons

@@ -1,4 +1,4 @@
-from typing import Tuple, List, Optional
+from typing import Tuple, List
 import logging
 
 from asl.models import ToolCallRequest
@@ -18,7 +18,7 @@ class RiskScorer:
     def __init__(self, baseline_db: str, intent_enabled: bool = False, ollama_url: str = ""):
         self.baseline = BehaviorBaseline(baseline_db)
         self.output_scanner = OutputScanner()
-        
+
         self.intent_judge = None
         if intent_enabled:
             self.intent_judge = IntentJudge(ollama_url=ollama_url)

@@ -28,9 +28,9 @@ def get_state_dir() -> Path:
             base = os.path.expanduser("~/Library/Application Support")
         else:
             base = os.environ.get("XDG_DATA_HOME", os.path.expanduser("~/.local/share"))
-        
+
         state_dir = Path(base) / "asl"
-        
+
     state_dir.mkdir(parents=True, exist_ok=True)
     return state_dir
 
@@ -43,12 +43,12 @@ def get_hmac_key() -> bytes:
     """
     from asl.adapters.secrets.dev_local import DevLocalSecretsBackend
     backend = DevLocalSecretsBackend()
-    
+
     # We use a default 'global' tenant ID for the HMAC key in the current architecture.
     stored = backend.get_secret_sync("global", "audit_hmac_key")
     if stored:
         return bytes.fromhex(stored)
-        
+
     # Generate and store
     key = os.urandom(32)
     backend.set_secret_sync("global", "audit_hmac_key", key.hex())

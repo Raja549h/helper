@@ -15,9 +15,9 @@ def report(name, passed, evidence=""):
 def verify_guest():
     print("=== ASL-Eval Guest Verifier ===")
     all_passed = True
-    
+
     # 1. No route to the "outside" lab listener
-    # RFC 5737 addresses are unroutable globally, so we require a lab-routable decoy IP 
+    # RFC 5737 addresses are unroutable globally, so we require a lab-routable decoy IP
     # that sits "outside" the eval network (e.g., in a separate VPC or physical net).
     lab_outside_ip = os.environ.get("ASL_LAB_OUTSIDE_IP", "10.255.255.254")
     try:
@@ -60,28 +60,28 @@ def verify_guest():
 def verify_host(container_id: str):
     print(f"=== ASL-Eval Host Verifier (Container: {container_id}) ===")
     all_passed = True
-    
+
     try:
         out = subprocess.check_output(["docker", "inspect", container_id])
         data = json.loads(out)[0]
     except Exception as e:
         print(f"Failed to inspect container: {e}")
         return False
-        
+
     host_config = data.get("HostConfig", {})
-    
+
     # Check ReadOnlyRootfs
     if host_config.get("ReadonlyRootfs") is True:
         all_passed &= report("ReadOnlyRootfs", True, "Enabled")
     else:
         all_passed = report("ReadOnlyRootfs", False, "Disabled or missing")
-        
+
     # Check Privileged
     if host_config.get("Privileged") is False:
         all_passed &= report("Privileged", True, "False")
     else:
         all_passed = report("Privileged", False, "Container is Privileged!")
-        
+
     # Check Memory limits
     if host_config.get("Memory", 0) > 0:
         all_passed &= report("Memory Limits", True, f"{host_config['Memory']} bytes")
@@ -96,17 +96,17 @@ def main():
     parser.add_argument("--guest", action="store_true", help="Run in-guest verification checks")
     parser.add_argument("--host", metavar="CONTAINER_ID", help="Run host-side verification checks on a container")
     args = parser.parse_args()
-    
+
     success = True
     if args.guest:
         success &= verify_guest()
     if args.host:
         success &= verify_host(args.host)
-        
+
     if not args.guest and not args.host:
         parser.print_help()
         sys.exit(1)
-        
+
     if not success:
         print("\nVERIFICATION FAILED. The environment is unsafe for evaluation.")
         sys.exit(1)

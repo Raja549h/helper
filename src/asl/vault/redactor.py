@@ -21,7 +21,7 @@ class OutputInspector:
         """Replaces exact matches of registered secrets with [REDACTED]."""
         if not text or not isinstance(text, str):
             return str(text)
-            
+
         redacted = text
         for secret in self._active_secrets:
             if secret in redacted:

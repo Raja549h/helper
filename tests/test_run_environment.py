@@ -5,7 +5,6 @@ Guards the P2.5b stateless-run invariant (see docs/invariants.md).
 """
 
 import os
-from pathlib import Path
 
 import pytest
 

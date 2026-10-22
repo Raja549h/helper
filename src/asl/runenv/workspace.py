@@ -25,9 +25,9 @@ import hashlib
 import os
 import shutil
 import stat
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, List, Optional, Sequence, Tuple
+from typing import List, Tuple
 
 #: The digest of an empty tree.
 EMPTY_DIGEST = hashlib.sha256(b"").hexdigest()

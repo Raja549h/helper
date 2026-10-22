@@ -1,5 +1,4 @@
 import pytest
-from unittest.mock import patch
 
 from asl.sandbox.docker import DockerSandbox
 
@@ -28,14 +27,14 @@ def test_sandbox_guard_rejects_state_dir():
     import pytest
     with pytest.raises(SandboxGuardError):
         check_mount_overlap(str(state_dir))
-        
+
 def test_sandbox_guard_rejects_insecure_mounts():
     from asl.sandbox.docker import DockerSandbox, SandboxGuardError
     import pytest
     # docker.sock
     with pytest.raises(SandboxGuardError, match="Insecure sandbox config requested"):
         DockerSandbox.run_tool_command("alpine", "ls", workdir="/var/run/docker.sock")
-        
+
     # privileged
     with pytest.raises(SandboxGuardError, match="Insecure sandbox config requested"):
         DockerSandbox.run_tool_command("alpine", "ls", workdir="--privileged")
@@ -45,21 +44,21 @@ import os
 def test_windows_docker_mount_guards(monkeypatch):
     from asl.sandbox.docker import check_mount_overlap, SandboxGuardError
     monkeypatch.setenv("USERPROFILE", "C:\\Users\\TestUser")
-    
+
     with pytest.raises(SandboxGuardError, match="Cannot mount Docker named pipe"):
         check_mount_overlap("//./pipe/docker_engine")
-        
+
     with pytest.raises(SandboxGuardError, match="Cannot mount WSL filesystem paths"):
         check_mount_overlap("\\\\wsl$\\Ubuntu")
-        
+
     with pytest.raises(SandboxGuardError, match="Cannot mount entire drive"):
         check_mount_overlap("C:\\")
-        
+
     with pytest.raises(SandboxGuardError, match="Cannot mount user profile directory"):
         check_mount_overlap("C:\\Users\\TestUser")
-        
+
     with pytest.raises(ValueError, match="REJECTED: Path traversal"):
         check_mount_overlap("C:\\Users\\TestUser\\..\\TestUser")
-        
+
     with pytest.raises(SandboxGuardError, match="Cannot mount parent of user profile directory"):
         check_mount_overlap("C:\\Users")

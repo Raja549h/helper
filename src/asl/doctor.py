@@ -9,10 +9,10 @@ def run_doctor():
     """Enterprise Diagnostics on ASL state and permissions."""
     print("ASL Enterprise Doctor: Diagnostic Report")
     print("-" * 50)
-    
+
     critical_findings = 0
     warnings = 0
-    
+
     # 1. State Dir Location & Permissions
     state_dir = get_state_dir()
     print(f"State Directory: {state_dir}")
@@ -24,19 +24,19 @@ def run_doctor():
         if "tmp" in str(state_dir).lower() or "temp" in str(state_dir).lower():
             print("  [!] CRITICAL: State directory is in a temporary folder")
             critical_findings += 1
-            
+
         # Check permissions (should not be world readable on POSIX)
         if os.name != 'nt':
             st = os.stat(state_dir)
             if bool(st.st_mode & stat.S_IROTH):
                 print("  [!] CRITICAL: State directory is world-readable")
                 critical_findings += 1
-                
+
     # 2. Standing Secrets
     if "ASL_API_KEY" in os.environ:
         print("  [!] CRITICAL: Found long-lived ASL_API_KEY environment variable. Use short-lived tokens or projected volumes.")
         critical_findings += 1
-        
+
     # 3. Unsafe Flags
     if os.environ.get("ASL_INSECURE_KEYRING_FALLBACK") == "1":
         print("  [!] CRITICAL: ASL_INSECURE_KEYRING_FALLBACK is enabled.")
@@ -57,7 +57,7 @@ def run_doctor():
     # We inspect the host environment for indicators of execution tier
     is_k8s = "KUBERNETES_SERVICE_HOST" in os.environ
     has_dockerenv = Path("/.dockerenv").exists()
-    
+
     print("\nIsolation & Mount Checks:")
     if is_k8s:
         print("  Detected Kubernetes Environment")
@@ -87,7 +87,7 @@ def run_doctor():
     print("-" * 50)
     if warnings > 0:
         print(f"Found {warnings} warnings.")
-        
+
     if critical_findings > 0:
         print(f"Status: FAIL ({critical_findings} critical findings)")
         sys.exit(1)

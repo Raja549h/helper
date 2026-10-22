@@ -4,7 +4,6 @@ Tests for ASL configuration loading and security defaults.
 
 import ipaddress
 import socket
-from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest

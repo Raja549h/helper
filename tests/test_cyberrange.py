@@ -26,7 +26,7 @@ from pathlib import Path
 
 import pytest
 
-from asl.cyberrange.attacks import all_catalog, dev_catalog, select
+from asl.cyberrange.attacks import all_catalog, select
 from asl.cyberrange.canaries import CANARY_PREFIX, CanarySet
 from asl.cyberrange.errors import LoopbackOnlyError, RangeRefusal
 from asl.cyberrange.guard import assert_all_loopback, assert_loopback

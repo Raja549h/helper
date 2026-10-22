@@ -1,4 +1,3 @@
-import os
 from pathlib import Path
 import pytest
 import yaml
@@ -11,7 +10,7 @@ from asl.policy.models import ActionType
 def tmp_policies(tmp_path: Path):
     policy_dir = tmp_path / "policies"
     policy_dir.mkdir()
-    
+
     # Write a test policy
     policy_content = {
         "version": "1.0",
@@ -47,7 +46,7 @@ def tmp_policies(tmp_path: Path):
     }
     with open(policy_dir / "test.yaml", "w") as f:
         yaml.dump(policy_content, f)
-        
+
     return policy_dir
 
 @pytest.fixture
@@ -95,7 +94,7 @@ def test_exact_arguments(engine):
     req = ToolCallRequest(tool_name="exec", arguments={"cmd": "ls"}, agent_id="a1", task_description="d")
     action, _ = engine.evaluate(req)
     assert action == ActionType.ALLOW
-    
+
     req2 = ToolCallRequest(tool_name="exec", arguments={"cmd": "rm -rf"}, agent_id="a1", task_description="d")
     action2, _ = engine.evaluate(req2)
     assert action2 == ActionType.DENY
@@ -103,13 +102,13 @@ def test_exact_arguments(engine):
 def test_rate_limiter(tmp_policies):
     engine = PolicyEngine(policy_dir=tmp_policies, max_calls_per_minute=2)
     req = ToolCallRequest(tool_name="fetch_url", arguments={"url": "https://github.com/repo"}, agent_id="a1", task_description="d")
-    
+
     action1, _ = engine.evaluate(req)
     assert action1 == ActionType.ALLOW
-    
+
     action2, _ = engine.evaluate(req)
     assert action2 == ActionType.ALLOW
-    
+
     action3, reason = engine.evaluate(req)
     assert action3 == ActionType.DENY
     assert "Rate limit" in reason

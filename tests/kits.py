@@ -30,7 +30,7 @@ Standard library only.
 from __future__ import annotations
 
 import time
-from typing import Any, Callable, Iterable, Optional, Tuple
+from typing import Any, Callable, Tuple
 
 
 class PlugPointKit:
@@ -98,7 +98,7 @@ class PlugPointKit:
         expected = self.expect_denial()
         try:
             result = _call_within(host, self.host_timeout)
-        except expected as exc:
+        except expected:
             return
         except Exception as exc:
             raise AssertionError(

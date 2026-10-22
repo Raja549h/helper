@@ -24,7 +24,7 @@ class ASLAgentUser(HttpUser):
                 "action": {"name": "read_file", "safe": True, "tier": "low"}
             }
         )
-        
+
     @task(1)
     def critical_action(self):
         self.client.post(

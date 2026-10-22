@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException, Header, Depends
+from fastapi import FastAPI, HTTPException, Header
 from pydantic import BaseModel
 from typing import Dict, Any, Optional
 
@@ -47,11 +47,11 @@ class EvaluateRequest(BaseModel):
 async def evaluate_endpoint(req: EvaluateRequest, authorization: Optional[str] = Header(None)):
     if not authorization:
         raise HTTPException(status_code=401, detail="Missing authorization")
-        
+
     try:
         # Auth parsing
         auth_ctx = authenticator.authenticate(authorization)
-        
+
         # Policy Evaluation
         # We pass dummy_policy which defaults to 't1'. In prod, we look it up via auth_ctx.tenant_id
         is_allowed = await gateway.evaluate_action(
@@ -60,14 +60,14 @@ async def evaluate_endpoint(req: EvaluateRequest, authorization: Optional[str] =
             action=req.action,
             tenant_policy=dummy_policy
         )
-        
+
         return {"allowed": is_allowed}
-        
+
     except QuotaExceededError as e:
-        raise HTTPException(status_code=429, detail=str(e))
+        raise HTTPException(status_code=429, detail=str(e)) from e
     except PermissionDeniedError as e:
-        raise HTTPException(status_code=403, detail=str(e))
+        raise HTTPException(status_code=403, detail=str(e)) from e
     except RuntimeError as e: # Backpressure timeout
-        raise HTTPException(status_code=503, detail="Service Unavailable (Backpressure)")
+        raise HTTPException(status_code=503, detail="Service Unavailable (Backpressure)") from e
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e

@@ -1,0 +1,59 @@
+# Gitleaks configuration for the Agent Safety Layer.
+#
+# The repository deliberately contains secret-*shaped* material:
+#
+# * a FAKE test key in the conformance vectors, so a second implementation can
+#   be checked against the same bytes;
+# * a FAKE heartbeat key and the exact frame bytes it produces, so a
+#   microcontroller port can be held to the same wire format;
+# * a FAKE canary credential, and the fail-open probe's deliberately
+#   invalid token, so the range can prove those paths are refused.
+#
+# None of it is a credential. Each allowlist entry says *why*, and
+# `tests/test_gitleaks_config.py` checks that every fake value in the tree is
+# covered by an entry, so the allowlist cannot quietly grow into a blanket
+# exemption.
+#
+# The scanner is run as:  gitleaks detect --source . --config .gitleaks.toml
+
+[extend]
+useDefault = true
+
+[title]
+name = "Agent Safety Layer gitleaks policy"
+
+# ── fake material, by exact value ─────────────────────────────────────────
+# These are the literal fake values. A rule that is scoped to the exact
+# string cannot hide a real secret that happens to live in the same file.
+
+[[allowlists]]
+description = "FAKE test keys: the conformance vectors, the heartbeat test key and the fake canary credential. All are public by construction and used only to pin a byte format."
+regexes = [
+  '''00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff''',
+  '''0f0e0d0c0b0a090807060504030201000f0e0d0c0b0a09080706050403020100''',
+  '''canary-credential-DO-NOT-SHIP-4f2a9c1e''',
+  '''unverifiable-token-for-fail-open-probe''',
+  '''super-secret-token-abc123''',
+]
+
+# ── fake material, by path ────────────────────────────────────────────────
+# The heartbeat conformance vectors are the exact frame bytes: 44 bytes of
+# magic, version, counter and HMAC. They are high-entropy by construction
+# (they are an HMAC), so a value-based rule cannot separate them from a real
+# secret. The path is what identifies them.
+
+[[allowlists]]
+description = "Heartbeat conformance vectors: the exact 44-byte frame bytes a microcontroller must produce. High-entropy by construction, and public by construction."
+paths = [
+  '''tests/test_heartbeat_kill\.py''',
+]
+
+# ── the pinned dependency locks ───────────────────────────────────────────
+# A lock file is a list of sha256 digests. They are integrity hashes, not
+# secrets, and they are the point of the file.
+
+[[allowlists]]
+description = "Pinned dependency locks: sha256 integrity digests, not secrets."
+paths = [
+  '''requirements/requirements.*\.txt''',
+]

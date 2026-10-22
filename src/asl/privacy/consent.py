@@ -1,8 +1,6 @@
 import sqlite3
-import json
 from datetime import datetime
 from pathlib import Path
-from asl.config import get_config
 from asl.state import get_state_dir
 
 class ConsentStore:

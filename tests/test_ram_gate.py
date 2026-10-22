@@ -17,7 +17,6 @@ from asl.diagnostics import ram_gate
 from asl.diagnostics.ram_gate import (
     DEFAULT_GATE_MB,
     MB,
-    RamGateReport,
     RamMonitor,
     current_rss,
     descendant_pids,

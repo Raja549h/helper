@@ -3,8 +3,6 @@ import json
 import html
 import math
 import re
-import unicodedata
-from typing import Dict, Any, List, Optional
 from pathlib import Path
 from datetime import datetime
 
@@ -227,7 +225,7 @@ class ReportGenerator:
             if meta.get("timestamp"):
                 lines.append(f"<p>Last run: {_escape(meta['timestamp'])} "
                              f"(commit: <code>{_escape(rt_commit)}</code>)</p>")
-                
+
                 # Check current head
                 try:
                     import subprocess

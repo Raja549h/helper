@@ -132,7 +132,11 @@ class HeartbeatSink(ABC):
         """Emit one heartbeat for ``counter`` and return the frame."""
 
     def close(self) -> None:  # pragma: no cover - optional
-        """Release any resources. Called by the owner."""
+        """Release any resources. Called by the owner.
+
+        Optional: a sink with nothing to release does not override this.
+        """
+        return None
 
 
 class KillActuator(ABC):

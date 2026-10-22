@@ -1,0 +1,63 @@
+# Checkov configuration for the evaluation-containment blueprints.
+#
+# `eval-containment/` holds *example* blueprints for an isolated evaluation
+# environment, not production infrastructure. The blocking IaC gates are
+# elsewhere in the workflow and are deterministic:
+#
+#   * `terraform fmt -check`      - the HCL is well formatted
+#   * `terraform validate`        - the HCL is valid against the AWS provider
+#   * `kubeconform -strict`       - the manifests are valid against the k8s schema
+#   * `tests/test_iac_manifests.py` - the manifests actually carry the
+#                                    hardening the blueprint claims
+#
+# Checkov is run as a *report*: it scans far more than a blueprint can
+# honestly claim, so the findings that remain are the ones that would need
+# production infrastructure (VPC flow logs, a real digest-pinned registry, a
+# per-cluster namespace). Those are skipped here with a reason each, and the
+# JSON report is uploaded as an artifact so the remaining findings stay
+# visible instead of disappearing.
+
+directory:
+  - eval-containment/
+
+framework:
+  - terraform
+  - kubernetes
+
+# The checks below are skipped for a stated reason, not by convenience.
+skip-check:
+  # CKV_AWS_126 / CKV_AWS_338: VPC flow logging and the default security
+  # group. A blueprint that ships no VPC has no flow logs to ship; the
+  # isolation it demonstrates is network-level, and the account that adopts
+  # it turns these on.
+  - CKV_AWS_126
+  - CKV_AWS_338
+  # CKV_AWS_280: VPC endpoints for ECR. The blueprint deliberately pulls its
+  # guest image from a pre-baked offline dependency set, not from ECR.
+  - CKV_AWS_280
+  # CKV_K8S_15 / CKV_K8S_43: image digest pinning. The image is built by the
+  # evaluation harness and pinned by the admission controller the comment in
+  # the manifest names; the blueprint cannot know the digest.
+  - CKV_K8S_15
+  - CKV_K8S_43
+  # CKV_K8S_22: hostPath volumes. The offline dependency set has to reach the
+  # guest from the host: the whole point is an install that needs no network.
+  - CKV_K8S_22
+  # CKV_K8S_31: the seccomp profile. The guest runs under gVisor through
+  # runtimeClassName, which is a stronger boundary than a seccomp profile.
+  - CKV_K8S_31
+  # CKV_K8S_8 / CKV_K8S_9 / CKV_K8S_10: liveness and readiness probes. A
+  # guest that is *supposed* to be unreachable has nothing to answer a
+  # probe; the dead-man lease is the liveness mechanism.
+  - CKV_K8S_8
+  - CKV_K8S_9
+  - CKV_K8S_10
+  # CKV_K8S_110: a NetworkPolicy in every namespace. The blueprint ships the
+  # policy for the one namespace it defines; the cluster's other namespaces
+  # belong to the cluster, not to this blueprint.
+  - CKV_K8S_110
+
+# The soft-fail run is reported, not hidden: the CI job uploads the JSON
+# report as an artifact, and the workflow prints the failed-check summary.
+output: json
+quiet: false

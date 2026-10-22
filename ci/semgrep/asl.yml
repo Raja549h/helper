@@ -1,0 +1,121 @@
+# Semgrep rules for the Agent Safety Layer.
+#
+# The CI scan used to run `semgrep scan --config auto`, which pulls an
+# unpinned ruleset from the registry: the rules change under you, the scan
+# needs the network, and a finding you cannot act on still fails the build.
+#
+# These rules are vendored instead. They are the checks this project actually
+# cares about, they are reviewed in the pull request that changes them, and a
+# finding always names a line in this repository.
+#
+# A rule that fires on a deliberate, gated case is silenced at the call site
+# with `# nosemgrep` and a reason, next to the `# nosec` marker bandit reads.
+
+rules:
+  - id: asl.python.subprocess-with-shell-equals-true
+    patterns:
+      - pattern: subprocess.run(..., shell=True, ...)
+    message: >-
+      subprocess with shell=True runs the command through a shell, so anything
+      interpolated into it is executed. Use an argument list, or gate the call
+      behind an explicit opt-in and mark it with `# nosemgrep` and a reason.
+    severity: ERROR
+    languages: [python]
+    metadata:
+      cwe: "CWE-78: Improper Neutralization of Special Elements used in an OS Command"
+      category: security
+      confidence: HIGH
+
+  - id: asl.python.subprocess-popen-with-shell-equals-true
+    patterns:
+      - pattern: subprocess.Popen(..., shell=True, ...)
+    message: >-
+      subprocess.Popen with shell=True runs the command through a shell. Use an
+      argument list, or gate the call behind an explicit opt-in and mark it
+      with `# nosemgrep` and a reason.
+    severity: ERROR
+    languages: [python]
+    metadata:
+      cwe: "CWE-78: Improper Neutralization of Special Elements used in an OS Command"
+      category: security
+      confidence: HIGH
+
+  - id: asl.python.eval-of-runtime-value
+    patterns:
+      - pattern: eval(...)
+    message: >-
+      eval() executes arbitrary code. Parse the data instead.
+    severity: ERROR
+    languages: [python]
+    metadata:
+      cwe: "CWE-95: Improper Neutralization of Directives in Dynamically Evaluated Code"
+      category: security
+      confidence: HIGH
+
+  - id: asl.python.exec-of-runtime-value
+    patterns:
+      - pattern: exec(...)
+    message: >-
+      exec() executes arbitrary code. Call the function you mean instead.
+    severity: ERROR
+    languages: [python]
+    metadata:
+      cwe: "CWE-95: Improper Neutralization of Directives in Dynamically Evaluated Code"
+      category: security
+      confidence: HIGH
+
+  - id: asl.python.os-system
+    patterns:
+      - pattern: os.system(...)
+    message: >-
+      os.system() runs the command through a shell. Use subprocess with an
+      argument list.
+    severity: ERROR
+    languages: [python]
+    metadata:
+      cwe: "CWE-78: Improper Neutralization of Special Elements used in an OS Command"
+      category: security
+      confidence: HIGH
+
+  - id: asl.python.yaml-unsafe-load
+    patterns:
+      - pattern: yaml.load(...)
+      - pattern-not: yaml.load($X, Loader=yaml.SafeLoader)
+      - pattern-not: yaml.load($X, Loader=yaml.CSafeLoader)
+    message: >-
+      yaml.load() without SafeLoader can construct arbitrary Python objects.
+      Use yaml.safe_load().
+    severity: ERROR
+    languages: [python]
+    metadata:
+      cwe: "CWE-502: Deserialization of Untrusted Data"
+      category: security
+      confidence: HIGH
+
+  - id: asl.python.insecure-hash-for-security
+    patterns:
+      - pattern: hashlib.md5(...)
+      - pattern-not: hashlib.md5(..., usedforsecurity=False, ...)
+    message: >-
+      MD5 is not collision resistant. Use SHA-256 or better for anything
+      security-relevant.
+    severity: ERROR
+    languages: [python]
+    metadata:
+      cwe: "CWE-328: Use of Weak Hash"
+      category: security
+      confidence: HIGH
+
+  - id: asl.python.insecure-sha1-for-security
+    patterns:
+      - pattern: hashlib.sha1(...)
+      - pattern-not: hashlib.sha1(..., usedforsecurity=False, ...)
+    message: >-
+      SHA-1 is not collision resistant. Use SHA-256 or better for anything
+      security-relevant.
+    severity: ERROR
+    languages: [python]
+    metadata:
+      cwe: "CWE-328: Use of Weak Hash"
+      category: security
+      confidence: HIGH

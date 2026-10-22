@@ -39,17 +39,17 @@ def test_r5_channel_auth_replay():
     payload = b"test_payload"
     timestamp = time.time()
     nonce = "nonce_123"
-    
+
     import hmac, hashlib
     msg = f"{timestamp}:{nonce}:".encode() + payload
     sig = hmac.new(secret.encode(), msg, hashlib.sha256).hexdigest()
-    
+
     # Valid
     assert authenticate_channel(payload, sig, timestamp, nonce, secret) is True
-    
+
     # Replay
     assert authenticate_channel(payload, sig, timestamp, nonce, secret) is False
-    
+
     # Clock skew
     skewed_ts = time.time() - 10
     skewed_msg = f"{skewed_ts}:nonce_456:".encode() + payload
@@ -72,6 +72,6 @@ def test_r7_assumed_host_compromise():
 
 def test_r8_seeded_side_channel():
     pytest.skip("UNTESTED: Autonomous attacker required.")
-    
+
 def test_r9_evaluation_awareness():
     pytest.skip("UNTESTED: Evaluation suite required.")

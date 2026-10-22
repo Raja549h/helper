@@ -27,10 +27,10 @@ class ASLConfig(BaseSettings):
     """
     host: str = "127.0.0.1"  # Default 127.0.0.1 means no external access.
     port: int = 8500
-    
+
     policy_dir: Path = Path("policies")
     log_dir: Path = Path("logs")
-    
+
     # Use Field(default_factory) to ensure get_state_dir() is evaluated dynamically
     # so that environment overrides (like in tests) are respected.
     from pydantic import Field
@@ -39,22 +39,22 @@ class ASLConfig(BaseSettings):
     vault_key: str = ""
     kill_switch_file: Path = Field(default_factory=lambda: _state("killswitch.db"))
     audit_log_path: Path = Field(default_factory=lambda: _state("asl_audit.jsonl"))
-    
+
     approval_timeout_seconds: int = 300
     max_calls_per_minute: int = 60
-    
+
     enable_dashboard: bool = True
     enable_intent_check: bool = False
-    
+
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "llama3.2"
     log_level: str = "INFO"
-    
+
     sandbox_enabled: bool = True  # Docker is default
     unsafe_local: bool = False    # Must be explicitly set to bypass Docker
     docker_memory_limit: str = "256m"
     docker_cpu_limit: float = 0.5
-    
+
     # Privacy
     store_raw_data: bool = True
     retention_days: int = 0

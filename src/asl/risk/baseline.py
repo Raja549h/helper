@@ -1,7 +1,6 @@
 import sqlite3
 import os
-import json
-from typing import Optional, List, Tuple
+from typing import Tuple
 
 class BehaviorBaseline:
     """
@@ -49,7 +48,7 @@ class BehaviorBaseline:
                 VALUES (?, ?, 1)
                 ON CONFLICT(agent_id, tool_name) DO UPDATE SET count = count + 1
             ''', (agent_id, tool_name))
-            
+
             # Get last tool
             cursor = conn.execute("SELECT last_tool FROM session_last_tool WHERE agent_id = ?", (agent_id,))
             row = cursor.fetchone()
@@ -61,7 +60,7 @@ class BehaviorBaseline:
                     VALUES (?, ?, ?, 1)
                     ON CONFLICT(agent_id, prev_tool, next_tool) DO UPDATE SET count = count + 1
                 ''', (agent_id, prev_tool, tool_name))
-                
+
             # Set new last tool
             conn.execute('''
                 INSERT OR REPLACE INTO session_last_tool (agent_id, last_tool)
@@ -75,25 +74,25 @@ class BehaviorBaseline:
         """
         score = 0
         reasons = []
-        
+
         with sqlite3.connect(self.db_path) as conn:
             # Check if agent has history
             cursor = conn.execute("SELECT SUM(count) FROM tool_counts WHERE agent_id = ?", (agent_id,))
             total_agent_calls = (cursor.fetchone()[0] or 0)
-            
+
             if total_agent_calls > 10: # Only judge if we have a baseline
                 # Check specific tool
                 cursor = conn.execute("SELECT count FROM tool_counts WHERE agent_id = ? AND tool_name = ?", (agent_id, tool_name))
                 row = cursor.fetchone()
                 tool_count = row[0] if row else 0
-                
+
                 if tool_count == 0:
                     score += 40
                     reasons.append(f"Anomalous behavior: Agent has never used tool '{tool_name}' before.")
                 elif (tool_count / total_agent_calls) < 0.05:
                     score += 20
                     reasons.append(f"Rare tool usage: '{tool_name}' is used <5% of the time.")
-                    
+
                 # Check transition
                 cursor = conn.execute("SELECT last_tool FROM session_last_tool WHERE agent_id = ?", (agent_id,))
                 last_row = cursor.fetchone()

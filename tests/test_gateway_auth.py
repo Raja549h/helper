@@ -1,12 +1,10 @@
-import pytest
 from asl.gateway.core import Gateway
 from asl.models import ToolCallRequest
-from asl.exceptions import PolicyViolationError
 
 def test_gateway_agent_authentication(tmp_path):
     # Initialize gateway
     gateway = Gateway()
-    
+
     # Test valid authentication
     req1 = ToolCallRequest(
         tool_name="read_file",
@@ -18,7 +16,7 @@ def test_gateway_agent_authentication(tmp_path):
     # Should not return "Agent spoofing detected"
     res = gateway.process_tool_call(req1)
     assert res.error != "Agent spoofing detected"
-    
+
     # Test spoofing (wrong token)
     req2 = ToolCallRequest(
         tool_name="read_file",

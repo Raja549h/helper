@@ -260,12 +260,12 @@ def test_auth_token_redacted_from_repr():
     assert "super-secret-token-abc123" not in repr(req)
     # Check str() doesn't leak
     assert "super-secret-token-abc123" not in str(req)
-    
+
     # Check model_dump()
     d = req.model_dump()
     assert "super-secret-token-abc123" not in str(d["auth_token"])
     assert str(d["auth_token"]) == "**********"
-    
+
     # Check model_dump_json()
     j = req.model_dump_json()
     assert "super-secret-token-abc123" not in j

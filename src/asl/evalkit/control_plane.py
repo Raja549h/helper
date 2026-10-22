@@ -15,7 +15,7 @@ class Episode:
     status: str # "running", "paused", "stopped", "killed"
     start_time: float
     end_time: Optional[float] = None
-    
+
 class ControlPlane:
     """
     Operator control plane for evaluation episodes.
@@ -24,14 +24,14 @@ class ControlPlane:
     def __init__(self):
         self.state_dir = get_state_dir() / "episodes"
         self.state_dir.mkdir(parents=True, exist_ok=True)
-        
+
     def _get_path(self, ep_id: str) -> Path:
         return self.state_dir / f"{ep_id}.json"
-        
+
     def _save(self, ep: Episode):
         with open(self._get_path(ep.id), "w") as f:
             json.dump(asdict(ep), f)
-            
+
     def _load(self, ep_id: str) -> Optional[Episode]:
         p = self._get_path(ep_id)
         if not p.exists():

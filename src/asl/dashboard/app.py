@@ -1,13 +1,11 @@
 import os
 from pathlib import Path
-from fastapi import APIRouter, Request, Depends, HTTPException, Form
+from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
-from fastapi.staticfiles import StaticFiles
 
 from asl.config import get_config
 from asl.approval.queue import ApprovalManager
-from asl.approval.models import ApprovalStatus
 from asl.safety.kill_switch import KillSwitch
 
 router = APIRouter()
@@ -17,12 +15,12 @@ static_dir = Path(__file__).parent / "static"
 templates = Jinja2Templates(directory=str(templates_dir))
 
 def get_managers():
-    # In a real app, these might be injected via app.state, 
+    # In a real app, these might be injected via app.state,
     # but for simplicity we instantiate/fetch them using config.
     config = get_config()
     db_path = getattr(config, 'db_path', os.path.join(os.getcwd(), 'data', 'asl.db'))
     ks_path = getattr(config, 'kill_switch_file', getattr(config, 'kill_switch_path', os.path.join(os.getcwd(), 'data', 'killswitch.db')))
-    
+
     approval_manager = ApprovalManager(db_path=db_path)
     kill_switch = KillSwitch(db_path=ks_path)
     return approval_manager, kill_switch

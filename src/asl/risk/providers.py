@@ -24,9 +24,7 @@ I/O; the decision logic (the combiner) is in :mod:`asl.core.signals`.
 
 from __future__ import annotations
 
-import os
 import socket
-import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional

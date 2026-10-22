@@ -128,7 +128,7 @@ class SecuritySanitizer:
         except ValueError:
             raise
         except Exception as e:
-            raise ValueError(f"Failed to canonicalize path: {e}")
+            raise ValueError(f"Failed to canonicalize path: {e}") from e
 
     @staticmethod
     def sanitize_arguments(args: dict) -> dict:
@@ -146,7 +146,7 @@ class SecuritySanitizer:
                 sanitized[k] = SecuritySanitizer.sanitize_arguments(v)
             elif isinstance(v, list):
                 sanitized[k] = [
-                    SecuritySanitizer.normalize_string(SecuritySanitizer.decode_url(i)) if isinstance(i, str) else i 
+                    SecuritySanitizer.normalize_string(SecuritySanitizer.decode_url(i)) if isinstance(i, str) else i
                     for i in v
                 ]
             else:
@@ -172,27 +172,27 @@ class SecuritySanitizer:
                 import msvcrt
                 import ctypes
                 from ctypes import wintypes
-                
+
                 handle = msvcrt.get_osfhandle(fd)
                 kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
                 GetFinalPathNameByHandleW = kernel32.GetFinalPathNameByHandleW
                 GetFinalPathNameByHandleW.argtypes = [wintypes.HANDLE, wintypes.LPWSTR, wintypes.DWORD, wintypes.DWORD]
                 GetFinalPathNameByHandleW.restype = wintypes.DWORD
-                
+
                 # FILE_NAME_NORMALIZED (0x0)
                 buf_size = GetFinalPathNameByHandleW(handle, None, 0, 0)
                 if buf_size == 0:
                     return False
-                    
+
                 buf = ctypes.create_unicode_buffer(buf_size)
                 result = GetFinalPathNameByHandleW(handle, buf, buf_size, 0)
                 if result == 0:
                     return False
-                    
+
                 actual_path = buf.value
                 if actual_path.startswith("\\\\?\\"):
                     actual_path = actual_path[4:]
-                    
+
                 return actual_path.lower() == expected_canonical_path.lower()
             else:
                 # POSIX implementation
@@ -201,8 +201,8 @@ class SecuritySanitizer:
                     path_stat = os.stat(expected_canonical_path)
                 except OSError:
                     return False
-                    
-                return (fd_stat.st_ino == path_stat.st_ino and 
+
+                return (fd_stat.st_ino == path_stat.st_ino and
                         fd_stat.st_dev == path_stat.st_dev)
         except Exception:
             return False

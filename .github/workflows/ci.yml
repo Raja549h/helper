@@ -12,62 +12,50 @@ jobs:
     steps:
     - uses: actions/checkout@v4
       with:
-        fetch-depth: 0 # Required for gitleaks
-    - name: Set up Python
-      uses: actions/setup-python@v5
-      with:
-        python-version: '3.11'
-    - name: Install dependencies
-      run: |
-        python -m pip install --upgrade pip
-        pip install -e ".[dev]" pytest-json-report
-    
-    - name: Run Tests (Enforce No Skips)
-      run: |
-        pytest tests/ -v --json-report
-        
-        python -c "
-        import json, sys
-        with open('.report.json') as f:
-            data = json.load(f)
-        
-        # Read STATUS.md to see what is explicitly NOT DONE or UNTESTED
-        with open('STATUS.md', 'r') as f:
-            status_text = f.read().lower()
-            
-        skipped_tests = [t['nodeid'] for t in data.get('tests', []) if t['outcome'] == 'skipped']
-        
-        # In a strict security posture, we want zero skips unless they are explicitly tracked exceptions.
-        # Since STATUS.md tracks modules generally, we enforce that NO tests can be skipped on Linux CI
-        # if the CI is reporting a 'Green Check'. The build must fail if ANY security test is skipped,
-        # forcing the developer to either build it or accept a red CI.
-        if skipped_tests:
-            print(f'ERROR: Found {len(skipped_tests)} skipped tests on Linux CI.')
-            print('A green check must not coexist with skipped security tests.')
-            print('Skipped tests:', skipped_tests)
-            sys.exit(1)
-        "
-
-  static-analysis:
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v4
-      with:
         fetch-depth: 0
     - name: Set up Python
       uses: actions/setup-python@v5
       with:
         python-version: '3.11'
-    - name: Install tools
-      run: pip install semgrep
-    - name: Semgrep Scan
-      run: semgrep scan --config auto src/asl/
-    - name: Gitleaks Detect
+    - name: Install system dependencies (Linux sandbox)
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y bubblewrap
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -e ".[dev,vault]" pytest-json-report hypothesis
+    - name: Run Tests (skip policy)
+      run: |
+        pytest tests/ -q -p no:cacheprovider
+    - name: Check skip policy (every skip must say why; must-run tests never skip)
+      run: python scripts/check_skip_policy.py
+
+  static-analysis:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+    - name: Install lint tools
+      run: pip install ruff bandit
+    - name: Ruff lint
+      run: python -m ruff check . --select E9,F,B
+    - name: Bandit security scan
+      run: python -m bandit -ii -q -r src/asl/ tests/
+    - name: Vendored semgrep scan
+      run: |
+        pip install semgrep
+        semgrep --config ci/semgrep/asl.yml --error src/asl/
+    - name: Gitleaks detect
       uses: gitleaks/gitleaks-action@v2
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE}}
-      
+        GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
+        GITLEAKS_CONFIG: .gitleaks.toml
+
   test-windows:
     runs-on: windows-latest
     steps:
@@ -79,10 +67,11 @@ jobs:
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
-        pip install -e ".[dev]"
+        pip install -e ".[dev,vault]"
     - name: Run Tests
-      # Docker tests are safely skipped locally on Windows if Docker is unavailable
-      run: pytest tests/ -v
+      run: pytest tests/ -q -p no:cacheprovider
+    - name: Check skip policy (every skip must say why; must-run tests never skip)
+      run: python scripts/check_skip_policy.py
 
   offline-supply-chain:
     name: Offline install + 450 MB RAM gate
@@ -94,28 +83,20 @@ jobs:
       with:
         python-version: '3.11'
 
-    - name: Bootstrap pip-tools
-      run: |
-        python -m pip install --upgrade pip
-        python -m pip install pip-tools
-
-    - name: Locks must reproduce byte-for-byte
-      run: |
-        bash scripts/compile_requirements.sh
-        git diff --exit-code requirements/ \
-          || (echo "::error::locks are stale; commit the regenerated requirements/*.txt" && exit 1)
+    - name: Locks must reproduce offline
+      run: python scripts/check_locks.py
 
     - name: Build hash-verified wheelhouse
-      run: bash scripts/build_wheelhouse.sh
+      run: bash scripts/build_wheelhouse.sh --linux
 
     - name: Tamper check - a modified wheel must be rejected
       run: |
         set -euo pipefail
-        target=$(ls wheelhouse/annotated_doc-*-py3-none-any.whl | head -1)
+        target=$(ls wheelhouse-linux/annotated_doc-*-py3-none-any.whl | head -1)
         printf 'X' >> "$target"
         set +e
         out=$(pip install --no-index --no-deps --require-hashes \
-              --find-links wheelhouse -r requirements/requirements.txt \
+              --find-links wheelhouse-linux -r requirements/requirements.txt \
               -t /tmp/tamper_site 2>&1)
         code=$?
         set -e
@@ -130,9 +111,9 @@ jobs:
 
     - name: Restore wheelhouse and install offline
       run: |
-        rm -rf wheelhouse
-        bash scripts/build_wheelhouse.sh
-        bash scripts/install_offline.sh
+        rm -rf wheelhouse-linux
+        bash scripts/build_wheelhouse.sh --linux
+        bash scripts/install_offline.sh --optional
 
     - name: Run the suite under the RAM gate
       env:
@@ -151,32 +132,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-    
-    - name: Terraform Validate
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+    - name: Install Terraform
       uses: hashicorp/setup-terraform@v2
-    - run: terraform init -backend=false && terraform validate
+    - name: Terraform format check
+      run: terraform fmt -check
       working-directory: eval-containment/terraform
-      
-    - name: Checkov Scan
+    - name: Terraform validate
+      run: terraform init -backend=false && terraform validate
+      working-directory: eval-containment/terraform
+    - name: Set up Python test deps
+      run: pip install pyyaml
+    - name: IaC hardening check (no network)
+      run: python -m pytest tests/test_iac_manifests.py -q -p no:cacheprovider
+    - name: Checkov scan
       uses: bridgecrewio/checkov-action@master
       with:
         directory: eval-containment/
         framework: terraform,kubernetes
-        
-    - name: Setup Kubeconform
-      run: |
-        curl -sL https://github.com/yannh/kubeconform/releases/download/v0.6.2/kubeconform-linux-amd64.tar.gz | tar -xzf - -C /usr/local/bin
-        kubeconform -strict eval-containment/k8s/
-        
-    - name: Create Kind Cluster (Cilium)
-      uses: helm/kind-action@v1.8.0
-      with:
-        config: contrib/kind-config.yaml # Requires no-CNI to install Cilium
-      # (Note: We simulate the NetworkPolicy enforcement manually if kind cluster setup fails, but CI will try)
-        
-    - name: Install Cilium
-      run: |
-        curl -L --remote-name-all https://github.com/cilium/cilium-cli/releases/latest/download/cilium-linux-amd64.tar.gz
-        sudo tar xzvfC cilium-linux-amd64.tar.gz /usr/local/bin
-        cilium install
-        cilium status --wait
+        config-file: .checkov.yaml

@@ -17,7 +17,6 @@ gateway = Gateway()
 from fastapi.staticfiles import StaticFiles
 from asl.dashboard.app import router as dashboard_router
 import os
-import socket
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 
@@ -28,13 +27,13 @@ class StrictLocalhostMiddleware(BaseHTTPMiddleware):
         if host not in ("127.0.0.1", "localhost", "::1", "testserver"):
             print(f"Blocked by Host: {host}")
             return JSONResponse({"error": "Invalid Host"}, status_code=403)
-            
+
         # Resolve client IP
         client_ip = request.client.host if request.client else ""
         if client_ip not in ("127.0.0.1", "::1", "testclient"):
             print(f"Blocked by IP: {client_ip}")
             return JSONResponse({"error": "External access denied"}, status_code=403)
-            
+
         # Origin/Referer validation for CSRF
         if request.method in ("POST", "PUT", "DELETE", "PATCH"):
             origin = request.headers.get("origin")
@@ -45,14 +44,14 @@ class StrictLocalhostMiddleware(BaseHTTPMiddleware):
             if referer and not any(referer.startswith(f"http://{h}") for h in ("127.0.0.1", "localhost", "[::1]", "testserver")):
                 print(f"Blocked by Referer: {referer}")
                 return JSONResponse({"error": "Invalid Referer"}, status_code=403)
-                
+
             # Check auth token for sensitive dashboard routes
             if request.url.path.startswith("/dashboard/api/") or request.url.path.startswith("/dashboard/kill"):
                 token = request.headers.get("X-Operator-Token")
                 expected = os.environ.get("ASL_OPERATOR_TOKEN")
                 if expected and token != expected:
                     return JSONResponse({"error": "Unauthorized operator"}, status_code=401)
-                    
+
         response = await call_next(request)
         # CSP headers
         response.headers["Content-Security-Policy"] = "default-src 'self' 'unsafe-inline'; img-src data:;"
@@ -70,27 +69,27 @@ if os.path.exists(static_dir):
 @app.post("/mcp/call")
 async def mcp_call(request: Request) -> Dict[str, Any]:
     """
-    MCP proxy endpoint. 
+    MCP proxy endpoint.
     Intercepts JSON-RPC tool calls, routes them through the ASL Gateway.
     """
     try:
         body = await request.json()
-    except Exception:
-        raise HTTPException(status_code=400, detail="Invalid JSON body")
-        
+    except Exception as e:
+        raise HTTPException(status_code=400, detail="Invalid JSON body") from e
+
     # Very simplified MCP-like JSON-RPC parsing for Phase 1
     method = body.get("method")
     params = body.get("params", {})
-    
+
     if method != "tools/call":
         raise HTTPException(status_code=400, detail="Only tools/call method is supported by this proxy for now")
-        
+
     tool_name = params.get("name")
     tool_args = params.get("arguments", {})
-    
+
     if not tool_name:
         raise HTTPException(status_code=400, detail="Tool name is required")
-        
+
     # Construct ASL Request
     asl_request = ToolCallRequest(
         tool_name=tool_name,
@@ -98,10 +97,10 @@ async def mcp_call(request: Request) -> Dict[str, Any]:
         agent_id="mcp-agent", # Hardcoded for now, could be extracted from headers
         task_description="MCP proxy tool call"
     )
-    
+
     # Process through Gateway
     response = gateway.process_tool_call(asl_request)
-    
+
     if not response.success:
         # Fail closed - return JSON-RPC error
         return {
@@ -112,7 +111,7 @@ async def mcp_call(request: Request) -> Dict[str, Any]:
             },
             "id": body.get("id")
         }
-        
+
     # In a real MCP proxy, we would forward the request to the ACTUAL MCP server here using httpx.
     # For Phase 1, we simulate success.
     return {

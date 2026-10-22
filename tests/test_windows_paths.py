@@ -9,11 +9,11 @@ from contrib.windows_hardening.sanitize_ext import enforce_windows_strict_reject
 def test_windows_ntfs_streams():
     if os.name != 'nt':
         pytest.skip("Windows only")
-        
+
     # Standard stream
     with pytest.raises(ValueError, match="REJECTED"):
         enforce_windows_strict_rejections("C:\\foo\\bar.txt:stream")
-        
+
     # Empty stream (colon at end)
     with pytest.raises(ValueError, match="REJECTED"):
         enforce_windows_strict_rejections("C:\\foo\\bar.txt:")
@@ -21,7 +21,7 @@ def test_windows_ntfs_streams():
 def test_windows_reserved_names():
     if os.name != 'nt':
         pytest.skip("Windows only")
-        
+
     reserved = ["CON", "PRN", "AUX", "NUL", "COM1", "LPT9"]
     for r in reserved:
         with pytest.raises(ValueError, match="Reserved Windows device name"):
@@ -32,7 +32,7 @@ def test_windows_reserved_names():
 def test_windows_trailing_chars():
     if os.name != 'nt':
         pytest.skip("Windows only")
-        
+
     with pytest.raises(ValueError, match="REJECTED"):
         enforce_windows_strict_rejections("C:\\foo\\bar ")
     with pytest.raises(ValueError, match="REJECTED"):
@@ -41,7 +41,7 @@ def test_windows_trailing_chars():
 def test_windows_unc_and_case():
     if os.name != 'nt':
         pytest.skip("Windows only")
-        
+
     # UNC device bypass attempts
     with pytest.raises(ValueError, match="UNC device prefix"):
         enforce_windows_strict_rejections("\\\\?\\C:\\foo")

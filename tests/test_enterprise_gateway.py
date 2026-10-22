@@ -26,7 +26,7 @@ class MockSecrets(SecretsBackend):
 
 class MockJudge(JudgeBackend):
     def __init__(self, score): self.score = score
-    async def score_risk(self, tenant_id, prompt, tool, args): 
+    async def score_risk(self, tenant_id, prompt, tool, args):
         if self.score < 0: raise ValueError("Judge offline")
         return self.score
 
@@ -51,7 +51,7 @@ async def test_oidc_rbac_success():
     ctx = auth.authenticate(token)
     assert ctx.tenant_id == "t1"
     assert ctx.has_role(RBACRole.AGENT)
-    
+
 @pytest.mark.asyncio
 async def test_oidc_rbac_denied():
     auth = OIDCAuthenticator()
@@ -64,7 +64,7 @@ async def test_oidc_rbac_denied():
 async def test_gateway_enforce_block_critical(gateway, policy):
     auth = OIDCAuthenticator().authenticate(make_token("t1", ["agent"]))
     action = {"name": "rm_rf", "safe": False, "tier": "critical"}
-    
+
     allowed = await gateway.evaluate_action(auth, "ag1", action, policy)
     assert not allowed
     # Verify hard kill triggered
@@ -76,7 +76,7 @@ async def test_gateway_shadow_mode(gateway, policy):
     auth = OIDCAuthenticator().authenticate(make_token("t1", ["agent"]))
     action = {"name": "rm_rf", "safe": False, "tier": "critical"}
     policy.shadow_mode = True
-    
+
     allowed = await gateway.evaluate_action(auth, "ag1", action, policy)
     # Allowed despite being unsafe
     assert allowed is True
@@ -90,12 +90,12 @@ async def test_gateway_fail_open(gateway, policy):
     # Simulate a judge failure (throws ValueError)
     gateway.judge = MockJudge(-1.0)
     auth = OIDCAuthenticator().authenticate(make_token("t1", ["agent"]))
-    
+
     action = {"name": "lookup", "safe": True, "tier": "low"}
-    
+
     # LOW tier defaults to FailMode.OPEN in models.py
     assert policy.fail_modes[RiskTier.LOW] == FailMode.OPEN
-    
+
     allowed = await gateway.evaluate_action(auth, "ag1", action, policy)
     # Allowed because fail_mode is OPEN
     assert allowed is True
@@ -106,12 +106,12 @@ async def test_gateway_fail_open(gateway, policy):
 async def test_gateway_fail_closed(gateway, policy):
     gateway.judge = MockJudge(-1.0)
     auth = OIDCAuthenticator().authenticate(make_token("t1", ["agent"]))
-    
+
     action = {"name": "deploy", "safe": True, "tier": "critical"}
-    
+
     # CRITICAL tier defaults to FailMode.CLOSED
     assert policy.fail_modes[RiskTier.CRITICAL] == FailMode.CLOSED
-    
+
     allowed = await gateway.evaluate_action(auth, "ag1", action, policy)
     # Blocked because fail_mode is CLOSED
     assert allowed is False

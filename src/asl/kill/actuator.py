@@ -12,10 +12,8 @@ against, and pretending otherwise would be a claim ASL cannot back.
 
 from __future__ import annotations
 
-import os
-import signal
 import time
-from typing import Any, Optional
+from typing import Any
 
 from asl.core.heartbeat import KillActuator
 

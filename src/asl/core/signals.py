@@ -23,11 +23,11 @@ from __future__ import annotations
 import hashlib
 import hmac
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import IntEnum
-from typing import Callable, Dict, Iterable, Mapping, Optional, Sequence, Tuple
+from typing import Callable, Mapping, Optional, Sequence
 
-from asl.core.algorithm import DEFAULT_ALGORITHM_ID, FORMAT_VERSION, key_id
+from asl.core.algorithm import key_id
 from asl.core.canonical import canonical_bytes
 
 #: The signal format version this core understands.

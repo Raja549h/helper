@@ -12,7 +12,7 @@ def test_policy_mutation_edge_cases():
         SecuritySanitizer.canonicalize_path("C:\\temp.")
     with pytest.raises(ValueError):
         SecuritySanitizer.canonicalize_path("\\\\?\\C:\\temp")
-        
+
 def test_audit_sync_fsync(tmp_path):
     from asl.audit.logger import AuditLogger
     import os

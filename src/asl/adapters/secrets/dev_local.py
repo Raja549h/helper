@@ -1,6 +1,5 @@
 import os
 from typing import Optional
-from pathlib import Path
 from asl.adapters.base import SecretsBackend
 from asl.state import get_state_dir
 
@@ -11,11 +10,11 @@ class DevLocalSecretsBackend(SecretsBackend):
     """
     def __init__(self):
         self.secrets_file = get_state_dir() / ".dev_secrets.env"
-        
+
     async def get_secret(self, tenant_id: str, secret_key: str) -> Optional[str]:
         if not self.secrets_file.exists():
             return None
-            
+
         with open(self.secrets_file, "r") as f:
             for line in f:
                 if "=" in line:
@@ -23,11 +22,11 @@ class DevLocalSecretsBackend(SecretsBackend):
                     if k == f"{tenant_id}_{secret_key}":
                         return v
         return None
-        
+
     def get_secret_sync(self, tenant_id: str, secret_key: str) -> Optional[str]:
         if not self.secrets_file.exists():
             return None
-            
+
         with open(self.secrets_file, "r") as f:
             for line in f:
                 if "=" in line:

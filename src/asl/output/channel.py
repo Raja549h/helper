@@ -20,8 +20,8 @@ Standard library only.
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
+from dataclasses import dataclass
+from typing import Any, Callable, Dict, Optional, Sequence
 
 from asl.bounded import BoundedCallTimeout, call_with_timeout
 from asl.output.canonical import OutputCanonicalizationError, canonical_output

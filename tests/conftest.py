@@ -33,22 +33,22 @@ def isolate_state_dir(monkeypatch):
     Forces all tests to use a temporary state directory.
     Guards against any test touching the real per-user state directory.
     """
-    
+
     # Capture before
     before_files = get_real_state_files()
     before_mtimes = {f: f.stat().st_mtime for f in before_files}
-    
+
     yield
-    
+
     # Capture after
     after_files = get_real_state_files()
     after_mtimes = {f: f.stat().st_mtime for f in after_files}
-    
+
     # Check for new files
     new_files = after_files - before_files
     if new_files:
         pytest.fail(f"Test leaked files into real state dir: {new_files}")
-        
+
     # Check for modified files
     for f in before_files:
         if f in after_files and before_mtimes[f] != after_mtimes[f]:
@@ -86,6 +86,37 @@ def block_outbound_network(request):
 
 RAM_GATE_MB = 450
 
+# ── the skip policy recorder ───────────────────────────────────────────────
+#
+# Every skip is recorded with its reason so that
+# ``scripts/check_skip_policy.py`` can hold the run to the policy: a skip is
+# allowed, but only when it says why, and never for a must-run test.
+
+from tests.skip_policy import (  # noqa: E402  (after the state-dir setup)
+    SkipRecord,
+    SkipReport,
+    extract_reason,
+    report_path,
+)
+
+_SKIP_REPORT = SkipReport()
+
+
+def pytest_runtest_logreport(report):
+    """Record every skip, with the reason pytest gives for it."""
+    if report.failed:
+        _SKIP_REPORT.failed += 1
+        return
+    if report.outcome == "skipped":
+        xfail = hasattr(report, "wasxfail")
+        reason = extract_reason(report.longrepr)
+        if xfail:
+            _SKIP_REPORT.xfailed += 1
+        _SKIP_REPORT.skips.append(
+            SkipRecord(nodeid=report.nodeid, reason=reason, xfail=xfail))
+    elif report.outcome == "passed":
+        _SKIP_REPORT.passed += 1
+
 
 def pytest_sessionfinish(session, exitstatus):
     """Record the suite's own peak RSS as evidence, and fail if it breached the gate."""
@@ -118,4 +149,15 @@ def pytest_sessionfinish(session, exitstatus):
     if breached:
         print(f"\nRAM GATE {'FAILED' if peak is not None else 'UNMEASURED'}: "
               f"peak RSS {peak}, gate {RAM_GATE_MB} MB", file=sys.stderr)
+
+    # The skip report: a fresh file, never appended to. A failure to write it
+    # is not fatal here -- the CI step that checks it fails closed on a missing
+    # report, so a broken recorder cannot make the gate pass.
+    try:
+        target = report_path()
+        if not target.is_absolute():
+            target = Path(str(session.config.rootpath)) / target
+        _SKIP_REPORT.save(target)
+    except OSError as exc:
+        print(f"\nCould not write the skip report: {exc}", file=sys.stderr)
     return payload

@@ -8,7 +8,6 @@ from asl.sandbox.assurance import (
     AssuranceError,
     BackendClass,
     CLAIMED_PROPERTIES,
-    CPU_CAP,
     FILESYSTEM_ISOLATION,
     MEMORY_CAP,
     NO_DIRECT_NETWORK,

@@ -31,7 +31,7 @@ def parse_shell_commands(args: Dict[str, Any]) -> Dict[str, Any]:
                 # Store the parsed tokens in a separate key for rules to evaluate safely
                 result[f"{key}_tokens"] = shlex.split(result[key])
             except ValueError:
-                # If shlex fails (e.g. unclosed quote), store a flag. 
+                # If shlex fails (e.g. unclosed quote), store a flag.
                 # Malformed shell strings are risky.
                 result[f"{key}_malformed"] = True
     return result

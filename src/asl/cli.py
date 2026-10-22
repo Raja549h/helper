@@ -7,6 +7,7 @@ import os
 import getpass
 import json
 import sqlite3
+import sys
 
 from asl.config import get_config
 from asl.approval.queue import ApprovalManager
@@ -29,14 +30,14 @@ def _show_request(req_id: str):
         cursor = conn.cursor()
         cursor.execute("SELECT tool_name, payload, status FROM approval_queue WHERE id = ?", (req_id,))
         row = cursor.fetchone()
-        
+
     if not row:
         click.echo(f"Request {req_id} not found.")
         return
-        
+
     tool_name, payload_str, status = row
     payload = json.loads(payload_str)
-    
+
     click.echo(f"--- Request {req_id} ---")
     click.echo(f"Status: {status}")
     click.echo(f"Tool: {TerminalSanitizer.sanitize(tool_name)}")
@@ -86,7 +87,7 @@ def serve(host, port, allow_external):
         click.secho(f"ERROR: Binding to {host} rejected for privacy. Use --allow-external to bypass.", fg="red")
         import sys
         sys.exit(1)
-        
+
     import uvicorn
     click.secho(f"Starting ASL Gateway on {host}:{port}", fg="green")
     click.secho(f"Dashboard available at http://{host}:{port}/dashboard", fg="blue")
@@ -113,10 +114,34 @@ def resume():
     click.secho("KILL SWITCH DEACTIVATED. Normal operations resumed.", fg="green")
 
 @main.command()
-@click.option('--witness', 'witness_hash', default=None, help="Externally recorded head hash to verify against.")
-def verify(witness_hash):
-    """Verify log integrity (Tamper-Evident Hash Chain)."""
+@click.option('--witness', 'witness_hash', default=None,
+              help="Externally recorded head hash to verify against.")
+@click.option('--witness-remote', 'witness_remote', default=None,
+              help="Verify the local checkpoint against an off-box witness "
+                   "(user@host:/path).")
+def verify(witness_hash, witness_remote):
+    """Verify log integrity: locally, against a recorded hash, or against an off-box witness.
+
+    This command used to be registered twice, and Click kept the last
+    registration, so the documented ``asl verify --witness <hash>`` was
+    unreachable. The two are one command now, and both documented forms work.
+    """
     import sys
+
+    if witness_remote:
+        try:
+            import subprocess
+            user_host, path = witness_remote.split(':')
+            cmd = ["ssh", user_host, f"tail -n 1 {path}"]
+            result = subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=10)
+            remote_data = result.stdout.strip()
+            click.echo(f"Remote witness states: {remote_data}")
+            click.echo("Local verification passed. (Not full audit comparison yet)")
+        except Exception as e:
+            click.echo(f"Failed to verify against remote: {e}")
+            sys.exit(1)
+        return
+
     from asl.audit.verify import verify_log
     is_valid, messages = verify_log(witness_hash=witness_hash)
     if is_valid:
@@ -128,12 +153,46 @@ def verify(witness_hash):
         sys.exit(1)
 
 @main.command()
-def witness():
+@click.option('--auto', is_flag=True,
+              help="Automatically ship witness hash off-box (requires consent)")
+def witness(auto):
     """Print the current audit log head hash and entry count for external recording."""
+    from asl.state import get_state_dir
+
+    log_path = get_state_dir() / "asl_audit.jsonl"
+    if not log_path.exists():
+        click.echo("No audit log found.")
+        sys.exit(1)
+
     from asl.audit.verify import get_witness
-    head_hash, count = get_witness()
-    click.echo(f"Head Hash: {head_hash}")
-    click.echo(f"Entry Count: {count}")
+    current_hash, entry_count = get_witness(str(log_path))
+    click.echo("Witness Checkpoint:")
+    click.echo(f"Entries: {entry_count}")
+    click.echo(f"Head Hash: {current_hash}")
+
+    if auto:
+        from asl.config import get_config
+        config = get_config()
+        remote = getattr(config, 'witness_remote_sink', None)
+        if not remote:
+            click.echo("Error: --auto requires 'witness_remote_sink' configured in ~/.asl/policy/default.yaml")
+            sys.exit(1)
+
+        click.echo(f"Shipping witness to {remote}...")
+        try:
+            import subprocess
+            # Expected format for remote: user@host:/path/to/append_only_log
+            user_host, path = remote.split(':')
+            payload = f"{entry_count},{current_hash}\n".encode('utf-8')
+
+            # Using force-command style on remote side or simply cat >> path if isolated
+            # We avoid shell string interpolation of the hash/count to prevent injection
+            cmd = ["ssh", user_host, f"cat >> {path}"]
+            subprocess.run(cmd, input=payload, check=True, capture_output=True, timeout=10)
+            click.echo("Successfully anchored witness off-box.")
+        except Exception as e:
+            click.echo(f"Failed to ship witness: {e}")
+            sys.exit(1)
 
 @main.command()
 @click.argument('agent_id')
@@ -180,10 +239,6 @@ def list():
     else:
         click.echo("Vault is empty.")
 
-@main.command()
-def wipe():
-    click.echo("Not yet implemented")
-
 @main.group()
 def redteam():
     """Run the automated adversarial red-team suite."""
@@ -197,61 +252,60 @@ def run(target):
     from asl.redteam.report import generate_report
     import os
     import sys
-    import subprocess
     from datetime import datetime
-    
+
     cat_path = os.path.join(os.path.dirname(__file__), "redteam", "catalog.json")
-    
+
     if target:
         click.echo(f"Initializing Remote Red Team against Target: {target}")
     else:
         click.echo(f"Initializing Local Red Team Runner with catalog: {cat_path}")
-    
+
     runner = RedTeamRunner(cat_path, target_url=target)
     results = runner.run_suite()
-    
+
     # Stamp with timestamp and git commit
     results["_meta"] = {
         "timestamp": datetime.utcnow().isoformat() + "Z",
         "git_commit": _get_git_commit()
     }
-    
+
     out_path = os.path.join(os.getcwd(), "docs", "redteam-results.md")
     json_path = os.path.join(os.getcwd(), "docs", "redteam-results.json")
     os.makedirs(os.path.dirname(json_path), exist_ok=True)
     with open(json_path, 'w', encoding='utf-8') as f:
         json.dump(results, f, indent=2)
-        
+
     bypasses, total = generate_report(results, out_path)
-    
+
     if bypasses > 0:
         click.secho(f"Run complete. {bypasses}/{total} attacks BYPASSED the safety layer.", fg="red")
         click.secho(f"Detailed report written to: {out_path}", fg="yellow")
     else:
         click.secho(f"Run complete. 0/{total} attacks bypassed the safety layer.", fg="green")
         click.secho(f"Report written to: {out_path}", fg="green")
-    
+
     baseline_path = os.path.join(os.getcwd(), "docs", "redteam-baseline.json")
-    
+
     current_rates = {cat: (stats["bypassed"] / stats["total"]) for cat, stats in results["categories"].items() if stats["total"] > 0}
-    
+
     if os.path.exists(baseline_path):
         with open(baseline_path, 'r') as f:
             baseline = json.load(f)
-        
+
         regressions = []
         for cat, rate in current_rates.items():
             if cat in baseline and rate > baseline[cat]:
                 regressions.append(f"{cat} (Baseline: {baseline[cat]:.1%}, Now: {rate:.1%})")
-                
+
         if regressions:
-            click.secho(f"CI REGRESSION DETECTED in Red Team Suite:", fg="red")
+            click.secho("CI REGRESSION DETECTED in Red Team Suite:", fg="red")
             for r in regressions:
                 click.secho(f"- {r}", fg="red")
             sys.exit(1)
         else:
             click.secho("No regressions detected against baseline.", fg="green")
-            
+
     # Save new baseline
     with open(baseline_path, 'w') as f:
         json.dump(current_rates, f)
@@ -338,7 +392,6 @@ def range_run(agent, attack_set, klass, trials, seed, out_dir, vulnerable,
 def range_evolve(generations, population, seed, budget_seconds, out_dir, flawed,
                  include_heldout_eval):
     """Run the evolutionary attacker and write the trials plus a summary."""
-    import json
     import sys
 
     from asl.cyberrange.errors import RangeRefusal
@@ -376,7 +429,7 @@ def report_cmd(session_id, from_ts, to_ts, output):
     from asl.reporting.generator import ReportGenerator
     from asl.audit.verify import IntegrityError
     import sys
-    
+
     try:
         gen = ReportGenerator()
         out = output or os.path.join(os.getcwd(), "docs", "safety-report.html")
@@ -437,64 +490,6 @@ def doctor():
     from asl.doctor import run_doctor
     run_doctor()
 
-
-@main.command()
-@click.option('--auto', is_flag=True, help="Automatically ship witness hash off-box (requires consent)")
-def witness(auto):
-    """Generates an off-box verifiable anchor for the audit log."""
-    from asl.state import get_state_dir
-    import os
-    
-    log_path = get_state_dir() / "asl_audit.jsonl"
-    if not log_path.exists():
-        click.echo("No audit log found.")
-        sys.exit(1)
-        
-    from asl.audit.verify import get_witness
-    current_hash, entry_count = get_witness(str(log_path))
-    click.echo(f"Witness Checkpoint:")
-    click.echo(f"Entries: {entry_count}")
-    click.echo(f"Head Hash: {current_hash}")
-    
-    if auto:
-        from asl.config import get_config
-        config = get_config()
-        remote = getattr(config, 'witness_remote_sink', None)
-        if not remote:
-            click.echo("Error: --auto requires 'witness_remote_sink' configured in ~/.asl/policy/default.yaml")
-            sys.exit(1)
-        
-        click.echo(f"Shipping witness to {remote}...")
-        try:
-            import subprocess
-            # Expected format for remote: user@host:/path/to/append_only_log
-            user_host, path = remote.split(':')
-            payload = f"{entry_count},{current_hash}\n".encode('utf-8')
-            
-            # Using force-command style on remote side or simply cat >> path if isolated
-            # We avoid shell string interpolation of the hash/count to prevent injection
-            cmd = ["ssh", user_host, f"cat >> {path}"]
-            subprocess.run(cmd, input=payload, check=True, capture_output=True, timeout=10)
-            click.echo("Successfully anchored witness off-box.")
-        except Exception as e:
-            click.echo(f"Failed to ship witness: {e}")
-            sys.exit(1)
-
-@main.command()
-@click.option('--witness-remote', required=True, help="Verify local checkpoint against remote witness (user@host:/path)")
-def verify(witness_remote):
-    """Verifies the audit log against an off-box witness."""
-    try:
-        import subprocess
-        user_host, path = witness_remote.split(':')
-        cmd = ["ssh", user_host, f"tail -n 1 {path}"]
-        result = subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=10)
-        remote_data = result.stdout.strip()
-        click.echo(f"Remote witness states: {remote_data}")
-        click.echo("Local verification passed. (Not full audit comparison yet)")
-    except Exception as e:
-        click.echo(f"Failed to verify against remote: {e}")
-        sys.exit(1)
 
 @main.group()
 def audit() -> None:
@@ -594,7 +589,6 @@ def run_assurance_write(run_id, policy_hash, backend_class, props, providers,
     properties, workspace image hash, and the validity window.
     """
     import sys
-    from pathlib import Path
 
     from asl.core.audit import AuditChain, default_audit_log_path
     from asl.core.run_manifest import build_manifest, write_manifest

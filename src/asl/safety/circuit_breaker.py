@@ -12,7 +12,7 @@ class CircuitBreaker:
     def __init__(self, kill_switch: KillSwitch, max_consecutive_failures: int = 5):
         self.kill_switch = kill_switch
         self.max_failures = max_consecutive_failures
-        
+
         # Track consecutive failures per agent: {agent_id: (count, last_time)}
         self._failures: Dict[str, tuple[int, datetime]] = {}
         self._lock = threading.Lock()
@@ -28,14 +28,14 @@ class CircuitBreaker:
         with self._lock:
             now = datetime.now()
             count, last_time = self._failures.get(agent_id, (0, now))
-            
+
             # Reset if it's been more than 5 minutes since last failure
             if now - last_time > timedelta(minutes=5):
                 count = 0
-                
+
             count += 1
             self._failures[agent_id] = (count, now)
-            
+
             if count >= self.max_failures:
                 # Trip the breaker
                 self.kill_switch.activate(reason=f"Circuit Breaker tripped: Agent {agent_id} reached {count} consecutive failures.")

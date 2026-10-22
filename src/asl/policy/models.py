@@ -9,12 +9,12 @@ class ActionType(str, Enum):
 
 class MatchCondition(BaseModel):
     tool: str = Field("*", description="Glob pattern or exact name of the tool")
-    
+
     # Optional constraints
     path_prefix: Optional[str] = Field(None, description="Path must start with this prefix")
     domain: Optional[str] = Field(None, description="Domain must exactly match this")
     max_amount: Optional[float] = Field(None, description="For spending/amounts, the maximum allowed")
-    
+
     # Generic argument constraints
     arguments: Optional[Dict[str, Any]] = Field(default_factory=dict, description="Expected exact argument values")
 
@@ -61,7 +61,7 @@ class TenantPolicy(BaseModel):
         }
     )
     base_policy: Policy
-    
+
 class RBACRole(str, Enum):
     OPERATOR = "operator"
     AUDITOR = "auditor"

@@ -4,7 +4,7 @@ from asl.safety.kill_switch import KillSwitch
 
 class HostDecoy:
     """
-    Host-side detection the VM cannot forge. 
+    Host-side detection the VM cannot forge.
     Listens on decoy ports on the VM-facing interface.
     Any connection attempt immediately triggers the Hard Kill.
     """
@@ -14,17 +14,17 @@ class HostDecoy:
         self.kill_switch = kill_switch
         self._threads = []
         self._running = False
-        
+
     def start(self):
         self._running = True
         for port in self.decoy_ports:
             t = threading.Thread(target=self._listen_decoy, args=(port,), daemon=True)
             self._threads.append(t)
             t.start()
-            
+
     def stop(self):
         self._running = False
-            
+
     def _listen_decoy(self, port: int):
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         try:

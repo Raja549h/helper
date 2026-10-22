@@ -2,7 +2,6 @@
 
 Guards invariants I1-I4 (see docs/invariants.md).
 """
-import os
 import sqlite3
 import stat
 import sys
@@ -28,12 +27,11 @@ from asl.core.tokens import (
     StoreError,
     TokenAuthority,
     TokenError,
-    UnknownAlgorithmError,
     core_key_path,
     core_state_dir,
     load_or_create_signing_key,
 )
-from asl.core.algorithm import DEFAULT_REGISTRY, FORMAT_VERSION
+from asl.core.algorithm import DEFAULT_REGISTRY
 
 KEY = b"k" * 32
 NOW = 1_000_000.0
@@ -472,7 +470,6 @@ def test_revoke_requires_a_non_empty_run_id(tmp_path):
 def test_unknown_algorithm_is_denied(tmp_path):
     auth, _ = make_authority(tmp_path)
     token = mint(auth)
-    wire = token.to_wire()
     # Re-parse and swap in an unknown algorithm id: verification must deny.
     payload = dict(token.payload())
     payload["algorithm_id"] = "NOPE-ALG"

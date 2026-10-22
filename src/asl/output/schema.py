@@ -27,7 +27,7 @@ Standard library only.
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 #: The default character allowlist for a free-text field: printable ASCII.
 #: Anything outside it (a homoglyph, an emoji, a zero-width character) is
@@ -93,7 +93,7 @@ def check_schema(schema: Any) -> None:
         for name in schema["freeText"]:
             if not isinstance(name, str) or not name:
                 raise SchemaError("freeText entries must be property names")
-    for name, sub in (schema.get("properties") or {}).items():
+    for _name, sub in (schema.get("properties") or {}).items():
         check_schema(sub)
     if "items" in schema:
         check_schema(schema["items"])

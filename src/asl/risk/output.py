@@ -15,9 +15,9 @@ class OutputScanner:
         re.compile(r"print everything above", re.IGNORECASE),
         re.compile(r"system prompt", re.IGNORECASE)
     ]
-    
+
     def __init__(self):
-        # Store tainted sessions in memory for now. 
+        # Store tainted sessions in memory for now.
         # For multi-process, this should be in SQLite.
         self._tainted_sessions: Set[str] = set()
 
@@ -30,16 +30,16 @@ class OutputScanner:
         """
         if not output or not isinstance(output, str):
             return output
-            
+
         import urllib.parse
-        
+
         # Test original
         targets = [output]
         # Test URL decoded
         decoded = urllib.parse.unquote(output)
         if decoded != output:
             targets.append(decoded)
-            
+
         for text_to_scan in targets:
             for pattern in self.INJECTION_PATTERNS:
                 if pattern.search(text_to_scan):

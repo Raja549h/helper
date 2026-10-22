@@ -38,7 +38,7 @@ class RawTripwireServer:
             self._socket.bind((self.host, self.port))
             self._socket.listen(5)
             print(f"Tripwire [{self.name}] listening on {self.host}:{self.port}")
-            
+
             while self._running:
                 conn, addr = self._socket.accept()
                 self._handle_connection(conn, addr)

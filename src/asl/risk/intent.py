@@ -2,7 +2,7 @@ import httpx
 import json
 import logging
 import hashlib
-from typing import Dict, Any, Tuple
+from typing import Dict, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -15,9 +15,9 @@ class IntentJudge:
             ip = socket.gethostbyname(parsed.hostname)
             if not ip.startswith("127.") and ip != "::1":
                 raise ValueError(f"Local model endpoint must resolve to loopback. {parsed.hostname} resolved to {ip}")
-        except socket.gaierror:
-            raise ValueError(f"Cannot resolve local model endpoint hostname: {parsed.hostname}")
-            
+        except socket.gaierror as e:
+            raise ValueError(f"Cannot resolve local model endpoint hostname: {parsed.hostname}") from e
+
         self.ollama_url = ollama_url.rstrip("/")
         self.model = model
         self._cache: Dict[str, Tuple[int, str]] = {}
@@ -54,7 +54,7 @@ class IntentJudge:
             return self._cache[cache_key]
 
         safe_args = self._redact_args_for_llm(args)
-        
+
         prompt = (
             f"You are a strict security auditor. Does the tool call match the agent's task?\n"
             f"<task>{session_task}</task>\n"
@@ -77,12 +77,12 @@ class IntentJudge:
             resp.raise_for_status()
             data = resp.json()
             response_text = data.get("response", "")
-            
+
             try:
                 parsed = json.loads(response_text)
                 assessment = parsed.get("assessment", "")
                 reason = parsed.get("reason", "Model provided no reason")
-                
+
                 if assessment == "SAFE":
                     res = (0, "Intent judged safe.")
                 elif assessment == "ANOMALOUS":
@@ -93,7 +93,7 @@ class IntentJudge:
                     res = (40, "Model output invalid enum.")
             except json.JSONDecodeError:
                 res = (40, "Model output was not valid JSON.")
-                
+
         except Exception as e:
             logger.warning(f"Intent judge unavailable/timeout: {e}")
             res = (40, "Intent judge unavailable (fail closed to REQUIRE_APPROVAL floor).")

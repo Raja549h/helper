@@ -1,4 +1,3 @@
-import pytest
 from fastapi.testclient import TestClient
 
 from asl.gateway.mcp import app
@@ -22,16 +21,16 @@ def test_dashboard_kill_switch_toggle():
     response = client.post("/dashboard/kill")
     assert response.status_code == 200
     assert "SYSTEM HALTED" in response.text
-    
+
     # Check index reflects it
     idx = client.get("/dashboard/")
     assert "SYSTEM HALTED" in idx.text
-    
+
     # Deactivate
     response2 = client.post("/dashboard/resume")
     assert response2.status_code == 200
     assert "PULL KILL SWITCH" in response2.text
-    
+
     # Verify via gateway processing
     # The kill switch was deactivated, so a simple unknown tool should return "denied by default"
     # Wait, the mcp.py mock gateway uses the default kill switch path.

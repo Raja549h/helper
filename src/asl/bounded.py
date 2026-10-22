@@ -13,7 +13,7 @@ Standard library only.
 from __future__ import annotations
 
 import threading
-from typing import Any, Callable, Optional
+from typing import Any, Callable
 
 
 class BoundedCallTimeout(Exception):

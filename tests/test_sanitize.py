@@ -1,11 +1,10 @@
-import os
 import pytest
 from asl.policy.sanitize import SecuritySanitizer
 
 def test_normalize_string():
     # NFKC normalizes compatibility characters like ﬀ to ff
     assert SecuritySanitizer.normalize_string("ﬀ") == "ff"
-    
+
 def test_decode_url():
     assert SecuritySanitizer.decode_url("test%20url") == "test url"
     # Double encoding
@@ -34,7 +33,6 @@ def test_sanitize_arguments():
     assert sanitized["list"][0] == "."
 
 def test_verify_file_handle_swap(tmp_path):
-    import os
     from asl.policy.sanitize import SecuritySanitizer
 
     # Create two files

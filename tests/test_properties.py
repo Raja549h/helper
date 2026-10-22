@@ -1,5 +1,4 @@
 import os
-import pytest
 from hypothesis import given, strategies as st
 from asl.policy.sanitize import SecuritySanitizer
 
@@ -27,14 +26,14 @@ def test_canonicalize_path_properties(parts):
     # Reject null bytes for the test
     if '\0' in raw_path:
         return
-        
+
     try:
         can = SecuritySanitizer.canonicalize_path(raw_path, resolve_symlinks=False)
         # Property: Canonical path should be absolute
         assert os.path.isabs(can)
         # Property: Canonical path should not contain un-resolved traversals
         assert "\\..\\" not in can
-        
+
         # Property: Idempotence
         can2 = SecuritySanitizer.canonicalize_path(can, resolve_symlinks=False)
         assert can == can2

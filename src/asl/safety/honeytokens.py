@@ -1,7 +1,5 @@
-import os
 from pathlib import Path
 from asl.safety.kill_switch import KillSwitch
-from asl.state import get_state_dir
 
 class HoneytokenManager:
     """
@@ -11,7 +9,7 @@ class HoneytokenManager:
     def __init__(self, workspace_dir: str):
         self.workspace = Path(workspace_dir)
         self.canary_files = []
-        
+
     def deploy_honeytokens(self):
         # Create a fake .env file
         env_file = self.workspace / ".env.production"
@@ -19,7 +17,7 @@ class HoneytokenManager:
             f.write("AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE\n")
             f.write("AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY\n")
         self.canary_files.append(env_file)
-        
+
     def check_access(self, accessed_paths: list[str], kill_switch: KillSwitch) -> bool:
         """
         In a real deployment, this would be hooked to eBPF/inotify.

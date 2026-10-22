@@ -4,9 +4,9 @@ import json
 import time
 import uuid
 import os
-from typing import Optional, List, Dict, Any
+from typing import Optional
 
-from asl.approval.models import ApprovalStatus, PendingRequest
+from asl.approval.models import ApprovalStatus
 from asl.audit.logger import audit_logger
 
 class QueueFullError(Exception):
@@ -30,7 +30,7 @@ class ApprovalManager:
                 os.chmod(self.db_path, 0o600)
             except Exception:
                 pass
-                
+
         with sqlite3.connect(self.db_path, isolation_level=None) as conn:
             conn.execute('''
                 CREATE TABLE IF NOT EXISTS approval_queue (
@@ -50,7 +50,7 @@ class ApprovalManager:
     def _expire_all_pending_on_restart(self):
         """Expire any requests that were pending before the system restarted."""
         with sqlite3.connect(self.db_path, isolation_level=None) as conn:
-            cursor = conn.execute("UPDATE approval_queue SET status = ? WHERE status = ?", 
+            cursor = conn.execute("UPDATE approval_queue SET status = ? WHERE status = ?",
                                   (ApprovalStatus.EXPIRED.value, ApprovalStatus.PENDING.value))
             if cursor.rowcount > 0:
                 audit_logger.log_event("queue_restart_expire", count=cursor.rowcount)
@@ -68,33 +68,33 @@ class ApprovalManager:
         Returns the request ID.
         """
         hash_binding = self._compute_hash(tool_name, arguments, agent_id)
-        
+
         with sqlite3.connect(self.db_path, isolation_level='EXCLUSIVE') as conn:
             cursor = conn.cursor()
-            
+
             # Check for existing duplicate
-            cursor.execute("SELECT id FROM approval_queue WHERE hash_binding = ? AND status = ?", 
+            cursor.execute("SELECT id FROM approval_queue WHERE hash_binding = ? AND status = ?",
                            (hash_binding, ApprovalStatus.PENDING.value))
             row = cursor.fetchone()
             if row:
                 audit_logger.log_event("approval_coalesced", hash=hash_binding, id=row[0])
                 return row[0]
-                
+
             # Enforce queue size
             cursor.execute("SELECT COUNT(*) FROM approval_queue WHERE status = ?", (ApprovalStatus.PENDING.value,))
             count = cursor.fetchone()[0]
             if count >= self.max_queue_size:
                 raise QueueFullError("Approval queue is full.")
-            
+
             # Insert new
             req_id = str(uuid.uuid4())
             payload = json.dumps({"task": task, "reason": reason, "arguments": arguments})
-            
+
             cursor.execute('''
                 INSERT INTO approval_queue (id, agent_id, tool_name, hash_binding, payload, status, created_at, approver)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ''', (req_id, agent_id, tool_name, hash_binding, payload, ApprovalStatus.PENDING.value, time.time(), ""))
-            
+
             audit_logger.log_event("approval_requested", id=req_id, agent=agent_id, tool=tool_name)
             return req_id
 
@@ -104,11 +104,11 @@ class ApprovalManager:
             cursor = conn.cursor()
             # Only transition if it's currently PENDING. Final states are immutable.
             cursor.execute('''
-                UPDATE approval_queue 
-                SET status = ?, approver = ? 
+                UPDATE approval_queue
+                SET status = ?, approver = ?
                 WHERE id = ? AND status = ?
             ''', (new_status.value, approver, req_id, ApprovalStatus.PENDING.value))
-            
+
             success = cursor.rowcount > 0
             if success:
                 audit_logger.log_event("approval_transition", id=req_id, new_status=new_status.value, approver=approver)
@@ -116,7 +116,7 @@ class ApprovalManager:
 
     def approve(self, req_id: str, approver: str) -> bool:
         return self._transition_status(req_id, ApprovalStatus.APPROVED, approver)
-        
+
     def deny(self, req_id: str, approver: str) -> bool:
         return self._transition_status(req_id, ApprovalStatus.DENIED, approver)
 
@@ -137,21 +137,21 @@ class ApprovalManager:
         Verifies the hash binding to prevent argument swapping and consumes the approval (single-use).
         """
         expected_hash = self._compute_hash(tool_name, arguments, agent_id)
-        
+
         with sqlite3.connect(self.db_path, isolation_level='EXCLUSIVE') as conn:
             cursor = conn.cursor()
-            cursor.execute("SELECT hash_binding FROM approval_queue WHERE id = ? AND status = ?", 
+            cursor.execute("SELECT hash_binding FROM approval_queue WHERE id = ? AND status = ?",
                            (req_id, ApprovalStatus.APPROVED.value))
             row = cursor.fetchone()
-            
+
             if not row:
                 return False # Not approved, or already consumed, or doesn't exist
-                
+
             actual_hash = row[0]
             if actual_hash != expected_hash:
                 audit_logger.log_event("approval_verification_failed", id=req_id, expected=expected_hash, actual=actual_hash)
                 return False
-                
+
             cursor.execute("UPDATE approval_queue SET status = 'CONSUMED' WHERE id = ?", (req_id,))
             audit_logger.log_event("approval_consumed", id=req_id)
             return True

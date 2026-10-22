@@ -24,9 +24,9 @@ class DistributedKillSwitch:
         scope_key = f"killswitch_{tenant_id}"
         if agent_id:
             scope_key += f"_{agent_id}"
-            
+
         await self.storage.set_state(tenant_id, scope_key, {"active": True, "reason": reason})
-        
+
         # Dispatch hard kill to the execution layer
         await self.kill_backend.hard_kill(tenant_id, agent_id or "*", reason)
         audit_logger.log_event("kill_switch_activated", tenant_id=tenant_id, agent_id=agent_id, reason=reason)
@@ -39,7 +39,7 @@ class DistributedKillSwitch:
         scope_key = f"killswitch_{tenant_id}"
         if agent_id:
             scope_key += f"_{agent_id}"
-            
+
         await self.storage.set_state(tenant_id, scope_key, {"active": False})
         audit_logger.log_event("kill_switch_deactivated", tenant_id=tenant_id, agent_id=agent_id, reason=reason)
         logger.warning(f"Kill switch deactivated for {scope_key}")
@@ -55,19 +55,19 @@ class DistributedKillSwitch:
                 state = await self.storage.get_state(tenant_id, f"killswitch_{tenant_id}_{agent_id}")
                 if state and state.get("active"):
                     return True
-                    
+
             # 2. Check tenant level
             state = await self.storage.get_state(tenant_id, f"killswitch_{tenant_id}")
             if state and state.get("active"):
                 return True
-                
+
             # 3. Check global level
             state = await self.storage.get_state("global", "killswitch_global")
             if state and state.get("active"):
                 return True
-                
+
             return False
-            
+
         except Exception as e:
             logger.error(f"Kill Switch Storage Error, FAILING CLOSED: {e}")
             return True # Fail closed
@@ -86,13 +86,13 @@ class KillSwitch:
         db_path = str(db_path)
         if db_path.endswith('.lock'):
             db_path = db_path.replace('.lock', '.db')
-            
+
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        
+
         self._lock = threading.Lock()
         self._active_cache = None
-        
+
         self._init_db()
 
     def _init_db(self):
@@ -141,7 +141,7 @@ class KillSwitch:
             except Exception as e:
                 logger.error(f"Failed to activate kill switch: {e}")
                 self._active_cache = True
-                raise RuntimeError(f"Kill switch activation failed: {e}")
+                raise RuntimeError(f"Kill switch activation failed: {e}") from e
 
     def deactivate(self, reason: str = "Manual override"):
         with self._lock:

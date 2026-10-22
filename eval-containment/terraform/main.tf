@@ -21,26 +21,38 @@ resource "aws_vpc" "eval_vpc" {
 resource "aws_subnet" "eval_subnet" {
   vpc_id     = aws_vpc.eval_vpc.id
   cidr_block = "10.100.1.0/24"
+
+  tags = {
+    Name = "ASL-Eval-Containment-Subnet"
+  }
 }
 
 # Strict Security Group (Deny Egress)
+#
+# The group has NO ingress rules and NO egress rules. That is the whole
+# containment claim: an SG with no rules allows no traffic in either
+# direction.
+#
+# A security group created by AWS starts with a default ALLOW-ALL egress
+# rule. Terraform removes that default when the `egress` block is omitted
+# (see the AWS provider's note on egress rules), so omitting it is what
+# produces "no egress" -- which is why there is no explicit deny rule here.
+#
+# An earlier version of this file expressed the deny as a separate
+# `aws_security_group_rule` with an empty `cidr_blocks` list. The provider
+# rejects that: a rule needs at least one source or target, so
+# `terraform validate` failed with "one of cidr_blocks, ... must be
+# specified". The empty rule was also a lie -- it denied nothing.
 resource "aws_security_group" "eval_sg" {
   name        = "asl-eval-sg"
   description = "Strict isolation for evaluation guests"
   vpc_id      = aws_vpc.eval_vpc.id
 
-  # Ingress: Allow SSH from Control Plane only (assuming control plane is peered or accessed via Session Manager)
-  # Egress: None. Terraform removes default allow-all egress if explicitly defined this way, 
-  # but AWS implicitly adds it. We explicitly block by omitting the egress block, or defining a null block.
-}
+  tags = {
+    Name = "ASL-Eval-Containment-SG"
+  }
 
-resource "aws_security_group_rule" "deny_all_egress" {
-  type              = "egress"
-  from_port         = 0
-  to_port           = 0
-  protocol          = "-1"
-  cidr_blocks       = [] # No outbound allowed
-  security_group_id = aws_security_group.eval_sg.id
+  # Ingress: none. Egress: none (see the note above).
 }
 
 # Budget Alarm (Defense in Depth against resource exhaustion)

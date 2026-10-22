@@ -1,11 +1,11 @@
 from abc import ABC, abstractmethod
-from typing import Any, Dict, Optional, List
+from typing import Any, Dict, Optional
 
 class StorageAdapter(ABC):
     """Distributed, multi-tenant state storage."""
     @abstractmethod
     async def get_state(self, tenant_id: str, key: str) -> Optional[Dict[str, Any]]: pass
-    
+
     @abstractmethod
     async def set_state(self, tenant_id: str, key: str, value: Dict[str, Any], ttl: int = None): pass
 
@@ -23,7 +23,7 @@ class AuditSink(ABC):
     """Tamper-evident, WORM-compliant or SIEM audit ingestion."""
     @abstractmethod
     async def log_event(self, tenant_id: str, event_type: str, payload: Dict[str, Any]): pass
-    
+
     @abstractmethod
     async def verify_chain(self, tenant_id: str) -> bool: pass
 

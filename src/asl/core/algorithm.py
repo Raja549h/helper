@@ -14,7 +14,7 @@ Standard library only. Part of the trusted core.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, FrozenSet, Optional
+from typing import Dict, FrozenSet
 
 
 class AlgorithmError(Exception):

@@ -15,7 +15,6 @@ import os
 import tempfile
 import threading
 from pathlib import Path
-from typing import Optional
 
 from asl.core.heartbeat import HeartbeatSink, build_frame
 

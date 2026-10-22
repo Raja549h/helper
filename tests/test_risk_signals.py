@@ -4,16 +4,11 @@ provider plug point (built-in tripwire / budget, and an external monitor).
 Guards the P2.5b risk-signal invariant (see docs/invariants.md).
 """
 
-import os
 import socket
-import time
-from pathlib import Path
 
 import pytest
 
 from asl.core.signals import (
-    SIGNAL_VERSION,
-    CombineResult,
     RiskSignal,
     Severity,
     SignalAuthority,

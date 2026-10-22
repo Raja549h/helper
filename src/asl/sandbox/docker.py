@@ -1,5 +1,4 @@
 import subprocess
-import shlex
 import os
 from pathlib import Path
 
@@ -18,21 +17,21 @@ def check_mount_overlap(workdir: str) -> None:
     from asl.policy.sanitize import SecuritySanitizer
     work_canon = SecuritySanitizer.canonicalize_path(workdir)
     work_resolved = Path(work_canon)
-    
+
     # 1. Windows specific guards
     if os.name == 'nt':
         # Reject Docker named pipe
         if "pipe" in work_canon.lower() and "docker_engine" in work_canon.lower():
             raise SandboxGuardError("REFUSED: Cannot mount Docker named pipe.")
-            
+
         # Reject \wsl$ paths
         if "wsl$" in work_canon.lower() or "wsl.localhost" in work_canon.lower():
             raise SandboxGuardError("REFUSED: Cannot mount WSL filesystem paths.")
-            
+
         # Reject whole drives (e.g. C:\ or C:)
         if len(work_resolved.parts) == 1:
             raise SandboxGuardError(f"REFUSED: Cannot mount entire drive {work_resolved}")
-            
+
         # Reject User Profile
         user_profile = Path(os.environ.get("USERPROFILE", "C:\\Users\\Default")).resolve()
         try:
@@ -44,7 +43,7 @@ def check_mount_overlap(workdir: str) -> None:
                     raise SandboxGuardError("REFUSED: Cannot mount parent of user profile directory.")
             except ValueError:
                 pass
-                
+
     # 2. Overlap with ASL state directory
     state_dir = get_state_dir().resolve()
     try:
@@ -55,7 +54,7 @@ def check_mount_overlap(workdir: str) -> None:
         )
     except ValueError:
         pass
-    
+
     try:
         state_dir.relative_to(work_resolved)
         raise SandboxGuardError(
@@ -75,7 +74,7 @@ class DockerSandbox:
     - readonly rootfs
     - allowed write folder
     """
-    
+
     @staticmethod
     def run_tool_command(image: str, command: str, workdir: str = None, egress_allowed: bool = False) -> str:
         """
@@ -86,7 +85,7 @@ class DockerSandbox:
         # Guard: refuse if mount overlaps state dir
         if workdir:
             check_mount_overlap(workdir)
-        
+
         # Base constraints
         network_mode = "asl_internal" if egress_allowed else "none"
         docker_cmd = [
@@ -97,14 +96,14 @@ class DockerSandbox:
             "--memory", "512m",             # Hard memory cap
             "--cpus", "0.5"                 # Hard CPU cap
         ]
-        
+
         if egress_allowed:
             # Route traffic through the egress proxy container
             docker_cmd.extend([
                 "--env", "HTTP_PROXY=http://asl-egress-proxy:8080",
                 "--env", "HTTPS_PROXY=http://asl-egress-proxy:8080"
             ])
-        
+
         # User-provided configs validation (currently only workdir, but extending for future config params)
         insecure_patterns = ["docker.sock", "--privileged", "--network host", "host", "--cap-add"]
         if workdir:
@@ -115,10 +114,10 @@ class DockerSandbox:
                 "-v", f"{workdir}:/workspace",
                 "-w", "/workspace"
             ])
-            
+
         docker_cmd.append(image)
         docker_cmd.extend(["sh", "-c", command])
-        
+
         try:
             result = subprocess.run(
                 docker_cmd,
@@ -126,16 +125,16 @@ class DockerSandbox:
                 text=True,
                 timeout=30
             )
-            
+
             output = result.stdout
             if result.stderr:
                 output += f"\nSTDERR:\n{result.stderr}"
-                
+
             if result.returncode != 0:
                 return f"Error (code {result.returncode}):\n{output}"
-                
+
             return output
-            
+
         except subprocess.TimeoutExpired:
             return "Error: Command timed out after 30 seconds."
         except Exception as e:
@@ -149,7 +148,7 @@ class LocalExecutor:
     Reports are marked UNSAFE when this executor is used.
     """
     _used = False
-    
+
     @classmethod
     def run_tool_command(cls, command: str) -> str:
         from asl.config import get_config
@@ -161,13 +160,20 @@ class LocalExecutor:
             )
         cls._used = True
         try:
-            result = subprocess.run(
-                command, shell=True, capture_output=True, text=True, timeout=30
+            # The command IS a shell command here: this executor exists to run
+            # an agent's command line, and it is gated behind an explicit
+            # --unsafe-local opt-in (see the check above) and marks the run
+            # UNSAFE in the report. The argv form is not an option here.
+            # nosemgrep
+            result = subprocess.run(  # nosec B602 - gated behind --unsafe-local
+                command,
+                shell=True,
+                capture_output=True, text=True, timeout=30
             )
             return result.stdout + (f"\nSTDERR:\n{result.stderr}" if result.stderr else "")
         except Exception as e:
             return f"Error: {e}"
-    
+
     @classmethod
     def was_used(cls) -> bool:
         return cls._used
