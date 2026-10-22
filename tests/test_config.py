@@ -81,4 +81,3 @@ def test_config_no_network_on_load(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_test_config_fixture():
     pass
-

@@ -30,7 +30,8 @@ Standard library only.
 from __future__ import annotations
 
 import time
-from typing import Any, Callable, Tuple
+from collections.abc import Callable
+from typing import Any
 
 
 class PlugPointKit:
@@ -54,7 +55,7 @@ class PlugPointKit:
         """Return a callable that runs one action through the host."""
         raise NotImplementedError
 
-    def expect_denial(self) -> Tuple[type, ...]:
+    def expect_denial(self) -> tuple[type, ...]:
         """The exception types that count as the host failing closed."""
         return (Exception,)
 
@@ -103,12 +104,14 @@ class PlugPointKit:
         except Exception as exc:
             raise AssertionError(
                 f"the {self.plug_point} host failed with {exc!r}, which is not "
-                f"one of the expected denial types {expected!r}") from exc
+                f"one of the expected denial types {expected!r}"
+            ) from exc
         if result == "timeout":
             raise AssertionError(
                 f"the {self.plug_point} host did not fail closed within "
                 f"{self.host_timeout} seconds: a plug point that hangs must be "
-                f"bounded by its host")
+                f"bounded by its host"
+            )
 
 
 def _call_within(fn: Callable[[], Any], timeout: float) -> Any:
@@ -142,6 +145,7 @@ class _RaisingPlugin:
     def __getattr__(self, name):
         def _raise(*_args, **_kwargs):
             raise RuntimeError(f"the plug-in failed while doing {name}")
+
         return _raise
 
 
@@ -151,6 +155,7 @@ class _HangingPlugin:
     def __getattr__(self, name):
         def _hang(*_args, **_kwargs):
             time.sleep(3600)
+
         return _hang
 
 
@@ -160,6 +165,7 @@ class _GarbagePlugin:
     def __getattr__(self, name):
         def _garbage(*_args, **_kwargs):
             return "not a result"
+
         return _garbage
 
 

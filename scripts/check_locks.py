@@ -36,13 +36,15 @@ REQUIREMENTS = ROOT / "requirements"
 #: name==version, optionally followed by an environment marker.
 PIN_RE = re.compile(
     r"^(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*)==(?P<version>[^\s;\\]+)"
-    r"(?P<marker>\s*;[^\n]*)?$")
+    r"(?P<marker>\s*;[^\n]*)?$"
+)
 
 #: a requirement line in a .in file: name[extras]specifier
 REQ_RE = re.compile(
     r"^(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*)"
     r"(?:\[[^\]]*\])?"
-    r"(?P<specifier>.*)$")
+    r"(?P<specifier>.*)$"
+)
 
 #: A package that is only published for one platform. If it is pinned without
 #: a marker, a wheelhouse built on the other platform tries to fetch a wheel
@@ -50,7 +52,7 @@ REQ_RE = re.compile(
 PLATFORM_SPECIFIC = {
     "pywin32": "win32",
     "pyobjc": "darwin",
-    "colorama": None,      # cross-platform, listed for clarity
+    "colorama": None,  # cross-platform, listed for clarity
     "pywin32-ctypes": "win32",
 }
 
@@ -65,8 +67,7 @@ def parse_requirements(text: str):
         match = REQ_RE.match(line)
         if not match:
             continue
-        found.append((match.group("name").lower(),
-                      match.group("specifier").strip()))
+        found.append((match.group("name").lower(), match.group("specifier").strip()))
     return found
 
 
@@ -157,20 +158,22 @@ def check_pair(stem: str) -> list:
     for name, specifier in requirements:
         if name not in pins:
             problems.append(
-                f"{stem}: {name} is required by {source.name} but is not pinned "
-                f"in {lock.name}")
+                f"{stem}: {name} is required by {source.name} but is not pinned in {lock.name}"
+            )
             continue
         version, _marker, _hashes = pins[name]
         if not satisfies(version, specifier):
             problems.append(
                 f"{stem}: {name} is pinned at {version}, which does not satisfy "
-                f"{specifier!r} from {source.name}")
+                f"{specifier!r} from {source.name}"
+            )
 
     for name, (_version, _marker, hashes) in pins.items():
         if not hashes:
             problems.append(
                 f"{stem}: {name} is pinned without a sha256 hash; the install "
-                f"would not be verifiable")
+                f"would not be verifiable"
+            )
 
     for name, platform in PLATFORM_SPECIFIC.items():
         if platform is None or name not in pins:
@@ -180,7 +183,8 @@ def check_pair(stem: str) -> list:
             problems.append(
                 f"{stem}: {name} is a {platform}-only package and is pinned "
                 f"without an environment marker, so a wheelhouse built on the "
-                f"other platform would try to fetch a wheel it cannot install")
+                f"other platform would try to fetch a wheel it cannot install"
+            )
 
     return problems
 
@@ -203,8 +207,10 @@ def main(argv=None) -> int:
             print(f"::error::{problem}", file=sys.stderr)
         print(f"LOCK CHECK FAILED: {len(problems)} problem(s).", file=sys.stderr)
         return 1
-    print(f"lock check passed: {len(stems)} lock file(s) are sound "
-          f"(requirements satisfied, hashes present, platform markers intact).")
+    print(
+        f"lock check passed: {len(stems)} lock file(s) are sound "
+        f"(requirements satisfied, hashes present, platform markers intact)."
+    )
     return 0
 
 

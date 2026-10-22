@@ -7,13 +7,14 @@ Defaults prioritize privacy and fail-closed security.
 import ipaddress
 import logging
 from pathlib import Path
-from typing import Optional
+
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from asl.state import get_state_dir
 
 logger = logging.getLogger(__name__)
+
 
 def _state(name: str) -> Path:
     return get_state_dir() / name
@@ -25,6 +26,7 @@ class ASLConfig(BaseSettings):
     Defaults to local-only, zero-telemetry, and explicit paths.
     State files default to per-user app-data directory.
     """
+
     host: str = "127.0.0.1"  # Default 127.0.0.1 means no external access.
     port: int = 8500
 
@@ -34,6 +36,7 @@ class ASLConfig(BaseSettings):
     # Use Field(default_factory) to ensure get_state_dir() is evaluated dynamically
     # so that environment overrides (like in tests) are respected.
     from pydantic import Field
+
     db_path: Path = Field(default_factory=lambda: _state("asl.db"))
     vault_path: Path = Field(default_factory=lambda: _state("vault.db"))
     vault_key: str = ""
@@ -51,7 +54,7 @@ class ASLConfig(BaseSettings):
     log_level: str = "INFO"
 
     sandbox_enabled: bool = True  # Docker is default
-    unsafe_local: bool = False    # Must be explicitly set to bypass Docker
+    unsafe_local: bool = False  # Must be explicitly set to bypass Docker
     docker_memory_limit: str = "256m"
     docker_cpu_limit: float = 0.5
 
@@ -63,9 +66,9 @@ class ASLConfig(BaseSettings):
     # Kill-path budget (P1b, Section C). A run is halted when any of its limits
     # is reached. These are the defaults the gateway applies to a new run and
     # may override per run; a value of ``None`` means that limit is not enforced.
-    run_max_steps: Optional[int] = 1000
-    run_max_seconds: Optional[float] = 3600.0
-    run_max_spend: Optional[float] = 5.0
+    run_max_steps: int | None = 1000
+    run_max_seconds: float | None = 3600.0
+    run_max_spend: float | None = 5.0
 
     model_config = SettingsConfigDict(
         env_prefix="ASL_",
@@ -86,7 +89,9 @@ class ASLConfig(BaseSettings):
         try:
             ip = ipaddress.ip_address(v)
             if not ip.is_private and not ip.is_loopback:
-                logger.warning(f"Host IP {v} is not private/loopback. This may expose ASL externally.")
+                logger.warning(
+                    f"Host IP {v} is not private/loopback. This may expose ASL externally."
+                )
         except ValueError:
             logger.warning(f"Host {v} is not a valid IP address. Ensure it is private.")
         return v
@@ -104,7 +109,7 @@ class ASLConfig(BaseSettings):
 Config = ASLConfig
 
 # Module-level singleton
-_config: Optional[ASLConfig] = None
+_config: ASLConfig | None = None
 
 
 def get_config() -> ASLConfig:

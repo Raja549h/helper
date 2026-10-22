@@ -1,4 +1,3 @@
-
 def test_audit_verify_detects_truncation(tmp_path):
     from asl.audit.logger import AuditLogger
     from asl.audit.verify import verify_log
@@ -14,7 +13,7 @@ def test_audit_verify_detects_truncation(tmp_path):
     assert valid is True
 
     # Simulate attacker truncating the last line of the log
-    with open(log_file, "r") as f:
+    with open(log_file) as f:
         lines = f.readlines()
 
     with open(log_file, "w") as f:
@@ -24,6 +23,7 @@ def test_audit_verify_detects_truncation(tmp_path):
     # (Just replacing it with some random hmac)
     import hashlib
     import hmac
+
     fake_hmac = hmac.new(b"wrong_key", b"2:somehash", hashlib.sha256).hexdigest()
     with open(str(log_file) + ".checkpoint", "w") as f:
         f.write(f"2:somehash:{fake_hmac}")

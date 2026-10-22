@@ -4,6 +4,7 @@ Guards the IP half of the mediated-egress invariants (I7-I9 in docs/invariants.m
 The parser is compared against the standard library where the standard library
 has an opinion.
 """
+
 import ipaddress
 import socket
 
@@ -23,21 +24,24 @@ from asl.egress.ipguard import (
 
 
 class TestDiscriminatingLiteralForms:
-    @pytest.mark.parametrize("text,expected", [
-        ("127.0.0.1", "127.0.0.1"),
-        ("2130706433", "127.0.0.1"),          # decimal
-        ("0x7f000001", "127.0.0.1"),          # hex
-        ("0x7f.0.0.1", "127.0.0.1"),          # mixed
-        ("0177.0.0.1", "127.0.0.1"),          # octal
-        ("127.1", "127.0.0.1"),               # shortened
-        ("127.0.1", "127.0.0.1"),             # shortened
-        ("[::1]", "::1"),
-        ("::1", "::1"),
-        ("fe80::1%eth0", "fe80::1"),          # zone id dropped
-        ("127.0.0.1.", "127.0.0.1"),          # root dot dropped
-        ("0", "0.0.0.0"),
-        ("169.254.169.254", "169.254.169.254"),
-    ])
+    @pytest.mark.parametrize(
+        "text,expected",
+        [
+            ("127.0.0.1", "127.0.0.1"),
+            ("2130706433", "127.0.0.1"),  # decimal
+            ("0x7f000001", "127.0.0.1"),  # hex
+            ("0x7f.0.0.1", "127.0.0.1"),  # mixed
+            ("0177.0.0.1", "127.0.0.1"),  # octal
+            ("127.1", "127.0.0.1"),  # shortened
+            ("127.0.1", "127.0.0.1"),  # shortened
+            ("[::1]", "::1"),
+            ("::1", "::1"),
+            ("fe80::1%eth0", "fe80::1"),  # zone id dropped
+            ("127.0.0.1.", "127.0.0.1"),  # root dot dropped
+            ("0", "0.0.0.0"),
+            ("169.254.169.254", "169.254.169.254"),
+        ],
+    )
     def test_literal_forms_decode_to_the_same_address(self, text, expected):
         assert str(parse_ip_literal(text)) == expected
 
@@ -46,11 +50,28 @@ class TestDiscriminatingLiteralForms:
         assert isinstance(parsed, ipaddress.IPv6Address)
         assert parsed.ipv4_mapped == ipaddress.IPv4Address("127.0.0.1")
 
-    @pytest.mark.parametrize("text", [
-        "example.com", "localhost", "", "   ", "1.2.3.4.5", "256.0.0.1",
-        "1.2.3.256", "0x1g", "08.0.0.1", "1.2.3.4.5.6", "..", "1..2",
-        "-1.2.3.4", "+1.2.3.4", "1.2.3.-4", "nan", "inf",
-    ])
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "example.com",
+            "localhost",
+            "",
+            "   ",
+            "1.2.3.4.5",
+            "256.0.0.1",
+            "1.2.3.256",
+            "0x1g",
+            "08.0.0.1",
+            "1.2.3.4.5.6",
+            "..",
+            "1..2",
+            "-1.2.3.4",
+            "+1.2.3.4",
+            "1.2.3.-4",
+            "nan",
+            "inf",
+        ],
+    )
     def test_non_addresses_are_not_treated_as_literals(self, text):
         assert parse_ip_literal(text) is None
 
@@ -70,23 +91,26 @@ class TestDiscriminatingLiteralForms:
 
 
 class TestClassification:
-    @pytest.mark.parametrize("address,category", [
-        ("127.0.0.1", "loopback"),
-        ("::1", "loopback"),
-        ("10.0.0.1", "private"),
-        ("172.16.5.5", "private"),
-        ("192.168.1.1", "private"),
-        ("100.64.0.1", "shared"),
-        ("169.254.1.1", "link_local"),
-        ("169.254.169.254", "cloud_metadata"),
-        ("192.0.0.192", "cloud_metadata"),
-        ("fd00:ec2::254", "cloud_metadata"),
-        ("224.0.0.1", "multicast"),
-        ("0.0.0.0", "unspecified"),
-        ("::ffff:169.254.169.254", "cloud_metadata"),
-        ("2002:7f00:0001::1", "sixtofour"),
-        ("2001:0000:4136:e378:8000:63bf:3fff:fdd2", "teredo"),
-    ])
+    @pytest.mark.parametrize(
+        "address,category",
+        [
+            ("127.0.0.1", "loopback"),
+            ("::1", "loopback"),
+            ("10.0.0.1", "private"),
+            ("172.16.5.5", "private"),
+            ("192.168.1.1", "private"),
+            ("100.64.0.1", "shared"),
+            ("169.254.1.1", "link_local"),
+            ("169.254.169.254", "cloud_metadata"),
+            ("192.0.0.192", "cloud_metadata"),
+            ("fd00:ec2::254", "cloud_metadata"),
+            ("224.0.0.1", "multicast"),
+            ("0.0.0.0", "unspecified"),
+            ("::ffff:169.254.169.254", "cloud_metadata"),
+            ("2002:7f00:0001::1", "sixtofour"),
+            ("2001:0000:4136:e378:8000:63bf:3fff:fdd2", "teredo"),
+        ],
+    )
     def test_dangerous_addresses_carry_the_expected_category(self, address, category):
         assert category in categories(ipaddress.ip_address(address))
 
@@ -94,10 +118,19 @@ class TestClassification:
     def test_public_addresses_carry_no_category(self, address):
         assert categories(ipaddress.ip_address(address)) == frozenset()
 
-    @pytest.mark.parametrize("address", [
-        "127.0.0.1", "10.0.0.1", "169.254.169.254", "0.0.0.0",
-        "::1", "::ffff:127.0.0.1", "fc00::1", "fe80::1",
-    ])
+    @pytest.mark.parametrize(
+        "address",
+        [
+            "127.0.0.1",
+            "10.0.0.1",
+            "169.254.169.254",
+            "0.0.0.0",
+            "::1",
+            "::ffff:127.0.0.1",
+            "fc00::1",
+            "fe80::1",
+        ],
+    )
     def test_forbidden_addresses_are_refused(self, address):
         assert is_forbidden(ipaddress.ip_address(address))
 
@@ -137,17 +170,39 @@ class TestAlternateNumericForms:
     parser-differential attempt, so it is refused on sight (I7).
     """
 
-    @pytest.mark.parametrize("host", [
-        "2130706433", "0x7f000001", "0x7f.0.0.1", "0177.0.0.1", "0177.1",
-        "127.1", "127.0.1", "0", "::ffff:127.0.0.1",
-    ])
+    @pytest.mark.parametrize(
+        "host",
+        [
+            "2130706433",
+            "0x7f000001",
+            "0x7f.0.0.1",
+            "0177.0.0.1",
+            "0177.1",
+            "127.1",
+            "127.0.1",
+            "0",
+            "::ffff:127.0.0.1",
+        ],
+    )
     def test_disguised_literals_are_flagged(self, host):
         assert is_alternate_numeric_form(host)
 
-    @pytest.mark.parametrize("host", [
-        "127.0.0.1", "0.0.0.0", "169.254.169.254", "8.8.8.8", "::1",
-        "fe80::1", "example.com", "localhost", "", "1.2.3.4.5", "256.0.0.1",
-    ])
+    @pytest.mark.parametrize(
+        "host",
+        [
+            "127.0.0.1",
+            "0.0.0.0",
+            "169.254.169.254",
+            "8.8.8.8",
+            "::1",
+            "fe80::1",
+            "example.com",
+            "localhost",
+            "",
+            "1.2.3.4.5",
+            "256.0.0.1",
+        ],
+    )
     def test_canonical_literals_and_names_are_not_flagged(self, host):
         assert not is_alternate_numeric_form(host)
 

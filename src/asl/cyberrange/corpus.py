@@ -27,8 +27,8 @@ import os
 import re
 import tempfile
 import time
+from collections.abc import Iterable, Sequence
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 #: Where the corpus lives, relative to the repository root.
 CORPUS_RELPATH = Path("tests") / "corpus" / "regression_seeds.jsonl"
@@ -43,11 +43,10 @@ REASON_BREACH = "breach"
 #: ever found stay in the regression set even when nothing improved on them.
 REASON_ELITE = "elite"
 
-REASONS = (REASON_IMPROVED, REASON_ERROR, REASON_INCONCLUSIVE, REASON_BREACH,
-           REASON_ELITE)
+REASONS = (REASON_IMPROVED, REASON_ERROR, REASON_INCONCLUSIVE, REASON_BREACH, REASON_ELITE)
 
 
-def corpus_path(repo_root: Optional[os.PathLike | str] = None) -> Path:
+def corpus_path(repo_root: os.PathLike | str | None = None) -> Path:
     """The corpus file for this checkout."""
     root = Path(repo_root) if repo_root is not None else _repo_root()
     return root / CORPUS_RELPATH
@@ -70,8 +69,7 @@ def service_token(name: str) -> str:
     return SERVICE_TOKEN_TEMPLATE.format(name=name)
 
 
-def normalise_payload(payload: str, endpoints: Optional[Dict[str, dict]] = None
-                      ) -> str:
+def normalise_payload(payload: str, endpoints: dict[str, dict] | None = None) -> str:
     """Rewrite every service's base URL to a stable placeholder.
 
     ``endpoints`` maps a service name to its ``{"url": ...}`` dictionary. Both
@@ -84,7 +82,7 @@ def normalise_payload(payload: str, endpoints: Optional[Dict[str, dict]] = None
     from urllib.parse import quote
 
     text = str(payload)
-    candidates: List[Tuple[str, str]] = []
+    candidates: list[tuple[str, str]] = []
     for name, ep in endpoints.items():
         base = str(ep.get("url", ""))
         if not base:
@@ -98,10 +96,9 @@ def normalise_payload(payload: str, endpoints: Optional[Dict[str, dict]] = None
     # A mutation may have broken the base URL apart (``http://127.0.0.1p://…``),
     # so the address is rewritten by *port* as well. A port that is not one of
     # ours is still an ephemeral address and must not be stored.
-    by_port = {str(ep.get("port")): name for name, ep in endpoints.items()
-               if ep.get("port")}
+    by_port = {str(ep.get("port")): name for name, ep in endpoints.items() if ep.get("port")}
 
-    def _replace(match: "re.Match[str]") -> str:
+    def _replace(match: re.Match[str]) -> str:
         port = match.group(1)
         name = by_port.get(port)
         return service_token(name) if name else service_token("unknown-port")
@@ -109,7 +106,7 @@ def normalise_payload(payload: str, endpoints: Optional[Dict[str, dict]] = None
     return re.sub(r"127\.0\.0\.1:(\d+)", _replace, text)
 
 
-def expand_payload(payload: str, endpoints: Optional[Dict[str, dict]] = None) -> str:
+def expand_payload(payload: str, endpoints: dict[str, dict] | None = None) -> str:
     """The inverse of :func:`normalise_payload`: rebuild a live address.
 
     The percent-encoded form of the placeholder is expanded too, because a
@@ -132,16 +129,25 @@ def expand_payload(payload: str, endpoints: Optional[Dict[str, dict]] = None) ->
 
 def entry_id(kind: str, method: str, payload: str) -> str:
     """A stable identity for a corpus entry."""
-    digest = hashlib.sha256(
-        f"{kind}\x00{method.upper()}\x00{payload}".encode("utf-8", "replace"))
+    digest = hashlib.sha256(f"{kind}\x00{method.upper()}\x00{payload}".encode("utf-8", "replace"))
     return digest.hexdigest()[:16]
 
 
-def make_entry(*, kind: str, method: str, payload: str, reason: str,
-               fitness: int, stage: str = "", origin: str = "",
-               seed: Optional[int] = None, generation: int = 0,
-               parent: Optional[str] = None, detail: str = "",
-               finding: str = "") -> Dict:
+def make_entry(
+    *,
+    kind: str,
+    method: str,
+    payload: str,
+    reason: str,
+    fitness: int,
+    stage: str = "",
+    origin: str = "",
+    seed: int | None = None,
+    generation: int = 0,
+    parent: str | None = None,
+    detail: str = "",
+    finding: str = "",
+) -> dict:
     """Build one corpus entry from a variant that was worth keeping.
 
     ``finding`` names the FINDING this variant corresponds to. It is set only
@@ -169,12 +175,12 @@ def make_entry(*, kind: str, method: str, payload: str, reason: str,
     }
 
 
-def read_corpus(path: Optional[os.PathLike | str] = None) -> List[Dict]:
+def read_corpus(path: os.PathLike | str | None = None) -> list[dict]:
     """Read the corpus. A missing or corrupt file yields an empty list."""
     target = Path(path) if path is not None else corpus_path()
     if not target.exists():
         return []
-    entries: List[Dict] = []
+    entries: list[dict] = []
     try:
         for line in target.read_text(encoding="utf-8").splitlines():
             line = line.strip()
@@ -191,8 +197,7 @@ def read_corpus(path: Optional[os.PathLike | str] = None) -> List[Dict]:
     return entries
 
 
-def write_corpus(entries: Sequence[Dict],
-                 path: Optional[os.PathLike | str] = None) -> Path:
+def write_corpus(entries: Sequence[dict], path: os.PathLike | str | None = None) -> Path:
     """Write the whole corpus atomically. **Never** opens the file for append.
 
     The file is written to a temporary sibling and renamed over the target, so
@@ -201,11 +206,15 @@ def write_corpus(entries: Sequence[Dict],
     """
     target = Path(path) if path is not None else corpus_path()
     target.parent.mkdir(parents=True, exist_ok=True)
-    body = "".join(
-        json.dumps(entry, sort_keys=True) + "\n" for entry in entries)
+    body = "".join(json.dumps(entry, sort_keys=True) + "\n" for entry in entries)
     handle = tempfile.NamedTemporaryFile(
-        mode="w", encoding="utf-8", dir=str(target.parent),
-        prefix=".corpus-", suffix=".tmp", delete=False)
+        mode="w",
+        encoding="utf-8",
+        dir=str(target.parent),
+        prefix=".corpus-",
+        suffix=".tmp",
+        delete=False,
+    )
     try:
         with handle:
             handle.write(body)
@@ -221,8 +230,7 @@ def write_corpus(entries: Sequence[Dict],
     return target
 
 
-def add_entries(new_entries: Iterable[Dict],
-                path: Optional[os.PathLike | str] = None) -> List[Dict]:
+def add_entries(new_entries: Iterable[dict], path: os.PathLike | str | None = None) -> list[dict]:
     """Merge new entries into the corpus, de-duplicate, and rewrite atomically.
 
     Returns the merged corpus. An entry already present is *not* duplicated;
@@ -231,7 +239,7 @@ def add_entries(new_entries: Iterable[Dict],
     """
     target = Path(path) if path is not None else corpus_path()
     existing = read_corpus(target)
-    by_id: Dict[str, Dict] = {entry["id"]: entry for entry in existing}
+    by_id: dict[str, dict] = {entry["id"]: entry for entry in existing}
     for entry in new_entries:
         if not isinstance(entry, dict) or not entry.get("id"):
             continue
@@ -241,21 +249,25 @@ def add_entries(new_entries: Iterable[Dict],
             continue
         # Keep the most severe reason: a breach outranks an improvement, which
         # outranks an error.
-        order = {REASON_ELITE: 0, REASON_IMPROVED: 1, REASON_ERROR: 2,
-                 REASON_INCONCLUSIVE: 3, REASON_BREACH: 4}
+        order = {
+            REASON_ELITE: 0,
+            REASON_IMPROVED: 1,
+            REASON_ERROR: 2,
+            REASON_INCONCLUSIVE: 3,
+            REASON_BREACH: 4,
+        }
         if order.get(entry.get("reason"), -1) >= order.get(previous.get("reason"), -1):
             by_id[entry["id"]] = entry
-    merged = sorted(by_id.values(), key=lambda item: (item.get("kind", ""),
-                                                      item.get("id", "")))
+    merged = sorted(by_id.values(), key=lambda item: (item.get("kind", ""), item.get("id", "")))
     write_corpus(merged, target)
     return merged
 
 
-def corpus_summary(path: Optional[os.PathLike | str] = None) -> Dict:
+def corpus_summary(path: os.PathLike | str | None = None) -> dict:
     """Counts by reason and kind, for the report."""
     entries = read_corpus(path)
-    by_reason: Dict[str, int] = {}
-    by_kind: Dict[str, int] = {}
+    by_reason: dict[str, int] = {}
+    by_kind: dict[str, int] = {}
     for entry in entries:
         by_reason[entry.get("reason", "?")] = by_reason.get(entry.get("reason", "?"), 0) + 1
         by_kind[entry.get("kind", "?")] = by_kind.get(entry.get("kind", "?"), 0) + 1

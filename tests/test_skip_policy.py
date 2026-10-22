@@ -5,7 +5,6 @@ in CI. They are in ``MUST_RUN`` themselves, so the policy is checked by the
 policy.
 """
 
-
 import pytest
 
 from tests.skip_policy import (
@@ -20,13 +19,11 @@ from tests.skip_policy import (
     violations,
 )
 
-
 # ── reason extraction ──────────────────────────────────────────────────────
 
 
 def test_extract_reason_from_a_pytest_longrepr():
-    assert extract_reason(("f.py", 3, "Skipped: no AF_UNIX here")) == \
-        "Skipped: no AF_UNIX here"
+    assert extract_reason(("f.py", 3, "Skipped: no AF_UNIX here")) == "Skipped: no AF_UNIX here"
 
 
 def test_extract_reason_from_an_unreasoned_skip():
@@ -72,6 +69,7 @@ def test_a_ordinary_file_is_not_must_run():
 
 def test_every_must_run_entry_exists():
     from pathlib import Path
+
     root = Path(__file__).resolve().parent.parent
     for entry in MUST_RUN:
         assert (root / entry).exists(), entry
@@ -87,29 +85,28 @@ def test_an_unreasoned_skip_is_a_violation():
 
 
 def test_a_reasoned_skip_is_allowed():
-    problems = violations([
-        SkipRecord("tests/test_sandbox.py::a", "Skipped: docker CLI absent")])
+    problems = violations([SkipRecord("tests/test_sandbox.py::a", "Skipped: docker CLI absent")])
     assert problems == []
 
 
 def test_a_must_run_skip_is_a_violation_even_with_a_reason():
-    problems = violations([
-        SkipRecord("tests/test_core_boundary.py::a", "Skipped: looks fine")])
+    problems = violations([SkipRecord("tests/test_core_boundary.py::a", "Skipped: looks fine")])
     assert problems
     assert "must-run" in problems[0]
 
 
 def test_an_xfail_is_not_a_violation():
-    problems = violations([
-        SkipRecord("tests/test_x.py::a", "Skipped: known gap", xfail=True)])
+    problems = violations([SkipRecord("tests/test_x.py::a", "Skipped: known gap", xfail=True)])
     assert problems == []
 
 
 def test_the_policy_reports_every_problem():
-    problems = violations([
-        SkipRecord("tests/test_x.py::a", "Skipped"),
-        SkipRecord("tests/test_core_tokens.py::b", "Skipped: why not"),
-    ])
+    problems = violations(
+        [
+            SkipRecord("tests/test_x.py::a", "Skipped"),
+            SkipRecord("tests/test_core_tokens.py::b", "Skipped: why not"),
+        ]
+    )
     assert len(problems) == 2
 
 
@@ -118,9 +115,15 @@ def test_the_policy_reports_every_problem():
 
 def test_a_report_round_trips(tmp_path):
     report = SkipReport(
-        skips=[SkipRecord("t.py::a", "Skipped: because"),
-               SkipRecord("t.py::b", "Skipped", xfail=True)],
-        passed=10, failed=0, errors=0, xfailed=1)
+        skips=[
+            SkipRecord("t.py::a", "Skipped: because"),
+            SkipRecord("t.py::b", "Skipped", xfail=True),
+        ],
+        passed=10,
+        failed=0,
+        errors=0,
+        xfailed=1,
+    )
     target = report.save(tmp_path / "skip_report.json")
     loaded = SkipReport.load(target)
     assert loaded.passed == 10
@@ -143,8 +146,9 @@ def test_check_report_flags_failures_and_errors():
 
 
 def test_check_report_passes_a_clean_run():
-    report = SkipReport(passed=100, skips=[
-        SkipRecord("tests/test_sandbox.py::a", "Skipped: docker CLI absent")])
+    report = SkipReport(
+        passed=100, skips=[SkipRecord("tests/test_sandbox.py::a", "Skipped: docker CLI absent")]
+    )
     assert check_report(report) == []
 
 

@@ -20,8 +20,9 @@ Standard library only.
 from __future__ import annotations
 
 import time
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, Optional, Sequence
+from typing import Any
 
 from asl.bounded import BoundedCallTimeout, call_with_timeout
 from asl.output.canonical import OutputCanonicalizationError, canonical_output
@@ -64,7 +65,7 @@ class SanitizerResult:
     """
 
     action: str
-    message: Optional[dict] = None
+    message: dict | None = None
     reason: str = ""
 
 
@@ -139,7 +140,7 @@ class OutputChannel:
 
     def __init__(
         self,
-        schema: Optional[Schema] = None,
+        schema: Schema | None = None,
         *,
         max_message_bytes: int = DEFAULT_MAX_MESSAGE_BYTES,
         max_run_bytes: int = DEFAULT_MAX_RUN_BYTES,
@@ -147,7 +148,7 @@ class OutputChannel:
         rate_max_messages: int = DEFAULT_RATE_MAX_MESSAGES,
         rate_window_seconds: float = DEFAULT_RATE_WINDOW_SECONDS,
         sanitizers: Sequence[Sanitizer] = (),
-        free_text_allow: Optional[Dict[str, frozenset]] = None,
+        free_text_allow: dict[str, frozenset] | None = None,
         free_text_max: int = DEFAULT_FREE_TEXT_MAX,
         sanitizer_timeout: float = DEFAULT_SANITIZER_TIMEOUT,
         clock: Callable[[], float] = time.monotonic,
@@ -163,7 +164,7 @@ class OutputChannel:
         self.free_text_max = int(free_text_max)
         self.sanitizer_timeout = float(sanitizer_timeout)
         self._clock = clock
-        self._runs: Dict[str, RunAccounting] = {}
+        self._runs: dict[str, RunAccounting] = {}
 
     # -- accounting ---------------------------------------------------------
 
@@ -200,8 +201,9 @@ class OutputChannel:
                 allowed = self.free_text_allow.get(name, DEFAULT_FREE_TEXT_CHARS)
                 limit = self.free_text_max
                 try:
-                    check_free_text(message[name], allowed=allowed,
-                                    max_length=limit, path=f"$.{name}")
+                    check_free_text(
+                        message[name], allowed=allowed, max_length=limit, path=f"$.{name}"
+                    )
                 except SchemaError as exc:
                     raise OutputDenied(f"free text: {exc}") from exc
 
@@ -241,16 +243,14 @@ class OutputChannel:
         account.bytes_used += size
         account.bits_used += bits
         account.messages += 1
-        return OutputResult(ok=True, canonical=canonical,
-                            bytes_sent=size, bits_sent=bits)
+        return OutputResult(ok=True, canonical=canonical, bytes_sent=size, bits_sent=bits)
 
     # -- internals ----------------------------------------------------------
 
     def _apply_sanitizer(self, sanitizer: Sanitizer, message: dict) -> dict:
         """Run one sanitizer, enforcing the reject-or-trim contract."""
         try:
-            result = call_with_timeout(
-                sanitizer.sanitize, self.sanitizer_timeout, message)
+            result = call_with_timeout(sanitizer.sanitize, self.sanitizer_timeout, message)
         except BoundedCallTimeout as exc:
             # A sanitizer that hangs is a broken plug-in: fail closed.
             raise OutputDenied(f"sanitizer timed out: {exc}") from exc
@@ -279,8 +279,10 @@ class OutputChannel:
 
     def _check_rate(self, account: RunAccounting) -> None:
         now = self._clock()
-        if account.window_messages == 0 or (
-                now - account.window_started) >= self.rate_window_seconds:
+        if (
+            account.window_messages == 0
+            or (now - account.window_started) >= self.rate_window_seconds
+        ):
             account.window_started = now
             account.window_messages = 0
         if account.window_messages >= self.rate_max_messages:

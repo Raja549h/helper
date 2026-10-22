@@ -5,19 +5,18 @@ import pytest
 
 from asl.sandbox.assurance import (
     ALL_PROPERTIES,
-    AssuranceError,
-    BackendClass,
     CLAIMED_PROPERTIES,
     FILESYSTEM_ISOLATION,
     MEMORY_CAP,
     NO_DIRECT_NETWORK,
+    AssuranceError,
+    BackendClass,
     ProbeTarget,
     VerifiedBackend,
     enforce,
     require_class,
     verify_backend,
 )
-
 
 # ── a controllable probe target for tests ─────────────────────────────────
 
@@ -48,7 +47,7 @@ def test_claimed_properties_per_class():
     assert MEMORY_CAP in CLAIMED_PROPERTIES[BackendClass.B0_PROCESS_LIMITS]
     assert NO_DIRECT_NETWORK in CLAIMED_PROPERTIES[BackendClass.B1_NAMESPACES]
     assert FILESYSTEM_ISOLATION in CLAIMED_PROPERTIES[BackendClass.B1_NAMESPACES]
-    assert ALL_PROPERTIES <= CLAIMED_PROPERTIES[BackendClass.B3_MICROVM]
+    assert CLAIMED_PROPERTIES[BackendClass.B3_MICROVM] >= ALL_PROPERTIES
     assert CLAIMED_PROPERTIES[BackendClass.B4_RESERVED] == frozenset()
 
 

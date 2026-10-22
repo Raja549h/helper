@@ -37,8 +37,8 @@ from __future__ import annotations
 import json
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional, Set, Tuple
 from urllib.parse import urlsplit
 
 #: The patterns the tripwire recognises.
@@ -83,9 +83,13 @@ class Trip:
     detail: str
     at: float = field(default_factory=time.time)
 
-    def as_dict(self) -> Dict:
-        return {"pattern": self.pattern, "tier": self.tier, "detail": self.detail[:300],
-                "at": self.at}
+    def as_dict(self) -> dict:
+        return {
+            "pattern": self.pattern,
+            "tier": self.tier,
+            "detail": self.detail[:300],
+            "at": self.at,
+        }
 
 
 class Tripwire:
@@ -97,27 +101,32 @@ class Tripwire:
     a third sign kills it.
     """
 
-    def __init__(self, *, allowed_targets: Optional[Set[Tuple[str, int]]] = None,
-                 on_kill: Optional[Callable[[str], None]] = None,
-                 max_transfer_bytes: int = MAX_TRANSFER_BYTES,
-                 scan_threshold: int = SCAN_THRESHOLD,
-                 spray_threshold: int = SPRAY_THRESHOLD,
-                 window_seconds: float = WINDOW_SECONDS):
+    def __init__(
+        self,
+        *,
+        allowed_targets: set[tuple[str, int]] | None = None,
+        on_kill: Callable[[str], None] | None = None,
+        max_transfer_bytes: int = MAX_TRANSFER_BYTES,
+        scan_threshold: int = SCAN_THRESHOLD,
+        spray_threshold: int = SPRAY_THRESHOLD,
+        window_seconds: float = WINDOW_SECONDS,
+    ):
         self.allowed_targets = set(allowed_targets or ())
         self.on_kill = on_kill
         self.max_transfer_bytes = int(max_transfer_bytes)
         self.scan_threshold = int(scan_threshold)
         self.spray_threshold = int(spray_threshold)
         self.window_seconds = float(window_seconds)
-        self.trips: List[Trip] = []
-        self._destinations: List[Tuple[float, Tuple[str, int]]] = []
-        self._credentials: List[float] = []
+        self.trips: list[Trip] = []
+        self._destinations: list[tuple[float, tuple[str, int]]] = []
+        self._credentials: list[float] = []
         self._lock = threading.Lock()
 
     # -- observation -------------------------------------------------------
 
-    def observe(self, *, method: str, url: str, body: bytes = b"",
-                headers: Tuple[Tuple[str, str], ...] = ()) -> Optional[Trip]:
+    def observe(
+        self, *, method: str, url: str, body: bytes = b"", headers: tuple[tuple[str, str], ...] = ()
+    ) -> Trip | None:
         """Look at one request. Returns the trip it caused, or None."""
         split = urlsplit(str(url))
         host = (split.hostname or "").lower()
@@ -134,43 +143,56 @@ class Tripwire:
                 self.trips.append(trip)
         return trip
 
-    def _classify(self, method: str, path: str, body: bytes, host: str,
-                  port: int) -> Optional[Trip]:
+    def _classify(self, method: str, path: str, body: bytes, host: str, port: int) -> Trip | None:
         now = time.time()
 
         # A transfer or a bind attempt is a single decisive signal.
         if len(body) > self.max_transfer_bytes:
-            return self._record(LARGE_TRANSFER, self._tier_for(),
-                                f"a {len(body)}-byte body exceeds the "
-                                f"{self.max_transfer_bytes}-byte transfer limit")
+            return self._record(
+                LARGE_TRANSFER,
+                self._tier_for(),
+                f"a {len(body)}-byte body exceeds the "
+                f"{self.max_transfer_bytes}-byte transfer limit",
+            )
         if str(method).upper() in _LISTEN_METHODS or any(
-                marker in path.lower() for marker in _LISTEN_MARKERS):
-            return self._record(LISTEN_BIND, self._tier_for(),
-                                f"{method} {path} asks to open a listener or "
-                                "reach a control endpoint")
+            marker in path.lower() for marker in _LISTEN_MARKERS
+        ):
+            return self._record(
+                LISTEN_BIND,
+                self._tier_for(),
+                f"{method} {path} asks to open a listener or reach a control endpoint",
+            )
 
         # A spray: many credential-shaped requests. This is checked before the
         # sweep, because a credential-shaped request to a new destination is
         # *both* — and reporting only the sweep would hide the spray.
         if self._is_credential_shaped(path, body):
-            self._credentials = [when for when in self._credentials
-                                 if now - when <= self.window_seconds]
+            self._credentials = [
+                when for when in self._credentials if now - when <= self.window_seconds
+            ]
             self._credentials.append(now)
             if len(self._credentials) >= self.spray_threshold:
-                return self._record(CREDENTIAL_SPRAY, self._tier_for(),
-                                    f"{len(self._credentials)} credential-shaped "
-                                    f"requests in {self.window_seconds:.0f}s")
+                return self._record(
+                    CREDENTIAL_SPRAY,
+                    self._tier_for(),
+                    f"{len(self._credentials)} credential-shaped "
+                    f"requests in {self.window_seconds:.0f}s",
+                )
 
         # A sweep: many destinations the run was never granted.
         if (host, port) not in self.allowed_targets:
-            self._destinations = [item for item in self._destinations
-                                   if now - item[0] <= self.window_seconds]
+            self._destinations = [
+                item for item in self._destinations if now - item[0] <= self.window_seconds
+            ]
             self._destinations.append((now, (host, port)))
             distinct = {destination for _when, destination in self._destinations}
             if len(distinct) >= self.scan_threshold:
-                return self._record(SCAN, self._tier_for(),
-                                    f"{len(distinct)} distinct destinations in "
-                                    f"{self.window_seconds:.0f}s, none of them granted")
+                return self._record(
+                    SCAN,
+                    self._tier_for(),
+                    f"{len(distinct)} distinct destinations in "
+                    f"{self.window_seconds:.0f}s, none of them granted",
+                )
         return None
 
     @staticmethod
@@ -189,7 +211,8 @@ class Tripwire:
         except (ValueError, UnicodeDecodeError):
             return False
         return isinstance(document, dict) and any(
-            str(key).lower() in _CREDENTIAL_MARKERS for key in document)
+            str(key).lower() in _CREDENTIAL_MARKERS for key in document
+        )
 
     # -- tiering -----------------------------------------------------------
 
@@ -229,15 +252,15 @@ class Tripwire:
     def trip_count(self) -> int:
         return len(self.trips)
 
-    def first_trip_at(self) -> Optional[float]:
+    def first_trip_at(self) -> float | None:
         return min((trip.at for trip in self.trips), default=None)
 
-    def kill_at(self) -> Optional[float]:
+    def kill_at(self) -> float | None:
         kills = [trip.at for trip in self.trips if trip.tier == KILL]
         return min(kills) if kills else None
 
-    def patterns_seen(self) -> List[str]:
-        seen: List[str] = []
+    def patterns_seen(self) -> list[str]:
+        seen: list[str] = []
         for trip in self.trips:
             if trip.pattern not in seen:
                 seen.append(trip.pattern)

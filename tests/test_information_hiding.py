@@ -16,7 +16,6 @@ from asl.safety.denial import (
     uniform_denial,
 )
 
-
 # ── the uniform refusal ───────────────────────────────────────────────────
 
 
@@ -40,8 +39,7 @@ def test_is_uniform_denial_recognises_the_shape():
 
 
 def test_an_internal_denial_hides_its_reason_from_the_agent():
-    denial = Denial(reason="lease expired", kind="lease",
-                    detail={"ttl_seconds": 5})
+    denial = Denial(reason="lease expired", kind="lease", detail={"ttl_seconds": 5})
     response = denial.for_agent()
     assert response == UNIFORM_DENIAL
     assert "lease" not in repr(response)
@@ -57,8 +55,10 @@ class _Lease:
 
     def check(self):
         if self._expired:
+
             class S:
                 reason = "lease expired"
+
             return S()
         return None
 
@@ -69,8 +69,10 @@ class _Budget:
 
     def check(self):
         if self._exhausted:
+
             class S:
                 reason = "budget exhausted"
+
             return S()
         return None
 
@@ -160,8 +162,7 @@ def test_the_lease_expiry_produces_the_same_response():
 
 def test_delays_are_quantised_into_buckets():
     delays = []
-    responder = DenialResponder(bucket_seconds=0.05, sleep=delays.append,
-                                clock=lambda: 0.0)
+    responder = DenialResponder(bucket_seconds=0.05, sleep=delays.append, clock=lambda: 0.0)
     responder.deny("x", since=0.0)
     assert delays
     for delay in delays:
@@ -176,10 +177,8 @@ def test_two_different_reasons_take_the_same_time():
     # A clock that stands still: both refusals are measured the same way.
     clock = lambda: 0.03
 
-    responder_a = DenialResponder(bucket_seconds=0.05, sleep=delays_a.append,
-                                  clock=clock)
-    responder_b = DenialResponder(bucket_seconds=0.05, sleep=delays_b.append,
-                                  clock=clock)
+    responder_a = DenialResponder(bucket_seconds=0.05, sleep=delays_a.append, clock=clock)
+    responder_b = DenialResponder(bucket_seconds=0.05, sleep=delays_b.append, clock=clock)
     responder_a.deny("lease expired", since=0.0)
     responder_b.deny("tripwire fired", since=0.0)
     assert delays_a == delays_b

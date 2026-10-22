@@ -1,6 +1,8 @@
 from enum import Enum
+from typing import Any
+
 from pydantic import BaseModel
-from typing import Any, Dict
+
 
 class ApprovalStatus(str, Enum):
     PENDING = "PENDING"
@@ -9,10 +11,11 @@ class ApprovalStatus(str, Enum):
     EXPIRED = "EXPIRED"
     CONSUMED = "CONSUMED"
 
+
 class PendingRequest(BaseModel):
     id: str
     tool_name: str
-    arguments: Dict[str, Any]
+    arguments: dict[str, Any]
     agent_id: str
     task_description: str
     reason: str
@@ -20,5 +23,5 @@ class PendingRequest(BaseModel):
     status: ApprovalStatus
     created_at: float
     approver: str = ""
-    independent_facts: Dict[str, Any] = {}
+    independent_facts: dict[str, Any] = {}
     cooling_off_until: float = 0.0

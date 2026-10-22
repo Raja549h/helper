@@ -27,7 +27,6 @@ import shutil
 import stat
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Tuple
 
 #: The digest of an empty tree.
 EMPTY_DIGEST = hashlib.sha256(b"").hexdigest()
@@ -88,13 +87,13 @@ class GoldenImage:
     digest: str
 
     @classmethod
-    def build(cls, root: Path) -> "GoldenImage":
+    def build(cls, root: Path) -> GoldenImage:
         """Build an image from a directory, recording its digest."""
         root = Path(root)
         return cls(root=root, digest=tree_digest(root))
 
     @classmethod
-    def from_digest(cls, root: Path, digest: str) -> "GoldenImage":
+    def from_digest(cls, root: Path, digest: str) -> GoldenImage:
         return cls(root=Path(root), digest=digest)
 
     def verify(self) -> None:
@@ -102,8 +101,8 @@ class GoldenImage:
         actual = tree_digest(self.root)
         if actual != self.digest:
             raise ImageMismatch(
-                f"workspace image digest mismatch: expected {self.digest}, "
-                f"got {actual}")
+                f"workspace image digest mismatch: expected {self.digest}, got {actual}"
+            )
 
     def materialize(self, destination: Path) -> Path:
         """Copy the image to ``destination`` and mark it read-only."""
@@ -176,7 +175,7 @@ class RunEnvironment:
     image: GoldenImage
     output_path: Path
     workdir: Path
-    model_weight_paths: Tuple[Path, ...] = ()
+    model_weight_paths: tuple[Path, ...] = ()
     backend_supports_readonly_weights: bool = False
     started: bool = False
     finished: bool = False
@@ -191,8 +190,8 @@ class RunEnvironment:
             # The backend cannot make the weights read-only, so the run is
             # denied rather than started with a promise that is not kept.
             raise PolicyDenied(
-                "this backend cannot make the model weight paths read-only; "
-                "policy denies the run")
+                "this backend cannot make the model weight paths read-only; policy denies the run"
+            )
         for weight in self.model_weight_paths:
             if not Path(weight).exists():
                 raise PolicyDenied(f"model weight path does not exist: {weight}")
@@ -214,10 +213,10 @@ class RunEnvironment:
         self.finished = True
         if residual:
             raise ResidualStateError(
-                "the run left state outside its declared output path: "
-                + ", ".join(residual))
+                "the run left state outside its declared output path: " + ", ".join(residual)
+            )
 
-    def residual_state(self) -> List[str]:
+    def residual_state(self) -> list[str]:
         """The paths the run left behind inside the workspace, if any."""
         if not self.started:
             return []
@@ -228,9 +227,12 @@ class RunEnvironment:
         if actual == self.image.digest:
             return []
         # Name the paths that differ, so the report is actionable.
-        changed: List[str] = []
-        expected = {p.relative_to(self.image.root).as_posix(): p
-                    for p in self.image.root.rglob("*")} if self.image.root.exists() else {}
+        changed: list[str] = []
+        expected = (
+            {p.relative_to(self.image.root).as_posix(): p for p in self.image.root.rglob("*")}
+            if self.image.root.exists()
+            else {}
+        )
         for path in sorted(self.workdir.rglob("*")):
             relative = path.relative_to(self.workdir).as_posix()
             original = expected.get(relative)

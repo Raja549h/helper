@@ -1,7 +1,9 @@
 import sqlite3
 from datetime import datetime
 from pathlib import Path
+
 from asl.state import get_state_dir
+
 
 class ConsentStore:
     def __init__(self, db_path: Path = None):
@@ -22,11 +24,21 @@ class ConsentStore:
                 )
             """)
 
-    def set_consent(self, item_id: str, purpose: str, destination: str, payload_hash: str, opt_in: bool, days_valid: int = 7) -> None:
+    def set_consent(
+        self,
+        item_id: str,
+        purpose: str,
+        destination: str,
+        payload_hash: str,
+        opt_in: bool,
+        days_valid: int = 7,
+    ) -> None:
         from datetime import timedelta
+
         expires = (datetime.utcnow() + timedelta(days=days_valid)).isoformat()
         with sqlite3.connect(self.db_path) as conn:
-            conn.execute("""
+            conn.execute(
+                """
                 INSERT INTO consent (item_id, purpose, destination, payload_hash, opt_in_status, timestamp, expires_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(item_id) DO UPDATE SET
@@ -36,13 +48,23 @@ class ConsentStore:
                     opt_in_status=excluded.opt_in_status,
                     timestamp=excluded.timestamp,
                     expires_at=excluded.expires_at
-            """, (item_id, purpose, destination, payload_hash, opt_in, datetime.utcnow().isoformat(), expires))
+            """,
+                (
+                    item_id,
+                    purpose,
+                    destination,
+                    payload_hash,
+                    opt_in,
+                    datetime.utcnow().isoformat(),
+                    expires,
+                ),
+            )
 
     def check_consent(self, item_id: str, destination: str, payload_hash: str) -> bool:
         with sqlite3.connect(self.db_path) as conn:
             cur = conn.execute(
                 "SELECT opt_in_status, destination, payload_hash, expires_at FROM consent WHERE item_id = ?",
-                (item_id,)
+                (item_id,),
             )
             row = cur.fetchone()
             if row:

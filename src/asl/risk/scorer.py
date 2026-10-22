@@ -1,20 +1,21 @@
-from typing import Tuple, List
 import logging
 
 from asl.models import ToolCallRequest
-from asl.risk.normalize import normalize_and_parse
-from asl.risk.rules import evaluate_rules
-from asl.risk.intent import IntentJudge
 from asl.risk.baseline import BehaviorBaseline
+from asl.risk.intent import IntentJudge
+from asl.risk.normalize import normalize_and_parse
 from asl.risk.output import OutputScanner
+from asl.risk.rules import evaluate_rules
 
 logger = logging.getLogger(__name__)
+
 
 class RiskScorer:
     """
     Aggregates risk layers.
     Risk is strictly additive.
     """
+
     def __init__(self, baseline_db: str, intent_enabled: bool = False, ollama_url: str = ""):
         self.baseline = BehaviorBaseline(baseline_db)
         self.output_scanner = OutputScanner()
@@ -23,7 +24,7 @@ class RiskScorer:
         if intent_enabled:
             self.intent_judge = IntentJudge(ollama_url=ollama_url)
 
-    def evaluate(self, request: ToolCallRequest) -> Tuple[int, List[str]]:
+    def evaluate(self, request: ToolCallRequest) -> tuple[int, list[str]]:
         """
         Evaluates risk for a given tool call.
         Returns (score 0-100, list_of_reasons).
@@ -36,7 +37,9 @@ class RiskScorer:
             # If tainted, writing/outbound is high risk
             if request.tool_name in {"write_file", "exec", "curl", "wget", "buy"}:
                 total_score += 100
-                reasons.append("Agent session is TAINTED (previous prompt injection detected). Write/outbound action blocked.")
+                reasons.append(
+                    "Agent session is TAINTED (previous prompt injection detected). Write/outbound action blocked."
+                )
             else:
                 total_score += 40
                 reasons.append("Agent session is TAINTED. Elevated scrutiny.")
@@ -61,7 +64,7 @@ class RiskScorer:
                 agent_id=request.agent_id,
                 session_task=request.task_description,
                 tool_name=request.tool_name,
-                args=request.arguments # Intent judge does its own truncation
+                args=request.arguments,  # Intent judge does its own truncation
             )
             total_score += intent_score
             if intent_score > 0:

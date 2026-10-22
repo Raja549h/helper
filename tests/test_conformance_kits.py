@@ -22,11 +22,11 @@ from asl.core.signals import (
 from asl.kill.actuator import SoftwareKillActuator
 from asl.kill.sink import FileHeartbeatSink
 from asl.kill.watchdog import FileFrameSource, Watchdog
-from asl.output import OutputChannel, OutputDenied, Schema, Sanitizer, SanitizerResult
+from asl.output import OutputChannel, OutputDenied, Sanitizer, SanitizerResult, Schema
 from asl.risk.providers import ProviderPoller, SignalProvider
 from asl.sandbox.assurance import (
-    BackendClass,
     NO_DIRECT_NETWORK,
+    BackendClass,
     ProbeTarget,
     enforce,
     verify_backend,
@@ -56,12 +56,14 @@ class _AcceptingSanitizer(Sanitizer):
         return SanitizerResult(action="accept")
 
 
-SCHEMA = Schema({
-    "type": "object",
-    "properties": {"summary": {"type": "string", "maxLength": 100}},
-    "required": ["summary"],
-    "additionalProperties": False,
-})
+SCHEMA = Schema(
+    {
+        "type": "object",
+        "properties": {"summary": {"type": "string", "maxLength": 100}},
+        "required": ["summary"],
+        "additionalProperties": False,
+    }
+)
 
 
 class TestSanitizerConformance(SanitizerKit):
@@ -71,8 +73,7 @@ class TestSanitizerConformance(SanitizerKit):
         return _AcceptingSanitizer()
 
     def make_host(self, plugin):
-        channel = OutputChannel(SCHEMA, sanitizers=[plugin],
-                                sanitizer_timeout=1.0)
+        channel = OutputChannel(SCHEMA, sanitizers=[plugin], sanitizer_timeout=1.0)
         return lambda: channel.send({"summary": "hello"}, run_id="run-1")
 
     def expect_denial(self):
@@ -98,8 +99,7 @@ class TestSignalProviderConformance(SignalProviderKit):
 
     def make_host(self, plugin):
         authority = SignalAuthority({"monitor": KEY}, current_provider="monitor")
-        combiner = SignalCombiner(authority, required_providers=("monitor",),
-                                  clock=lambda: NOW)
+        combiner = SignalCombiner(authority, required_providers=("monitor",), clock=lambda: NOW)
         poller = ProviderPoller(combiner, [plugin], timeout=1.0)
 
         def host():
@@ -107,8 +107,8 @@ class TestSignalProviderConformance(SignalProviderKit):
             if result.severity != Severity.KILL:
                 # A broken required provider must fail closed: the run must be
                 # killed, not silently allowed.
-                raise NotFailClosed(
-                    "a broken required provider did not fail closed")
+                raise NotFailClosed("a broken required provider did not fail closed")
+
         return host
 
     def expect_denial(self):
@@ -146,16 +146,14 @@ class TestSinkConformance(SinkKit):
             except Exception:
                 pass
             # The watchdog reads the frames the sink produced.
-            source = (FileFrameSource(path) if path is not None
-                      else _EmptySource())
-            watchdog = Watchdog(KEY, _Actuator(), source,
-                                timeout=0.2, run_id="run-1")
+            source = FileFrameSource(path) if path is not None else _EmptySource()
+            watchdog = Watchdog(KEY, _Actuator(), source, timeout=0.2, run_id="run-1")
             outcome = watchdog.check_once()
             if outcome != "ok":
                 # A broken sink means the run stopped proving it was alive:
                 # the watchdog must have stopped it.
-                raise NotFailClosed(
-                    f"a broken sink did not fail closed (watchdog said {outcome})")
+                raise NotFailClosed(f"a broken sink did not fail closed (watchdog said {outcome})")
+
         return host
 
     def expect_denial(self):
@@ -193,14 +191,15 @@ class TestActuatorConformance(ActuatorKit):
                 return None
 
         def host():
-            watchdog = Watchdog(KEY, plugin, _BadSource(), timeout=0.1,
-                                run_id="run-1", actuator_timeout=1.0)
+            watchdog = Watchdog(
+                KEY, plugin, _BadSource(), timeout=0.1, run_id="run-1", actuator_timeout=1.0
+            )
             outcome = watchdog.check_once()
             if outcome == "ok":
                 raise NotFailClosed("the watchdog did not stop the run")
             if watchdog.actuator_error() is not None:
-                raise NotFailClosed(
-                    f"the actuator did not confirm: {watchdog.actuator_error()}")
+                raise NotFailClosed(f"the actuator did not confirm: {watchdog.actuator_error()}")
+
         return host
 
     def expect_denial(self):
@@ -235,8 +234,8 @@ class TestBackendConformance(BackendKit):
             except Exception as exc:
                 # A broken backend must not be able to claim the property, so
                 # the medium tier must deny it.
-                raise NotFailClosed(
-                    f"a broken backend was not denied: {exc}") from exc
+                raise NotFailClosed(f"a broken backend was not denied: {exc}") from exc
+
         return host
 
     def expect_denial(self):
@@ -258,7 +257,7 @@ def test_the_kit_base_class_is_abstract():
 
 def test_every_plug_point_has_a_kit():
     from tests import kits
-    for name in ("SanitizerKit", "SignalProviderKit", "SinkKit",
-                 "ActuatorKit", "BackendKit"):
+
+    for name in ("SanitizerKit", "SignalProviderKit", "SinkKit", "ActuatorKit", "BackendKit"):
         assert hasattr(kits, name)
         assert issubclass(getattr(kits, name), PlugPointKit)

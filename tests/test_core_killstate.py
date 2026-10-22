@@ -3,6 +3,7 @@
 Part of invariant I4 (see docs/invariants.md): the core's own state must never
 be the thing that releases an agent. A store that cannot answer reports "halt".
 """
+
 import sqlite3
 
 import pytest

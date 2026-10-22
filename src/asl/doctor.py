@@ -1,9 +1,11 @@
-import sys
 import os
 import stat
+import sys
 import time
 from pathlib import Path
+
 from asl.state import get_state_dir
+
 
 def run_doctor():
     """Enterprise Diagnostics on ASL state and permissions."""
@@ -26,7 +28,7 @@ def run_doctor():
             critical_findings += 1
 
         # Check permissions (should not be world readable on POSIX)
-        if os.name != 'nt':
+        if os.name != "nt":
             st = os.stat(state_dir)
             if bool(st.st_mode & stat.S_IROTH):
                 print("  [!] CRITICAL: State directory is world-readable")
@@ -34,7 +36,9 @@ def run_doctor():
 
     # 2. Standing Secrets
     if "ASL_API_KEY" in os.environ:
-        print("  [!] CRITICAL: Found long-lived ASL_API_KEY environment variable. Use short-lived tokens or projected volumes.")
+        print(
+            "  [!] CRITICAL: Found long-lived ASL_API_KEY environment variable. Use short-lived tokens or projected volumes."
+        )
         critical_findings += 1
 
     # 3. Unsafe Flags
@@ -46,8 +50,10 @@ def run_doctor():
     log_path = state_dir / "asl_audit.jsonl"
     if log_path.exists():
         age_seconds = time.time() - os.path.getmtime(log_path)
-        if age_seconds > 86400: # 24 hours
-            print(f"  [!] WARNING: Audit log hasn't been written to in {age_seconds:.0f}s. Check witness anchoring.")
+        if age_seconds > 86400:  # 24 hours
+            print(
+                f"  [!] WARNING: Audit log hasn't been written to in {age_seconds:.0f}s. Check witness anchoring."
+            )
             warnings += 1
     else:
         print("  [!] WARNING: No audit log found.")
@@ -69,17 +75,22 @@ def run_doctor():
         print("  Detected Docker Container Environment")
     else:
         print("  Detected Bare-Metal/Local Environment")
-        print("  [!] WARNING: Running outside of standard container isolation (assuming local development).")
+        print(
+            "  [!] WARNING: Running outside of standard container isolation (assuming local development)."
+        )
         warnings += 1
 
     # 6. Egress Rules (Network Validation)
     print("\nEgress Validation:")
     try:
         import socket
+
         # If we can easily resolve internet domains without ASL_LAB_OUTSIDE_IP logic,
         # it might mean the node lacks egress rules.
         socket.create_connection(("8.8.8.8", 53), timeout=1)
-        print("  [!] CRITICAL: Arbitrary internet egress detected (8.8.8.8 is reachable). Enforce NetworkPolicy.")
+        print(
+            "  [!] CRITICAL: Arbitrary internet egress detected (8.8.8.8 is reachable). Enforce NetworkPolicy."
+        )
         critical_findings += 1
     except OSError:
         print("  [+] PASS: Arbitrary egress appears blocked.")

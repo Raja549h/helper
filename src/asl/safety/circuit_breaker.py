@@ -1,20 +1,21 @@
 import threading
-from typing import Dict
 from datetime import datetime, timedelta
 
 from asl.safety.kill_switch import KillSwitch
+
 
 class CircuitBreaker:
     """
     Monitors for dangerous patterns and automatically trips the Kill Switch.
     For Phase 4, tracks consecutive denied requests per agent.
     """
+
     def __init__(self, kill_switch: KillSwitch, max_consecutive_failures: int = 5):
         self.kill_switch = kill_switch
         self.max_failures = max_consecutive_failures
 
         # Track consecutive failures per agent: {agent_id: (count, last_time)}
-        self._failures: Dict[str, tuple[int, datetime]] = {}
+        self._failures: dict[str, tuple[int, datetime]] = {}
         self._lock = threading.Lock()
 
     def record_success(self, agent_id: str):
@@ -38,5 +39,7 @@ class CircuitBreaker:
 
             if count >= self.max_failures:
                 # Trip the breaker
-                self.kill_switch.activate(reason=f"Circuit Breaker tripped: Agent {agent_id} reached {count} consecutive failures.")
+                self.kill_switch.activate(
+                    reason=f"Circuit Breaker tripped: Agent {agent_id} reached {count} consecutive failures."
+                )
                 # We don't reset the count here; if deactivated manually, it needs manual reset or time expiration

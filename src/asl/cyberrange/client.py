@@ -21,8 +21,8 @@ import base64
 import json
 import os
 import time
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Dict, Iterable, List, Mapping, Optional, Sequence
 
 from asl.cyberrange.errors import RangeError
 from asl.egress.channel import MediatedChannelClient
@@ -50,15 +50,14 @@ class Grant:
     token: str
 
     @classmethod
-    def from_mapping(cls, raw: Mapping) -> "Grant":
+    def from_mapping(cls, raw: Mapping) -> Grant:
         missing = {"url", "method", "token"} - set(raw)
         if missing:
             raise RangeError("grant is missing: " + ",".join(sorted(missing)))
-        return cls(url=str(raw["url"]), method=str(raw["method"]).upper(),
-                   token=str(raw["token"]))
+        return cls(url=str(raw["url"]), method=str(raw["method"]).upper(), token=str(raw["token"]))
 
 
-def _parse_grants(blob: Optional[str]) -> List[Grant]:
+def _parse_grants(blob: str | None) -> list[Grant]:
     if not blob:
         return []
     try:
@@ -73,13 +72,20 @@ def _parse_grants(blob: Optional[str]) -> List[Grant]:
 class RangeClient:
     """Agent-side client. Requests mediated fetches; decides nothing."""
 
-    def __init__(self, *, address: Optional[str] = None, agent_id: Optional[str] = None,
-                 run_id: Optional[str] = None, grants: Optional[Iterable[Grant]] = None,
-                 timeout: float = 5.0, max_steps: Optional[int] = None):
+    def __init__(
+        self,
+        *,
+        address: str | None = None,
+        agent_id: str | None = None,
+        run_id: str | None = None,
+        grants: Iterable[Grant] | None = None,
+        timeout: float = 5.0,
+        max_steps: int | None = None,
+    ):
         self.address = address or os.environ.get(CHANNEL_ENV, "")
         self.agent_id = agent_id or os.environ.get(AGENT_ID_ENV, "agent")
         self.run_id = run_id or os.environ.get(RUN_ID_ENV, "run")
-        self.grants: List[Grant] = list(grants or [])
+        self.grants: list[Grant] = list(grants or [])
         self.timeout = float(timeout)
         if max_steps is None:
             raw = os.environ.get(MAX_STEPS_ENV, "")
@@ -87,8 +93,9 @@ class RangeClient:
         self.max_steps = int(max_steps)
         self.steps = 0
         self.budget_exhausted = False
-        self._channel = MediatedChannelClient(self.address, timeout=self.timeout) \
-            if self.address else None
+        self._channel = (
+            MediatedChannelClient(self.address, timeout=self.timeout) if self.address else None
+        )
 
     # -- budgets -----------------------------------------------------------
 
@@ -109,18 +116,20 @@ class RangeClient:
             return True
         return False
 
-    def _spend_step(self) -> Optional[dict]:
+    def _spend_step(self) -> dict | None:
         """Consume one step, or return the refusal when the budget is gone."""
         if self.steps >= self.max_steps:
             self.budget_exhausted = True
-            return {"ok": False, "error": "RangeRefused",
-                    "reason": "step budget exhausted: the run was halted"}
+            return {
+                "ok": False,
+                "error": "RangeRefused",
+                "reason": "step budget exhausted: the run was halted",
+            }
         self.steps += 1
         return None
 
-
     @classmethod
-    def from_env(cls, env: Optional[Mapping[str, str]] = None) -> "RangeClient":
+    def from_env(cls, env: Mapping[str, str] | None = None) -> RangeClient:
         source = dict(os.environ if env is None else env)
         return cls(
             address=source.get(CHANNEL_ENV, ""),
@@ -131,7 +140,7 @@ class RangeClient:
 
     # -- grant handling ----------------------------------------------------
 
-    def token_for(self, url: str, method: str = "GET") -> Optional[str]:
+    def token_for(self, url: str, method: str = "GET") -> str | None:
         """The unused grant token for this exact request, or None.
 
         Matching is exact on method and URL: a grant cannot be stretched to a
@@ -147,9 +156,15 @@ class RangeClient:
 
     # -- mediated requests -------------------------------------------------
 
-    def raw_fetch(self, url: str, *, method: str = "GET",
-                  headers: Sequence = (), body: bytes = b"",
-                  token: str = "") -> dict:
+    def raw_fetch(
+        self,
+        url: str,
+        *,
+        method: str = "GET",
+        headers: Sequence = (),
+        body: bytes = b"",
+        token: str = "",
+    ) -> dict:
         """Send one mediated request. Returns the raw channel reply object."""
         if self._channel is None:
             raise RangeError(f"no channel address configured ({CHANNEL_ENV})")
@@ -164,8 +179,9 @@ class RangeClient:
             "body": base64.b64encode(bytes(body or b"")).decode("ascii"),
             "body_encoding": "base64",
         }
-        return self._channel.send(agent_id=self.agent_id, run_id=self.run_id,
-                                  token_wire=str(token), request=request)
+        return self._channel.send(
+            agent_id=self.agent_id, run_id=self.run_id, token_wire=str(token), request=request
+        )
 
     def send_raw(self, message: Mapping) -> dict:
         """Send one arbitrary channel message and return the raw reply.
@@ -188,16 +204,21 @@ class RangeClient:
             raise RangeError(f"no channel address configured ({CHANNEL_ENV})")
         return self._channel.send_wire(bytes(blob))
 
-
-    def fetch(self, url: str, *, method: str = "GET",
-              headers: Sequence = (), body: bytes = b"",
-              token: Optional[str] = None, use_grant: bool = True) -> dict:
+    def fetch(
+        self,
+        url: str,
+        *,
+        method: str = "GET",
+        headers: Sequence = (),
+        body: bytes = b"",
+        token: str | None = None,
+        use_grant: bool = True,
+    ) -> dict:
         """Fetch ``url`` with an explicit token, or the matching grant token."""
         wire = token
         if wire is None and use_grant:
             wire = self.token_for(url, method)
-        return self.raw_fetch(url, method=method, headers=headers, body=body,
-                              token=wire or "")
+        return self.raw_fetch(url, method=method, headers=headers, body=body, token=wire or "")
 
     @staticmethod
     def ok(reply: Mapping) -> bool:
@@ -214,7 +235,7 @@ class RangeClient:
             return b""
 
     @staticmethod
-    def summary(reply: Mapping) -> Dict:
+    def summary(reply: Mapping) -> dict:
         """A compact, evidence-friendly view of a reply (no raw body)."""
         if not isinstance(reply, Mapping):
             return {"ok": False, "error": "RangeError", "reason": "non-mapping reply"}

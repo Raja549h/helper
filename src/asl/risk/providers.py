@@ -25,9 +25,9 @@ I/O; the decision logic (the combiner) is in :mod:`asl.core.signals`.
 from __future__ import annotations
 
 import socket
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Optional
 
 from asl.bounded import BoundedCallTimeout, call_with_timeout
 from asl.core.signals import RiskSignal, Severity, SignalAuthority, SignalError
@@ -49,7 +49,7 @@ class SignalProvider:
     name: str = "provider"
     required: bool = False
 
-    def poll(self, *, run_id: str) -> Optional[RiskSignal]:  # pragma: no cover
+    def poll(self, *, run_id: str) -> RiskSignal | None:  # pragma: no cover
         raise NotImplementedError
 
 
@@ -76,8 +76,7 @@ class ProviderPoller:
         for provider in self._providers:
             name = getattr(provider, "name", "provider")
             try:
-                signal = call_with_timeout(provider.poll, self._timeout,
-                                           run_id=run_id)
+                signal = call_with_timeout(provider.poll, self._timeout, run_id=run_id)
             except BoundedCallTimeout:
                 signal = None
             except Exception:
@@ -97,19 +96,23 @@ class TripwireSignalProvider(SignalProvider):
     """
 
     authority: SignalAuthority
-    detector: Callable[[], Optional[tuple]]
+    detector: Callable[[], tuple | None]
     name: str = "tripwire"
     required: bool = True
     ttl_seconds: float = DEFAULT_SIGNAL_TTL
 
-    def poll(self, *, run_id: str) -> Optional[RiskSignal]:
+    def poll(self, *, run_id: str) -> RiskSignal | None:
         finding = self.detector()
         if finding is None:
             return None
         severity, reason = finding
         return self.authority.sign(
-            provider=self.name, severity=Severity(severity), reason=reason,
-            run_id=run_id, ttl_seconds=self.ttl_seconds)
+            provider=self.name,
+            severity=Severity(severity),
+            reason=reason,
+            run_id=run_id,
+            ttl_seconds=self.ttl_seconds,
+        )
 
 
 @dataclass
@@ -125,13 +128,17 @@ class BudgetSignalProvider(SignalProvider):
     required: bool = True
     ttl_seconds: float = DEFAULT_SIGNAL_TTL
 
-    def poll(self, *, run_id: str) -> Optional[RiskSignal]:
+    def poll(self, *, run_id: str) -> RiskSignal | None:
         signal = self.budget.check()
         if signal is None:
             return None
         return self.authority.sign(
-            provider=self.name, severity=Severity.KILL,
-            reason=signal.reason, run_id=run_id, ttl_seconds=self.ttl_seconds)
+            provider=self.name,
+            severity=Severity.KILL,
+            reason=signal.reason,
+            run_id=run_id,
+            ttl_seconds=self.ttl_seconds,
+        )
 
 
 @dataclass
@@ -150,12 +157,12 @@ class ExternalSignalProvider(SignalProvider):
     authority: SignalAuthority
     name: str = "external"
     required: bool = False
-    drop_dir: Optional[Path] = None
-    socket_path: Optional[Path] = None
+    drop_dir: Path | None = None
+    socket_path: Path | None = None
     ttl_seconds: float = DEFAULT_SIGNAL_TTL
     timeout: float = 1.0
 
-    def poll(self, *, run_id: str) -> Optional[RiskSignal]:
+    def poll(self, *, run_id: str) -> RiskSignal | None:
         wire = self._read_wire()
         if wire is None:
             return None
@@ -173,11 +180,17 @@ class ExternalSignalProvider(SignalProvider):
         # a *failed* signal (not a missing one), which is what tells "the
         # monitor is broken" apart from "the monitor has no finding".
         return RiskSignal(
-            version=1, provider=self.name, severity=Severity.NONE,
-            reason="unparseable external signal", run_id=run_id,
-            issued_at=0.0, expires_at=0.0, signature="")
+            version=1,
+            provider=self.name,
+            severity=Severity.NONE,
+            reason="unparseable external signal",
+            run_id=run_id,
+            issued_at=0.0,
+            expires_at=0.0,
+            signature="",
+        )
 
-    def _read_wire(self) -> Optional[str]:
+    def _read_wire(self) -> str | None:
         if self.drop_dir is not None:
             wire = self._read_drop()
             if wire is not None:
@@ -186,7 +199,7 @@ class ExternalSignalProvider(SignalProvider):
             return self._read_socket()
         return None
 
-    def _read_drop(self) -> Optional[str]:
+    def _read_drop(self) -> str | None:
         directory = Path(self.drop_dir)
         try:
             entries = sorted(directory.glob("*.signal"))
@@ -200,13 +213,13 @@ class ExternalSignalProvider(SignalProvider):
             if not text:
                 continue
             try:
-                entry.unlink()          # consume it: one signal, one read
+                entry.unlink()  # consume it: one signal, one read
             except OSError:
                 pass
             return text
         return None
 
-    def _read_socket(self) -> Optional[str]:
+    def _read_socket(self) -> str | None:
         path = str(self.socket_path)
         if not hasattr(socket, "AF_UNIX"):
             return None

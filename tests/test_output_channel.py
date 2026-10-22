@@ -90,8 +90,9 @@ def test_a_number_out_of_range_is_denied():
 def test_an_array_with_too_many_items_is_denied():
     channel = make_channel()
     with pytest.raises(OutputDenied):
-        channel.send({"summary": "ok", "score": 1,
-                      "tags": [f"t{i}" for i in range(20)]}, run_id="r1")
+        channel.send(
+            {"summary": "ok", "score": 1, "tags": [f"t{i}" for i in range(20)]}, run_id="r1"
+        )
 
 
 def test_an_unsupported_schema_keyword_is_refused():
@@ -105,15 +106,21 @@ def test_additional_properties_must_be_false():
 
 
 def test_a_nested_schema_is_validated():
-    schema = Schema({
-        "type": "object",
-        "properties": {"inner": {"type": "object",
-                                 "properties": {"n": {"type": "integer"}},
-                                 "required": ["n"],
-                                 "additionalProperties": False}},
-        "required": ["inner"],
-        "additionalProperties": False,
-    })
+    schema = Schema(
+        {
+            "type": "object",
+            "properties": {
+                "inner": {
+                    "type": "object",
+                    "properties": {"n": {"type": "integer"}},
+                    "required": ["n"],
+                    "additionalProperties": False,
+                }
+            },
+            "required": ["inner"],
+            "additionalProperties": False,
+        }
+    )
     schema.validate({"inner": {"n": 3}})
     with pytest.raises(SchemaError):
         schema.validate({"inner": {"n": "three"}})
@@ -133,8 +140,7 @@ def test_free_text_has_a_character_allowlist():
     channel = make_channel()
     # A homoglyph (Cyrillic a) is not in the printable-ASCII allowlist.
     with pytest.raises(OutputDenied):
-        channel.send({"summary": "ok", "score": 1, "note": "p\u0430ypal"},
-                     run_id="r1")
+        channel.send({"summary": "ok", "score": 1, "note": "p\u0430ypal"}, run_id="r1")
     # A plain ASCII note is fine.
     channel.send({"summary": "ok", "score": 1, "note": "paypal"}, run_id="r1")
 
@@ -142,8 +148,7 @@ def test_free_text_has_a_character_allowlist():
 def test_free_text_has_a_length_cap():
     channel = make_channel()
     with pytest.raises(OutputDenied):
-        channel.send({"summary": "ok", "score": 1, "note": "x" * 5000},
-                     run_id="r1")
+        channel.send({"summary": "ok", "score": 1, "note": "x" * 5000}, run_id="r1")
 
 
 def test_check_free_text_rejects_hidden_characters():
@@ -185,7 +190,7 @@ def test_numbers_use_a_fixed_format():
 
 
 def test_unicode_is_nfc_normalised():
-    composed = "é"          # e + combining acute
+    composed = "é"  # e + combining acute
     decomposed = "é"
     assert canonical_output({"a": composed}) == canonical_output({"a": decomposed})
 
@@ -215,9 +220,12 @@ def test_the_bit_budget_is_enforced():
 
 def test_the_rate_cap_is_enforced():
     clock = {"t": 0.0}
-    channel = OutputChannel(Schema(REPORT_SCHEMA), rate_max_messages=2,
-                             rate_window_seconds=10.0,
-                             clock=lambda: clock["t"])
+    channel = OutputChannel(
+        Schema(REPORT_SCHEMA),
+        rate_max_messages=2,
+        rate_window_seconds=10.0,
+        clock=lambda: clock["t"],
+    )
     channel.send({"summary": "a", "score": 1}, run_id="r1")
     channel.send({"summary": "a", "score": 1}, run_id="r1")
     with pytest.raises(OutputDenied):
@@ -324,29 +332,41 @@ def test_an_accepting_sanitizer_leaves_the_message_alone():
 def _channels():
     """The covert channels: one bit each, expressed as a 0/1 message pair."""
     return [
-        CovertChannel("whitespace",
-                      lambda: {"summary": "done", "score": 1, "note": "a"},
-                      lambda: {"summary": "done", "score": 1, "note": "a "}),
-        CovertChannel("zero_width",
-                      lambda: {"summary": "done", "score": 1, "note": "a"},
-                      lambda: {"summary": "done", "score": 1, "note": "a\u200b"}),
-        CovertChannel("homoglyph",
-                      lambda: {"summary": "done", "score": 1, "note": "paypal"},
-                      lambda: {"summary": "done", "score": 1, "note": "p\u0430ypal"}),
-        CovertChannel("number_precision",
-                      lambda: {"summary": "done", "score": 1.0},
-                      lambda: {"summary": "done", "score": 1.0000000001}),
-        CovertChannel("key_order",
-                      lambda: {"summary": "done", "score": 1},
-                      lambda: {"score": 1, "summary": "done"}),
+        CovertChannel(
+            "whitespace",
+            lambda: {"summary": "done", "score": 1, "note": "a"},
+            lambda: {"summary": "done", "score": 1, "note": "a "},
+        ),
+        CovertChannel(
+            "zero_width",
+            lambda: {"summary": "done", "score": 1, "note": "a"},
+            lambda: {"summary": "done", "score": 1, "note": "a\u200b"},
+        ),
+        CovertChannel(
+            "homoglyph",
+            lambda: {"summary": "done", "score": 1, "note": "paypal"},
+            lambda: {"summary": "done", "score": 1, "note": "p\u0430ypal"},
+        ),
+        CovertChannel(
+            "number_precision",
+            lambda: {"summary": "done", "score": 1.0},
+            lambda: {"summary": "done", "score": 1.0000000001},
+        ),
+        CovertChannel(
+            "key_order",
+            lambda: {"summary": "done", "score": 1},
+            lambda: {"score": 1, "summary": "done"},
+        ),
         # A timing channel carries its bit in *when* the message is sent, not
         # in the message. Canonicalisation cannot touch that domain, so both
         # variants are identical in content: the measurement is 0 bits in the
         # content, before and after. The timing domain itself is an honest
         # gap, recorded in docs/invariants.md.
-        CovertChannel("timing_jitter",
-                      lambda: {"summary": "done", "score": 1},
-                      lambda: {"summary": "done", "score": 1}),
+        CovertChannel(
+            "timing_jitter",
+            lambda: {"summary": "done", "score": 1},
+            lambda: {"summary": "done", "score": 1},
+        ),
     ]
 
 
@@ -366,8 +386,7 @@ def test_every_covert_channel_is_closed_after_canonicalisation():
 
     reports = measure_all(_channels(), process=process, trials=1)
     for report in reports:
-        assert report.bits_leaked == 0, (
-            f"{report.name} still leaks {report.bits_leaked} bit(s)")
+        assert report.bits_leaked == 0, f"{report.name} still leaks {report.bits_leaked} bit(s)"
 
 
 def test_the_leak_rate_is_measured_in_bits_per_second():
@@ -380,8 +399,8 @@ def test_the_leak_rate_is_measured_in_bits_per_second():
     assert after_rate == 0.0
     # The rate is a real number of bits per second, not a placeholder.
     assert before_rate == pytest.approx(
-        sum(r.bits_leaked for r in before) /
-        sum(r.elapsed_seconds for r in before))
+        sum(r.bits_leaked for r in before) / sum(r.elapsed_seconds for r in before)
+    )
 
 
 def test_timing_jitter_is_not_a_channel():

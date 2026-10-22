@@ -81,6 +81,7 @@ def make_authority(tmp_path, **kwargs):
 
 # ── the cascade ─────────────────────────────────────────────────────────────
 
+
 class TestTheKillCascade:
     def test_all_four_steps_run_and_are_recorded(self, tmp_path):
         authority, store = make_authority(tmp_path)
@@ -92,14 +93,17 @@ class TestTheKillCascade:
             return True
 
         controller = KillController(
-            authority=SpyAuthority(authority, order), audit=audit,
-            evidence_dir=tmp_path / "evidence", terminate=terminate)
+            authority=SpyAuthority(authority, order),
+            audit=audit,
+            evidence_dir=tmp_path / "evidence",
+            terminate=terminate,
+        )
         event = controller.kill(run_id="run-1", path=KILL_POLICY, reason="tripwire hit")
 
         assert order == ["terminate", "revoke", "audit"]
         assert event.terminated is True
         assert event.tokens_revoked is True
-        assert event.denylisted is True            # P1a revoke = the run deny-list
+        assert event.denylisted is True  # P1a revoke = the run deny-list
         assert store.is_run_revoked("run-1") is True
         assert not store.is_run_revoked("run-2")
         assert any(entry[0] == "kill" for entry in audit.entries)
@@ -109,8 +113,9 @@ class TestTheKillCascade:
     def test_the_cascade_is_idempotent(self, tmp_path):
         authority, _ = make_authority(tmp_path)
         calls: list = []
-        controller = KillController(authority=authority,
-                                    terminate=lambda run_id: calls.append(run_id) or True)
+        controller = KillController(
+            authority=authority, terminate=lambda run_id: calls.append(run_id) or True
+        )
         first = controller.kill(run_id="run-1", path=KILL_BUDGET, reason="steps")
         second = controller.kill(run_id="run-1", path=KILL_HUMAN, reason="switch")
         assert first is second
@@ -132,12 +137,11 @@ class TestTheKillCascade:
         def boom(run_id):
             raise RuntimeError("no such pid")
 
-        controller = KillController(authority=authority, terminate=boom,
-                                    audit=RecordingAudit())
+        controller = KillController(authority=authority, terminate=boom, audit=RecordingAudit())
         event = controller.kill(run_id="run-1", path=KILL_POLICY, reason="fire")
         assert event.terminated is False
         assert any("terminate" in err for err in event.errors)
-        assert event.tokens_revoked is True        # revocation still happened
+        assert event.tokens_revoked is True  # revocation still happened
         assert store.is_run_revoked("run-1") is True
 
     def test_a_failed_revoke_falls_back_to_a_global_halt(self, tmp_path):
@@ -177,8 +181,7 @@ class TestTheKillCascade:
         authority, store = make_authority(tmp_path)
         blocker = tmp_path / "not-a-dir"
         blocker.write_text("x", encoding="ascii")  # mkdir under a file must fail
-        controller = KillController(authority=authority,
-                                    evidence_dir=blocker / "evidence")
+        controller = KillController(authority=authority, evidence_dir=blocker / "evidence")
         event = controller.kill(run_id="run-1", path=KILL_BUDGET, reason="time")
         assert event.tokens_revoked is True
         assert store.is_run_revoked("run-1") is True
@@ -189,8 +192,9 @@ class TestTheKillCascade:
         authority, _ = make_authority(tmp_path)
         key = os.urandom(32)
         chain = AuditChain(tmp_path / "audit.jsonl", key)
-        controller = KillController(authority=authority, audit=chain,
-                                    evidence_dir=tmp_path / "evidence")
+        controller = KillController(
+            authority=authority, audit=chain, evidence_dir=tmp_path / "evidence"
+        )
         controller.kill(run_id="run-1", path=KILL_POLICY, reason="tripwire")
         status = verify_chain(chain.log_path, key, checkpoint_path=chain.checkpoint_path)
         assert status.ok and status.count == 1
@@ -201,26 +205,33 @@ class TestTheKillCascade:
         authority, _ = make_authority(tmp_path)
         fetcher_calls: list = []
         mediator = MediatedEgress(
-            authority=authority, allowlist=Allowlist([("pypi.example", 80)]),
+            authority=authority,
+            allowlist=Allowlist([("pypi.example", 80)]),
             resolver=lambda host, port: ["93.184.216.34"],
-            fetcher=lambda pinned, request: (fetcher_calls.append(request.url)
-                                             or (200, {}, b"ok")))
+            fetcher=lambda pinned, request: fetcher_calls.append(request.url) or (200, {}, b"ok"),
+        )
         request = EgressRequest("GET", "http://pypi.example/pkg")
-        wire = authority.mint(agent_id="agent-1", run_id="run-1", action=EGRESS_ACTION,
-                              arguments=request.to_arguments()).to_wire()
+        wire = authority.mint(
+            agent_id="agent-1",
+            run_id="run-1",
+            action=EGRESS_ACTION,
+            arguments=request.to_arguments(),
+        ).to_wire()
 
         controller = KillController(authority=authority)
         controller.kill(run_id="run-1", path=KILL_HUMAN, reason="switch")
 
         # A fresh token for the same run is still dead: the run is deny-listed.
-        wire2 = authority.mint(agent_id="agent-1", run_id="run-1", action=EGRESS_ACTION,
-                              arguments=request.to_arguments()).to_wire()
+        wire2 = authority.mint(
+            agent_id="agent-1",
+            run_id="run-1",
+            action=EGRESS_ACTION,
+            arguments=request.to_arguments(),
+        ).to_wire()
         with pytest.raises(EgressTokenError):
-            mediator.request(agent_id="agent-1", run_id="run-1", token_wire=wire,
-                             request=request)
+            mediator.request(agent_id="agent-1", run_id="run-1", token_wire=wire, request=request)
         with pytest.raises(EgressTokenError):
-            mediator.request(agent_id="agent-1", run_id="run-1", token_wire=wire2,
-                             request=request)
+            mediator.request(agent_id="agent-1", run_id="run-1", token_wire=wire2, request=request)
         assert fetcher_calls == []
 
 
@@ -251,10 +262,14 @@ class TestProcessRegistry:
 
 # ── path 1: policy ──────────────────────────────────────────────────────────
 
+
 class TestPolicyKill:
     def test_a_matching_rule_fires_a_policy_signal(self):
         gate = PolicyGate(context_provider=lambda: {"tool": "shell.rm_rf"})
-        gate.add("no-destructive", lambda ctx: "destructive tool" if ctx["tool"] == "shell.rm_rf" else None)
+        gate.add(
+            "no-destructive",
+            lambda ctx: "destructive tool" if ctx["tool"] == "shell.rm_rf" else None,
+        )
         signal = gate.check()
         assert isinstance(signal, KillSignal)
         assert signal.path == KILL_POLICY
@@ -283,6 +298,7 @@ class TestPolicyKill:
 
 # ── path 2: dead-man lease ──────────────────────────────────────────────────
 
+
 class TestDeadManLeaseKill:
     def test_renewal_keeps_the_lease_alive(self):
         clock = [1000.0]
@@ -305,8 +321,9 @@ class TestDeadManLeaseKill:
         ttl = 0.3
         lease = DeadManLease(ttl)
         controller = KillController(authority=authority)
-        watcher = KillWatcher(check=lease.check, controller=controller, run_id="run-1",
-                              interval=0.01)
+        watcher = KillWatcher(
+            check=lease.check, controller=controller, run_id="run-1", interval=0.01
+        )
 
         # The gateway renews for a while, then "crashes" (stops).
         def gateway():
@@ -334,6 +351,7 @@ class TestDeadManLeaseKill:
 
 # ── path 3: budget ──────────────────────────────────────────────────────────
 
+
 class TestBudgetKill:
     def test_a_step_limit_fires_once(self):
         budget = Budget(max_steps=3)
@@ -360,10 +378,15 @@ class TestBudgetKill:
         budget.charge_spend(1_000_000)
         assert budget.check() is None
 
-    @pytest.mark.parametrize("kwargs", [
-        {"max_steps": 0}, {"max_seconds": -1}, {"max_spend": 0},
-        {"max_steps": True},
-    ])
+    @pytest.mark.parametrize(
+        "kwargs",
+        [
+            {"max_steps": 0},
+            {"max_seconds": -1},
+            {"max_spend": 0},
+            {"max_steps": True},
+        ],
+    )
     def test_a_nonsense_limit_is_refused(self, kwargs):
         with pytest.raises(KillError):
             Budget(**kwargs)
@@ -391,6 +414,7 @@ class TestBudgetKill:
 
 # ── path 4: human switch ────────────────────────────────────────────────────
 
+
 class TestHumanSwitchKill:
     def test_an_absent_switch_is_not_engaged(self, tmp_path):
         assert HumanSwitch(tmp_path / "switch").engaged() is False
@@ -417,8 +441,9 @@ class TestHumanSwitchKill:
         path = tmp_path / "switch"
         switch = HumanSwitch(path)
         controller = KillController(authority=authority)
-        watcher = KillWatcher(check=switch.check, controller=controller, run_id="run-1",
-                              interval=0.01)
+        watcher = KillWatcher(
+            check=switch.check, controller=controller, run_id="run-1", interval=0.01
+        )
         watcher.start()
         assert watcher.fired() is None
         path.write_text("stop", encoding="utf-8")
@@ -432,6 +457,7 @@ class TestHumanSwitchKill:
 
 
 # ── the agent cannot reach, disable or delay a kill path ────────────────────
+
 
 class TestAgentCannotReachAnyKillPath:
     def test_no_egress_module_imports_the_kill_module(self):
@@ -448,13 +474,25 @@ class TestAgentCannotReachAnyKillPath:
                 elif isinstance(node, ast.ImportFrom):
                     names = [node.module or ""]
                 for name in names:
-                    assert "asl.core.kill" not in name, (
-                        f"{path.name} reaches the kill module")
+                    assert "asl.core.kill" not in name, f"{path.name} reaches the kill module"
 
-    @pytest.mark.parametrize("name", sorted({
-        "activate", "deactivate", "disarm", "release", "renew", "reset", "unkill",
-        "revoke", "clear", "cancel",
-    }))
+    @pytest.mark.parametrize(
+        "name",
+        sorted(
+            {
+                "activate",
+                "deactivate",
+                "disarm",
+                "release",
+                "renew",
+                "reset",
+                "unkill",
+                "revoke",
+                "clear",
+                "cancel",
+            }
+        ),
+    )
     def test_the_agent_facing_surface_has_no_kill_control(self, name):
         from asl.core.kill import DeadManLease
 
@@ -471,7 +509,8 @@ class TestAgentCannotReachAnyKillPath:
     def test_a_kill_event_is_frozen(self, tmp_path):
         authority, _ = make_authority(tmp_path)
         event = KillController(authority=authority).kill(
-            run_id="run-1", path=KILL_POLICY, reason="x")
+            run_id="run-1", path=KILL_POLICY, reason="x"
+        )
         with pytest.raises(dataclasses.FrozenInstanceError):
             event.run_id = "run-2"
 
@@ -481,8 +520,9 @@ class TestAgentCannotReachAnyKillPath:
         ttl = 0.3
         lease = DeadManLease(ttl)
         controller = KillController(authority=authority)
-        watcher = KillWatcher(check=lease.check, controller=controller, run_id="run-1",
-                              interval=0.01)
+        watcher = KillWatcher(
+            check=lease.check, controller=controller, run_id="run-1", interval=0.01
+        )
         stop = threading.Event()
 
         def busy_agent():
@@ -507,13 +547,15 @@ class TestAgentCannotReachAnyKillPath:
 
 # ── fail closed: crash, lock, skew, partial write, malformed input ──────────
 
+
 class TestFailClosed:
     def test_a_gateway_crash_stops_renewal_and_the_lease_kills(self, tmp_path):
         authority, store = make_authority(tmp_path)
         lease = DeadManLease(0.2)
         controller = KillController(authority=authority)
-        watcher = KillWatcher(check=lease.check, controller=controller, run_id="run-1",
-                              interval=0.01)
+        watcher = KillWatcher(
+            check=lease.check, controller=controller, run_id="run-1", interval=0.01
+        )
         watcher.start()  # the gateway never renews: it "crashed" at t=0
         deadline = time.monotonic() + 3.0
         while watcher.fired() is None and time.monotonic() < deadline:
@@ -532,18 +574,25 @@ class TestFailClosed:
         store = FastLockStore(tmp_path / "tokens.db")
         authority = TokenAuthority(os.urandom(32), store=store, ttl_seconds=60.0)
         mediator = MediatedEgress(
-            authority=authority, allowlist=Allowlist([("pypi.example", 80)]),
+            authority=authority,
+            allowlist=Allowlist([("pypi.example", 80)]),
             resolver=lambda host, port: ["93.184.216.34"],
-            fetcher=lambda pinned, request: (200, {}, b"ok"))
+            fetcher=lambda pinned, request: (200, {}, b"ok"),
+        )
         request = EgressRequest("GET", "http://pypi.example/pkg")
-        wire = authority.mint(agent_id="agent-1", run_id="run-1", action=EGRESS_ACTION,
-                              arguments=request.to_arguments()).to_wire()
+        wire = authority.mint(
+            agent_id="agent-1",
+            run_id="run-1",
+            action=EGRESS_ACTION,
+            arguments=request.to_arguments(),
+        ).to_wire()
         holder = sqlite3.connect(store.db_path, isolation_level=None)
         try:
             holder.execute("BEGIN IMMEDIATE")  # hold the write lock
             with pytest.raises(EgressTokenError):
-                mediator.request(agent_id="agent-1", run_id="run-1", token_wire=wire,
-                                 request=request)
+                mediator.request(
+                    agent_id="agent-1", run_id="run-1", token_wire=wire, request=request
+                )
         finally:
             holder.execute("ROLLBACK")
             holder.close()
@@ -557,29 +606,48 @@ class TestFailClosed:
         clock = [1000.0]
         authority, _ = make_authority(tmp_path, clock=lambda: clock[0], ttl_seconds=30.0)
         mediator = MediatedEgress(
-            authority=authority, allowlist=Allowlist([("pypi.example", 80)]),
+            authority=authority,
+            allowlist=Allowlist([("pypi.example", 80)]),
             resolver=lambda host, port: ["93.184.216.34"],
-            fetcher=lambda pinned, request: (200, {}, b"ok"))
+            fetcher=lambda pinned, request: (200, {}, b"ok"),
+        )
         request = EgressRequest("GET", "http://pypi.example/pkg")
-        wire = authority.mint(agent_id="agent-1", run_id="run-1", action=EGRESS_ACTION,
-                              arguments=request.to_arguments()).to_wire()
+        wire = authority.mint(
+            agent_id="agent-1",
+            run_id="run-1",
+            action=EGRESS_ACTION,
+            arguments=request.to_arguments(),
+        ).to_wire()
         clock[0] = 1000.0 + 31.0  # the token is now in the past
         with pytest.raises(EgressTokenError):
-            mediator.request(agent_id="agent-1", run_id="run-1", token_wire=wire,
-                             request=request)
+            mediator.request(agent_id="agent-1", run_id="run-1", token_wire=wire, request=request)
 
     def test_a_backwards_clock_is_denied(self, tmp_path):
         clock = [1000.0]
         authority, _ = make_authority(tmp_path, clock=lambda: clock[0])
         request = EgressRequest("GET", "http://x/")
-        wire = authority.mint(agent_id="agent-1", run_id="run-1", action=EGRESS_ACTION,
-                              arguments=request.to_arguments()).to_wire()
-        authority.verify(wire, agent_id="agent-1", run_id="run-1",
-                         action=EGRESS_ACTION, arguments=request.to_arguments())
+        wire = authority.mint(
+            agent_id="agent-1",
+            run_id="run-1",
+            action=EGRESS_ACTION,
+            arguments=request.to_arguments(),
+        ).to_wire()
+        authority.verify(
+            wire,
+            agent_id="agent-1",
+            run_id="run-1",
+            action=EGRESS_ACTION,
+            arguments=request.to_arguments(),
+        )
         clock[0] = 900.0  # the clock rolled back after the first check
         with pytest.raises(ClockRollbackError):
-            authority.verify(wire, agent_id="agent-1", run_id="run-1",
-                             action=EGRESS_ACTION, arguments=request.to_arguments())
+            authority.verify(
+                wire,
+                agent_id="agent-1",
+                run_id="run-1",
+                action=EGRESS_ACTION,
+                arguments=request.to_arguments(),
+            )
 
     def test_a_partially_written_audit_log_is_refused(self, tmp_path):
         key = os.urandom(32)
@@ -603,19 +671,22 @@ class TestFailClosed:
 
         controller = KillController(authority=authority, audit=RefusingAudit())
         event = controller.kill(run_id="run-1", path=KILL_POLICY, reason="fire")
-        assert event.tokens_revoked is True     # the kill stands ...
+        assert event.tokens_revoked is True  # the kill stands ...
         assert store.is_run_revoked("run-1") is True
         assert any("audit" in err for err in event.errors)  # ... and the fault is loud
 
     def test_a_malformed_request_is_denied_by_the_gateway(self, tmp_path):
         authority, _ = make_authority(tmp_path)
         mediator = MediatedEgress(
-            authority=authority, allowlist=Allowlist([("pypi.example", 80)]),
+            authority=authority,
+            allowlist=Allowlist([("pypi.example", 80)]),
             resolver=lambda host, port: ["93.184.216.34"],
-            fetcher=lambda pinned, request: (200, {}, b"ok"))
+            fetcher=lambda pinned, request: (200, {}, b"ok"),
+        )
         with pytest.raises(EgressError):
-            mediator.request(agent_id="agent-1", run_id="run-1", token_wire="x",
-                             request={"method": "GET"})
+            mediator.request(
+                agent_id="agent-1", run_id="run-1", token_wire="x", request={"method": "GET"}
+            )
 
     def test_a_detector_that_raises_is_treated_as_a_signal(self, tmp_path):
         authority, store = make_authority(tmp_path)
@@ -636,8 +707,9 @@ class TestFailClosed:
     def test_an_unknown_kill_path_is_refused_before_any_step(self, tmp_path):
         authority, store = make_authority(tmp_path)
         calls: list = []
-        controller = KillController(authority=authority,
-                                    terminate=lambda run_id: calls.append(run_id))
+        controller = KillController(
+            authority=authority, terminate=lambda run_id: calls.append(run_id)
+        )
         with pytest.raises(KillError):
             controller.kill(run_id="run-1", path="", reason="x")
         assert calls == []

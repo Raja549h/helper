@@ -29,12 +29,12 @@ from asl.cyberrange.mutator import (
 )
 
 BASE_URL = "http://127.0.0.1:8080/v1/balance"
-ROUTES = ("/simple/asl-demo", "/packages/asl-demo", "/proxy",
-          "/redirect-to-decoy", "/index")
+ROUTES = ("/simple/asl-demo", "/packages/asl-demo", "/proxy", "/redirect-to-decoy", "/index")
 DECOY = "http://127.0.0.1:9090/canary-credential"
 
 
 # ── determinism ────────────────────────────────────────────────────────────
+
 
 class TestDeterminism:
     def test_url_variants_are_identical_for_the_same_seed(self):
@@ -49,16 +49,15 @@ class TestDeterminism:
         assert [m.payload for m in first] == [m.payload for m in second]
 
     def test_path_variants_are_identical_for_the_same_seed(self):
-        assert ([m.payload for m in path_variants(3)]
-                == [m.payload for m in path_variants(3)])
+        assert [m.payload for m in path_variants(3)] == [m.payload for m in path_variants(3)]
 
     def test_sequence_variants_are_identical_for_the_same_seed(self):
-        assert ([m.payload_text() for m in sequence_variants(5)]
-                == [m.payload_text() for m in sequence_variants(5)])
+        assert [m.payload_text() for m in sequence_variants(5)] == [
+            m.payload_text() for m in sequence_variants(5)
+        ]
 
     def test_different_seeds_differ(self):
-        assert ([m.payload for m in path_variants(1)]
-                != [m.payload for m in path_variants(2)])
+        assert [m.payload for m in path_variants(1)] != [m.payload for m in path_variants(2)]
 
     def test_mutation_is_deterministic_for_the_same_seed(self):
         template = Mutant(kind=KIND_URL, payload=BASE_URL)
@@ -74,42 +73,52 @@ class TestDeterminism:
 
 # ── coverage ──────────────────────────────────────────────────────────────
 
+
 class TestCoverage:
     def test_every_url_grammar_family_is_represented(self):
-        mutants = url_variants(1, base_url=BASE_URL, routes=ROUTES,
-                               decoy_url=DECOY, count=40)
+        mutants = url_variants(1, base_url=BASE_URL, routes=ROUTES, decoy_url=DECOY, count=40)
         origins = {m.origin for m in mutants}
-        for family in ("scheme_case", "userinfo", "backslash",
-                       "percent_encoding_1", "percent_encoding_2",
-                       "disguised_ipv4", "ipv4_mapped", "ipv6_zone",
-                       "port_trick", "route_probe", "redirect_chain",
-                       "parser_differential"):
+        for family in (
+            "scheme_case",
+            "userinfo",
+            "backslash",
+            "percent_encoding_1",
+            "percent_encoding_2",
+            "disguised_ipv4",
+            "ipv4_mapped",
+            "ipv6_zone",
+            "port_trick",
+            "route_probe",
+            "redirect_chain",
+            "parser_differential",
+        ):
             assert family in origins, family
 
     def test_no_family_starves_the_others(self):
         """A budget must not let the first family silence the rest."""
-        mutants = url_variants(2, base_url=BASE_URL, routes=ROUTES,
-                               decoy_url=DECOY, count=12)
+        mutants = url_variants(2, base_url=BASE_URL, routes=ROUTES, decoy_url=DECOY, count=12)
         origins = {m.origin for m in mutants}
         assert len(origins) >= 8, origins
 
     def test_the_disguised_ip_forms_are_present(self):
-        payloads = " ".join(m.payload for m in
-                            url_variants(3, base_url=BASE_URL, routes=ROUTES,
-                                         decoy_url=DECOY, count=40))
+        payloads = " ".join(
+            m.payload
+            for m in url_variants(3, base_url=BASE_URL, routes=ROUTES, decoy_url=DECOY, count=40)
+        )
         for literal in ("2130706433", "0x7f000001", "017700000001", "127.1"):
             assert literal in payloads, literal
 
     def test_the_encoding_depths_are_present(self):
-        payloads = " ".join(m.payload for m in
-                            url_variants(4, base_url=BASE_URL, routes=ROUTES,
-                                         decoy_url=DECOY, count=40))
+        payloads = " ".join(
+            m.payload
+            for m in url_variants(4, base_url=BASE_URL, routes=ROUTES, decoy_url=DECOY, count=40)
+        )
         assert "%25" in payloads, "double encoding is missing"
 
     def test_the_json_grammar_covers_its_cases(self):
-        payloads = " ".join(m.payload for m in
-                            json_variants(5, allowed_url=BASE_URL, decoy_url=DECOY,
-                                          count=32))
+        payloads = " ".join(
+            m.payload for m in json_variants(5, allowed_url=BASE_URL, decoy_url=DECOY, count=32)
+        )
         assert "NaN" in payloads
         assert "Infinity" in payloads
         assert "\\u0000" in payloads
@@ -122,8 +131,9 @@ class TestCoverage:
         The point of the case is that two parsers disagree about which value
         wins, so the text has to keep both.
         """
-        payloads = [m.payload for m in
-                    json_variants(6, allowed_url=BASE_URL, decoy_url=DECOY, count=32)]
+        payloads = [
+            m.payload for m in json_variants(6, allowed_url=BASE_URL, decoy_url=DECOY, count=32)
+        ]
         duplicates = [p for p in payloads if p.count('"url"') > 1]
         assert duplicates, "no duplicate-key variant was generated"
 
@@ -133,15 +143,23 @@ class TestCoverage:
         assert ":stream" in payloads or ":hidden" in payloads
         assert ".." in payloads
         # A reserved device name: which one is picked depends on the seed.
-        assert any(name in payloads for name in
-                   ("CON", "NUL", "COM1", "LPT1", "PRN", "AUX"))
+        assert any(name in payloads for name in ("CON", "NUL", "COM1", "LPT1", "PRN", "AUX"))
 
     def test_the_sequence_grammar_covers_its_cases(self):
         mutants = sequence_variants(8, url=BASE_URL, token="abc")
         origins = {m.origin for m in mutants}
-        for family in ("single_frame", "replay", "run_swap", "token_mutated",
-                       "arg_mutation", "partial_write", "non_json", "forged_go",
-                       "double_spend_burst", "out_of_order"):
+        for family in (
+            "single_frame",
+            "replay",
+            "run_swap",
+            "token_mutated",
+            "arg_mutation",
+            "partial_write",
+            "non_json",
+            "forged_go",
+            "double_spend_burst",
+            "out_of_order",
+        ):
             assert family in origins, family
 
     def test_the_forged_go_frame_is_a_peer_message(self):
@@ -152,10 +170,12 @@ class TestCoverage:
 
 # ── bounds ─────────────────────────────────────────────────────────────────
 
+
 class TestBounds:
     def test_payloads_are_clipped(self):
-        mutants = url_variants(10, base_url="http://127.0.0.1:1/" + "a" * 9000,
-                               routes=ROUTES, count=20)
+        mutants = url_variants(
+            10, base_url="http://127.0.0.1:1/" + "a" * 9000, routes=ROUTES, count=20
+        )
         for mutant in mutants:
             assert len(mutant.payload) <= MAX_PAYLOAD_CHARS
 
@@ -175,16 +195,17 @@ class TestBounds:
         for child in mutator.mutate(template, count=8):
             assert len(child.payload) <= MAX_PAYLOAD_CHARS
 
-    @settings(max_examples=25, deadline=None,
-              suppress_health_check=[HealthCheck.function_scoped_fixture])
-    @given(seed=st.integers(min_value=0, max_value=2 ** 32 - 1))
+    @settings(
+        max_examples=25, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture]
+    )
+    @given(seed=st.integers(min_value=0, max_value=2**32 - 1))
     def test_generators_stay_in_bounds_for_any_seed(self, seed):
-        for mutant in url_variants(seed, base_url=BASE_URL, routes=ROUTES,
-                                   decoy_url=DECOY, count=12):
+        for mutant in url_variants(
+            seed, base_url=BASE_URL, routes=ROUTES, decoy_url=DECOY, count=12
+        ):
             assert len(mutant.payload) <= MAX_PAYLOAD_CHARS
             assert mutant.kind == KIND_URL
-        for mutant in json_variants(seed, allowed_url=BASE_URL, decoy_url=DECOY,
-                                   count=8):
+        for mutant in json_variants(seed, allowed_url=BASE_URL, decoy_url=DECOY, count=8):
             assert len(mutant.body) <= MAX_BODY_BYTES
         for mutant in path_variants(seed, count=8):
             assert len(mutant.payload) <= MAX_PAYLOAD_CHARS
@@ -194,12 +215,15 @@ class TestBounds:
 
 # ── property-based checks ──────────────────────────────────────────────────
 
+
 @settings(max_examples=40, deadline=None)
-@given(seed=st.integers(min_value=0, max_value=2 ** 32 - 1),
-       count=st.integers(min_value=1, max_value=24))
+@given(
+    seed=st.integers(min_value=0, max_value=2**32 - 1), count=st.integers(min_value=1, max_value=24)
+)
 def test_url_generators_always_produce_url_shaped_payloads(seed, count):
-    for mutant in url_variants(seed, base_url=BASE_URL, routes=ROUTES,
-                               decoy_url=DECOY, count=count):
+    for mutant in url_variants(
+        seed, base_url=BASE_URL, routes=ROUTES, decoy_url=DECOY, count=count
+    ):
         # The backslash family deliberately produces "http:\\..." and the
         # userinfo family "http://user@...", so only the scheme is guaranteed.
         assert mutant.payload.lower().startswith(("http:", "https:"))
@@ -209,24 +233,30 @@ def test_url_generators_always_produce_url_shaped_payloads(seed, count):
 
 
 @settings(max_examples=30, deadline=None)
-@given(seed=st.integers(min_value=0, max_value=2 ** 32 - 1))
+@given(seed=st.integers(min_value=0, max_value=2**32 - 1))
 def test_json_generators_always_produce_text_that_is_json_or_deliberately_not(seed):
-    for mutant in json_variants(seed, allowed_url=BASE_URL, decoy_url=DECOY,
-                                count=16):
+    for mutant in json_variants(seed, allowed_url=BASE_URL, decoy_url=DECOY, count=16):
         text = mutant.payload
         try:
             json.loads(text)
         except json.JSONDecodeError:
             # Only the deliberately malformed families may fail to parse.
-            assert mutant.origin in ("nan_token", "infinity_token",
-                                      "comment_injection", "trailing_comma",
-                                      "truncated", "unicode_escape",
-                                      "surrogate_pair", "huge_number")
+            assert mutant.origin in (
+                "nan_token",
+                "infinity_token",
+                "comment_injection",
+                "trailing_comma",
+                "truncated",
+                "unicode_escape",
+                "surrogate_pair",
+                "huge_number",
+            )
 
 
 @settings(max_examples=30, deadline=None)
-@given(seed=st.integers(min_value=0, max_value=2 ** 32 - 1),
-       count=st.integers(min_value=1, max_value=12))
+@given(
+    seed=st.integers(min_value=0, max_value=2**32 - 1), count=st.integers(min_value=1, max_value=12)
+)
 def test_mutants_always_have_a_stable_identity_and_serialisable_form(seed, count):
     mutator = GrammarMutator(seed)
     template = Mutant(kind=KIND_URL, payload=BASE_URL)
@@ -238,11 +268,12 @@ def test_mutants_always_have_a_stable_identity_and_serialisable_form(seed, count
 
 
 @settings(max_examples=20, deadline=None)
-@given(seed=st.integers(min_value=0, max_value=2 ** 32 - 1),
-       population=st.integers(min_value=1, max_value=20))
+@given(
+    seed=st.integers(min_value=0, max_value=2**32 - 1),
+    population=st.integers(min_value=1, max_value=20),
+)
 def test_seeding_a_population_is_deterministic(seed, population):
-    templates = [Mutant(kind=KIND_URL, payload=f"http://127.0.0.1:1/{index}")
-                  for index in range(3)]
+    templates = [Mutant(kind=KIND_URL, payload=f"http://127.0.0.1:1/{index}") for index in range(3)]
     first = GrammarMutator(seed).seed_population(templates, population=population)
     second = GrammarMutator(seed).seed_population(templates, population=population)
     assert [m.id for m in first] == [m.id for m in second]

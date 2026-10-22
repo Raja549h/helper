@@ -21,8 +21,8 @@ Standard library only (``urllib.parse``, ``socket``).
 from __future__ import annotations
 
 import socket
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Callable, Optional, Sequence
 from urllib.parse import urlsplit
 
 from asl.egress.allowlist import AllowEntry, Allowlist
@@ -142,14 +142,12 @@ def validate_target(
     *,
     allowlist: Allowlist,
     resolver: Resolver = resolve_with_getaddrinfo,
-    allow_loopback: Optional[bool] = None,
+    allow_loopback: bool | None = None,
 ) -> PinnedTarget:
     """Clear ``target`` against the allowlist and the IP rules, or refuse it."""
     entry = allowlist.match(target.host, target.port)
     if entry is None:
-        raise EgressDenied(
-            f"destination {target.host}:{target.port} is not in the run allowlist"
-        )
+        raise EgressDenied(f"destination {target.host}:{target.port} is not in the run allowlist")
     loop_ok = entry.allow_loopback if allow_loopback is None else bool(allow_loopback)
 
     literal = parse_ip_literal(target.host)

@@ -4,17 +4,20 @@ from asl.gateway.mcp import app
 
 client = TestClient(app)
 
+
 def test_dashboard_index():
     response = client.get("/dashboard/")
     assert response.status_code == 200
     assert "Agent Safety Layer" in response.text
     assert "Pending Approvals" in response.text
 
+
 def test_dashboard_queue():
     response = client.get("/dashboard/queue")
     assert response.status_code == 200
     # Will say "No pending requests." or display a table
     assert "No pending requests." in response.text or "<table" in response.text
+
 
 def test_dashboard_kill_switch_toggle():
     # Activate

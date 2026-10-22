@@ -92,9 +92,7 @@ class MessageBus:
         """
         # Schema validation + canonicalization + bit budget, all fail-closed.
         try:
-            canonical = self._channel.prepare(
-                {"from": from_agent, "to": to_agent, "body": body}
-            )
+            canonical = self._channel.prepare({"from": from_agent, "to": to_agent, "body": body})
         except OutputDenied as exc:
             self._audit.append(
                 "swarm_bus_denied",

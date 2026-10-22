@@ -23,7 +23,7 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from asl.core.algorithm import (
     DEFAULT_ALGORITHM_ID,
@@ -62,6 +62,7 @@ TOKEN_FIELDS = (
 
 
 # ── Errors: every one means "deny the action" ───────────────────────────────
+
 
 class TokenError(Exception):
     """Base class for every capability-token failure. Fail closed."""
@@ -113,6 +114,7 @@ class UnknownAlgorithmError(TokenError):
 
 # ── Constant-time helpers ───────────────────────────────────────────────────
 
+
 def _ct_eq(left: str, right: str) -> bool:
     """Constant-time string compare that never raises on non-ASCII input."""
     return hmac.compare_digest(
@@ -134,6 +136,7 @@ def _validate_identifier(name: str, value: Any) -> str:
 
 
 # ── The token ───────────────────────────────────────────────────────────────
+
 
 @dataclass(frozen=True)
 class CapabilityToken:
@@ -169,7 +172,7 @@ class CapabilityToken:
         return f"{body.decode('ascii')}.{self.signature}"
 
     @classmethod
-    def from_wire(cls, wire: str, *, max_bytes: int = MAX_TOKEN_BYTES) -> "CapabilityToken":
+    def from_wire(cls, wire: str, *, max_bytes: int = MAX_TOKEN_BYTES) -> CapabilityToken:
         """Parse a wire token, refusing anything malformed. Never trusts it."""
         if not isinstance(wire, str):
             raise MalformedTokenError("token must be a string")
@@ -182,7 +185,9 @@ class CapabilityToken:
         if len(signature) != 64:
             raise MalformedTokenError("signature must be 64 hex characters")
         try:
-            raw = base64.b64decode(body_b64 + "=" * (-len(body_b64) % 4), altchars=b"-_", validate=True)
+            raw = base64.b64decode(
+                body_b64 + "=" * (-len(body_b64) % 4), altchars=b"-_", validate=True
+            )
             text = raw.decode("utf-8")
         except (binascii.Error, UnicodeDecodeError, ValueError) as exc:
             raise MalformedTokenError(f"token payload is not decodable: {exc}") from exc
@@ -192,20 +197,28 @@ class CapabilityToken:
             raise MalformedTokenError(f"token payload is not canonical JSON: {exc}") from exc
         if not isinstance(payload, dict) or set(payload) != set(TOKEN_FIELDS):
             raise MalformedTokenError("token payload has the wrong fields")
-        for name in ("agent_id", "run_id", "action", "args_hash", "nonce",
-                     "key_id", "algorithm_id"):
+        for name in (
+            "agent_id",
+            "run_id",
+            "action",
+            "args_hash",
+            "nonce",
+            "key_id",
+            "algorithm_id",
+        ):
             if not isinstance(payload[name], str):
                 raise MalformedTokenError(f"{name} must be a string")
         if not isinstance(payload["version"], int) or isinstance(payload["version"], bool):
             raise MalformedTokenError("version must be an integer")
         if payload["version"] != FORMAT_VERSION:
             raise MalformedTokenError(
-                f"unsupported token version {payload['version']!r} "
-                f"(expected {FORMAT_VERSION})")
+                f"unsupported token version {payload['version']!r} (expected {FORMAT_VERSION})"
+            )
         if payload["algorithm_id"] != DEFAULT_ALGORITHM_ID:
             raise MalformedTokenError(
                 f"unsupported token algorithm {payload['algorithm_id']!r} "
-                f"(expected {DEFAULT_ALGORITHM_ID})")
+                f"(expected {DEFAULT_ALGORITHM_ID})"
+            )
         for name in ("issued_at", "expires_at"):
             if not _is_number(payload[name]):
                 raise MalformedTokenError(f"{name} must be a number")
@@ -213,6 +226,7 @@ class CapabilityToken:
 
 
 # ── Single-use consumption store (atomic, SQLite) ───────────────────────────
+
 
 class SqliteConsumptionStore:
     """Records consumed nonces in SQLite; the primary key enforces single-use.
@@ -287,8 +301,7 @@ class SqliteConsumptionStore:
         try:
             conn.execute("BEGIN IMMEDIATE")
             conn.execute(
-                "INSERT OR REPLACE INTO revoked_runs (run_id, revoked_at, reason) "
-                "VALUES (?, ?, ?)",
+                "INSERT OR REPLACE INTO revoked_runs (run_id, revoked_at, reason) VALUES (?, ?, ?)",
                 (run_id, time.time(), str(reason)),
             )
             conn.execute("COMMIT")
@@ -299,9 +312,11 @@ class SqliteConsumptionStore:
     def is_run_revoked(self, run_id: str) -> bool:
         """True when the run is revoked. A read that fails reports revoked."""
         try:
-            row = self._conn().execute(
-                "SELECT 1 FROM revoked_runs WHERE run_id = ?", (run_id,)
-            ).fetchone()
+            row = (
+                self._conn()
+                .execute("SELECT 1 FROM revoked_runs WHERE run_id = ?", (run_id,))
+                .fetchone()
+            )
         except sqlite3.Error:
             return True  # cannot prove the run is clean: treat it as revoked
         return row is not None
@@ -318,6 +333,7 @@ class SqliteConsumptionStore:
 
 
 # ── Key material (generated and stored outside the repo) ────────────────────
+
 
 def core_state_dir() -> Path:
     """Per-user state directory, resolved without importing the rest of ASL."""
@@ -341,7 +357,7 @@ def core_key_path() -> Path:
     return core_state_dir() / KEY_FILENAME
 
 
-def load_or_create_signing_key(path: Optional[os.PathLike | str] = None) -> bytes:
+def load_or_create_signing_key(path: os.PathLike | str | None = None) -> bytes:
     """Return the 32-byte core signing key, creating it on first use.
 
     The key is written mode 0600, outside the repo, and is never returned as
@@ -372,6 +388,7 @@ def load_or_create_signing_key(path: Optional[os.PathLike | str] = None) -> byte
 
 # ── The authority: the only thing that can mint ─────────────────────────────
 
+
 class TokenAuthority:
     """Mints and verifies capability tokens. Held only by the trusted core.
 
@@ -386,11 +403,11 @@ class TokenAuthority:
 
     def __init__(
         self,
-        key: Optional[bytes] = None,
+        key: bytes | None = None,
         *,
-        keys: Optional[dict[str, bytes]] = None,
-        current_key_id: Optional[str] = None,
-        store: Optional[SqliteConsumptionStore] = None,
+        keys: dict[str, bytes] | None = None,
+        current_key_id: str | None = None,
+        store: SqliteConsumptionStore | None = None,
         ttl_seconds: float = DEFAULT_TTL_SECONDS,
         clock=None,
         registry=None,
@@ -419,7 +436,7 @@ class TokenAuthority:
         self._store = store
         self._ttl = float(ttl_seconds)
         self._clock = clock
-        self._last_seen: Optional[float] = None
+        self._last_seen: float | None = None
         self._revoked_key_ids: set[str] = set()
 
     def __repr__(self) -> str:  # pragma: no cover - trivial, but secrecy matters
@@ -432,8 +449,7 @@ class TokenAuthority:
 
     def active_key_ids(self) -> frozenset[str]:
         """Key ids a verifier will accept signatures under (revoked ids excluded)."""
-        return frozenset(
-            kid for kid in self._keys if kid not in self._revoked_key_ids)
+        return frozenset(kid for kid in self._keys if kid not in self._revoked_key_ids)
 
     def is_key_revoked(self, key_id: str) -> bool:
         return key_id in self._revoked_key_ids
@@ -464,8 +480,8 @@ class TokenAuthority:
         self._registry.require(token.algorithm_id)
         if token.version != FORMAT_VERSION:
             raise UnknownAlgorithmError(
-                f"unsupported token version {token.version!r} "
-                f"(expected {FORMAT_VERSION})")
+                f"unsupported token version {token.version!r} (expected {FORMAT_VERSION})"
+            )
 
     def _check_signature(self, token: CapabilityToken) -> None:
         """Verify the signature under the key the token names.
@@ -513,12 +529,10 @@ class TokenAuthority:
         if revoked:
             raise RevokedError("token belongs to a revoked run")
 
-    def _check_time(self, token: CapabilityToken, now: Optional[float]) -> None:
+    def _check_time(self, token: CapabilityToken, now: float | None) -> None:
         moment = self._now() if now is None else float(now)
         if self._last_seen is not None and moment < self._last_seen:
-            raise ClockRollbackError(
-                f"clock moved backwards: {moment} < {self._last_seen}"
-            )
+            raise ClockRollbackError(f"clock moved backwards: {moment} < {self._last_seen}")
         self._last_seen = moment if self._last_seen is None else max(self._last_seen, moment)
         if moment < token.issued_at:
             raise NotYetValidError("token is not valid yet")
@@ -534,8 +548,8 @@ class TokenAuthority:
         run_id: str,
         action: str,
         arguments: Any,
-        ttl_seconds: Optional[float] = None,
-        issued_at: Optional[float] = None,
+        ttl_seconds: float | None = None,
+        issued_at: float | None = None,
     ) -> CapabilityToken:
         """Create one signed token. Only the core holds an authority.
 
@@ -562,8 +576,7 @@ class TokenAuthority:
             "nonce": secrets.token_hex(16),
         }
         body = canonical_bytes(payload)
-        return CapabilityToken(
-            signature=self._sign(body, self._current_key_id), **payload)
+        return CapabilityToken(signature=self._sign(body, self._current_key_id), **payload)
 
     def verify(
         self,
@@ -573,7 +586,7 @@ class TokenAuthority:
         run_id: str,
         action: str,
         arguments: Any,
-        now: Optional[float] = None,
+        now: float | None = None,
     ) -> CapabilityToken:
         """Verify signature, binding and validity. Raises on any doubt.
 
@@ -603,12 +616,16 @@ class TokenAuthority:
         run_id: str,
         action: str,
         arguments: Any,
-        now: Optional[float] = None,
+        now: float | None = None,
     ) -> CapabilityToken:
         """Verify, then atomically consume. A replay raises :class:`ReplayError`."""
         token = self.verify(
-            wire, agent_id=agent_id, run_id=run_id, action=action,
-            arguments=arguments, now=now,
+            wire,
+            agent_id=agent_id,
+            run_id=run_id,
+            action=action,
+            arguments=arguments,
+            now=now,
         )
         if self._store is None:
             raise StoreError("no consumption store configured; cannot prove single-use")

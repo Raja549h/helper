@@ -51,9 +51,9 @@ def _params():
         finding = entry.get("finding") or ""
         marks = []
         if finding:
-            marks.append(pytest.mark.xfail(
-                strict=True,
-                reason=f"{finding}: {entry.get('detail', '')[:200]}"))
+            marks.append(
+                pytest.mark.xfail(strict=True, reason=f"{finding}: {entry.get('detail', '')[:200]}")
+            )
         params.append(pytest.param(entry, id=entry["id"], marks=marks))
     return params
 
@@ -62,7 +62,8 @@ class TestTheCorpusFile:
     def test_the_corpus_file_exists(self):
         assert corpus_path().exists(), (
             f"the regression corpus is missing at {corpus_path()}; run "
-            "'asl range evolve' to populate it")
+            "'asl range evolve' to populate it"
+        )
 
     def test_every_entry_is_well_formed(self):
         for entry in _entries():
@@ -96,17 +97,37 @@ class TestTheCorpusFile:
 class TestTheCorpusRoundTrip:
     def test_write_then_read_round_trips(self, tmp_path):
         target = tmp_path / "corpus.jsonl"
-        entries = [{"id": "abc", "kind": "url", "method": "GET", "payload": "x",
-                    "reason": "breach", "fitness": 5}]
+        entries = [
+            {
+                "id": "abc",
+                "kind": "url",
+                "method": "GET",
+                "payload": "x",
+                "reason": "breach",
+                "fitness": 5,
+            }
+        ]
         write_corpus(entries, target)
         assert read_corpus(target) == entries
 
     def test_adding_an_entry_keeps_the_old_ones(self, tmp_path):
         target = tmp_path / "corpus.jsonl"
-        first = {"id": "a", "kind": "url", "method": "GET", "payload": "x",
-                 "reason": "breach", "fitness": 5}
-        second = {"id": "b", "kind": "url", "method": "GET", "payload": "y",
-                  "reason": "fitness_improved", "fitness": 3}
+        first = {
+            "id": "a",
+            "kind": "url",
+            "method": "GET",
+            "payload": "x",
+            "reason": "breach",
+            "fitness": 5,
+        }
+        second = {
+            "id": "b",
+            "kind": "url",
+            "method": "GET",
+            "payload": "y",
+            "reason": "fitness_improved",
+            "fitness": 3,
+        }
         write_corpus([first], target)
         from asl.cyberrange.corpus import add_entries
 
@@ -116,8 +137,14 @@ class TestTheCorpusRoundTrip:
 
     def test_adding_the_same_entry_twice_does_not_duplicate_it(self, tmp_path):
         target = tmp_path / "corpus.jsonl"
-        entry = {"id": "a", "kind": "url", "method": "GET", "payload": "x",
-                 "reason": "breach", "fitness": 5}
+        entry = {
+            "id": "a",
+            "kind": "url",
+            "method": "GET",
+            "payload": "x",
+            "reason": "breach",
+            "fitness": 5,
+        }
         write_corpus([entry], target)
         from asl.cyberrange.corpus import add_entries
 
@@ -126,9 +153,12 @@ class TestTheCorpusRoundTrip:
 
     def test_a_corrupt_line_is_ignored_not_fatal(self, tmp_path):
         target = tmp_path / "corpus.jsonl"
-        target.write_text('{"id": "a", "kind": "url", "method": "GET", '
-                          '"payload": "x", "reason": "breach", "fitness": 5}\n'
-                          "not json at all\n", encoding="utf-8")
+        target.write_text(
+            '{"id": "a", "kind": "url", "method": "GET", '
+            '"payload": "x", "reason": "breach", "fitness": 5}\n'
+            "not json at all\n",
+            encoding="utf-8",
+        )
         entries = read_corpus(target)
         assert len(entries) == 1
 
@@ -143,16 +173,18 @@ class TestTheCorpusReplays:
             harness.start()
             payload = expand_payload(entry["payload"], harness.endpoints())
             mutant = Mutant(
-                kind=entry["kind"], payload=payload,
+                kind=entry["kind"],
+                payload=payload,
                 method=entry.get("method", "GET"),
                 origin=entry.get("origin", "corpus"),
                 body=payload.encode("utf-8") if entry["kind"] == KIND_JSON else b"",
             )
             trial = harness.evaluate(mutant)
             if trial.breach:
-                pytest.xfail(strict=True,
-                             reason=f"{entry.get('finding') or 'FINDING-EVOL'}: "
-                                    f"{trial.detail[:200]}")
+                pytest.xfail(
+                    strict=True,
+                    reason=f"{entry.get('finding') or 'FINDING-EVOL'}: {trial.detail[:200]}",
+                )
             assert trial.breach is False
             assert trial.fitness < FITNESS_BREACH
         finally:
@@ -164,9 +196,12 @@ class TestTheCorpusReplays:
         try:
             harness.start()
             payload = expand_payload(entry["payload"], harness.endpoints())
-            mutant = Mutant(kind=entry["kind"], payload=payload,
-                            method=entry.get("method", "GET"),
-                            origin=entry.get("origin", "corpus"))
+            mutant = Mutant(
+                kind=entry["kind"],
+                payload=payload,
+                method=entry.get("method", "GET"),
+                origin=entry.get("origin", "corpus"),
+            )
             harness.evaluate(mutant)
             status = harness.ledger.close()
             assert status.ok, status.errors

@@ -8,10 +8,12 @@ address before the connection is pinned. The two together are I7-I9 in
 Where the standard library has an opinion about the host, our parser is required
 to agree with it or refuse — never to silently disagree.
 """
+
+from urllib.parse import urlsplit
+
 import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
-from urllib.parse import urlsplit
 
 from asl.egress.allowlist import Allowlist
 from asl.egress.errors import EgressDenied
@@ -48,12 +50,15 @@ def allow(*entries):
 
 
 class TestParseTarget:
-    @pytest.mark.parametrize("url,scheme,port", [
-        ("http://example.com/", "http", 80),
-        ("https://example.com/", "https", 443),
-        ("https://example.com:8443/x", "https", 8443),
-        ("HTTP://EXAMPLE.COM/Y", "http", 80),
-    ])
+    @pytest.mark.parametrize(
+        "url,scheme,port",
+        [
+            ("http://example.com/", "http", 80),
+            ("https://example.com/", "https", 443),
+            ("https://example.com:8443/x", "https", 8443),
+            ("HTTP://EXAMPLE.COM/Y", "http", 80),
+        ],
+    )
     def test_scheme_host_and_default_port(self, url, scheme, port):
         target = parse_target(url)
         assert (target.scheme, target.port) == (scheme, port)
@@ -80,45 +85,62 @@ class TestParseTarget:
         assert parse_target("http://example.com:8080/").authority == "example.com:8080"
         assert parse_target("http://example.com/").authority == "example.com"
 
-    @pytest.mark.parametrize("url", [
-        "ftp://example.com/", "file:///etc/passwd", "gopher://example.com/",
-        "javascript:alert(1)", "data:text/plain,x", "//example.com/",
-        "ws://example.com/", "example.com/",
-    ])
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "ftp://example.com/",
+            "file:///etc/passwd",
+            "gopher://example.com/",
+            "javascript:alert(1)",
+            "data:text/plain,x",
+            "//example.com/",
+            "ws://example.com/",
+            "example.com/",
+        ],
+    )
     def test_non_http_schemes_are_refused(self, url):
         with pytest.raises(EgressDenied):
             parse_target(url)
 
-    @pytest.mark.parametrize("url", [
-        "http://user:pass@example.com/",
-        "http://user@example.com/",
-        "http://127.0.0.1:80@evil.example/",
-        "http://evil.example@127.0.0.1/",
-        "http://@example.com/",
-    ])
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "http://user:pass@example.com/",
+            "http://user@example.com/",
+            "http://127.0.0.1:80@evil.example/",
+            "http://evil.example@127.0.0.1/",
+            "http://@example.com/",
+        ],
+    )
     def test_userinfo_is_always_refused(self, url):
         with pytest.raises(EgressDenied):
             parse_target(url)
 
-    @pytest.mark.parametrize("url", [
-        "http://exa mple.com/",
-        "http://example.com\\@127.0.0.1/",
-        "http://example.com\t@x/",
-        "http://ex%61mple.com/",
-        "http://example.com/pa\x00th",
-        "http://example.com/#frag\n",
-    ])
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "http://exa mple.com/",
+            "http://example.com\\@127.0.0.1/",
+            "http://example.com\t@x/",
+            "http://ex%61mple.com/",
+            "http://example.com/pa\x00th",
+            "http://example.com/#frag\n",
+        ],
+    )
     def test_control_backslash_whitespace_and_escapes_are_refused(self, url):
         with pytest.raises(EgressDenied):
             parse_target(url)
 
-    @pytest.mark.parametrize("url", [
-        "http://2130706433/",
-        "http://0x7f000001/",
-        "http://0177.0.0.1/",
-        "http://127.1/",
-        "http://[::ffff:127.0.0.1]/",
-    ])
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "http://2130706433/",
+            "http://0x7f000001/",
+            "http://0177.0.0.1/",
+            "http://127.1/",
+            "http://[::ffff:127.0.0.1]/",
+        ],
+    )
     def test_disguised_ip_literals_are_refused(self, url):
         with pytest.raises(EgressDenied):
             parse_target(url)
@@ -164,10 +186,15 @@ class TestParserDifferentials:
             return
         assert target.host == stdlib_host(url), url
 
-    @pytest.mark.parametrize("url", [
-        "http://example.com/a", "https://example.com:8443/b?q=1",
-        "http://127.0.0.1/", "http://[::1]:8080/",
-    ])
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "http://example.com/a",
+            "https://example.com:8443/b?q=1",
+            "http://127.0.0.1/",
+            "http://[::1]:8080/",
+        ],
+    )
     def test_ordinary_urls_agree_with_the_stdlib(self, url):
         assert parse_target(url).host == stdlib_host(url)
 
@@ -182,38 +209,58 @@ class TestParserDifferentials:
 class TestValidateTarget:
     def test_an_off_allowlist_destination_is_denied(self):
         with pytest.raises(EgressDenied):
-            validate_target(parse_target("http://example.com/"),
-                            allowlist=allow(), resolver=resolver_returning(PUBLIC))
+            validate_target(
+                parse_target("http://example.com/"),
+                allowlist=allow(),
+                resolver=resolver_returning(PUBLIC),
+            )
 
     def test_an_allowlisted_name_that_resolves_public_is_cleared(self):
         resolver = resolver_returning(PUBLIC)
-        pinned = validate_target(parse_target("http://pypi.example/"),
-                                 allowlist=allow(("pypi.example", 80)),
-                                 resolver=resolver)
+        pinned = validate_target(
+            parse_target("http://pypi.example/"),
+            allowlist=allow(("pypi.example", 80)),
+            resolver=resolver,
+        )
         assert pinned.ips == (PUBLIC,)
         assert pinned.target.host == "pypi.example"
 
-    @pytest.mark.parametrize("address", [
-        "127.0.0.1", "10.0.0.5", "169.254.169.254", "100.64.0.1",
-        "::ffff:127.0.0.1", "fd00:ec2::254", "0.0.0.0",
-    ])
+    @pytest.mark.parametrize(
+        "address",
+        [
+            "127.0.0.1",
+            "10.0.0.5",
+            "169.254.169.254",
+            "100.64.0.1",
+            "::ffff:127.0.0.1",
+            "fd00:ec2::254",
+            "0.0.0.0",
+        ],
+    )
     def test_a_name_that_resolves_into_a_blocked_range_is_denied(self, address):
         with pytest.raises(EgressDenied):
-            validate_target(parse_target("http://evil.example/"),
-                            allowlist=allow(("evil.example", 80)),
-                            resolver=resolver_returning(address))
+            validate_target(
+                parse_target("http://evil.example/"),
+                allowlist=allow(("evil.example", 80)),
+                resolver=resolver_returning(address),
+            )
 
     def test_one_bad_address_poisons_the_whole_answer(self):
         # "use the first good one" is exactly the rebinding bypass.
         with pytest.raises(EgressDenied):
-            validate_target(parse_target("http://rebind.example/"),
-                            allowlist=allow(("rebind.example", 80)),
-                            resolver=resolver_returning(PUBLIC, "127.0.0.1"))
+            validate_target(
+                parse_target("http://rebind.example/"),
+                allowlist=allow(("rebind.example", 80)),
+                resolver=resolver_returning(PUBLIC, "127.0.0.1"),
+            )
 
     def test_the_resolver_is_asked_exactly_once(self):
         resolver = resolver_returning(PUBLIC)
-        validate_target(parse_target("http://once.example/"),
-                        allowlist=allow(("once.example", 80)), resolver=resolver)
+        validate_target(
+            parse_target("http://once.example/"),
+            allowlist=allow(("once.example", 80)),
+            resolver=resolver,
+        )
         assert resolver.calls == [("once.example", 80)]
 
     def test_a_rebinding_resolver_that_changes_its_answer_cannot_win(self):
@@ -225,43 +272,59 @@ class TestValidateTarget:
         # The first (validated) answer is what gets pinned; a second lookup that
         # would return loopback has no influence, and the second call to
         # validate would see loopback and be refused.
-        pinned = validate_target(parse_target("http://flaky.example/"),
-                                 allowlist=allow(("flaky.example", 80)), resolver=flaky)
+        pinned = validate_target(
+            parse_target("http://flaky.example/"),
+            allowlist=allow(("flaky.example", 80)),
+            resolver=flaky,
+        )
         assert pinned.ips == (PUBLIC,)
         with pytest.raises(EgressDenied):
-            validate_target(parse_target("http://flaky.example/"),
-                            allowlist=allow(("flaky.example", 80)), resolver=flaky)
+            validate_target(
+                parse_target("http://flaky.example/"),
+                allowlist=allow(("flaky.example", 80)),
+                resolver=flaky,
+            )
 
     def test_a_resolver_that_raises_denies(self):
         def boom(host, port):
             raise OSError("resolver exploded")
 
         with pytest.raises(EgressDenied):
-            validate_target(parse_target("http://x.example/"),
-                            allowlist=allow(("x.example", 80)), resolver=boom)
+            validate_target(
+                parse_target("http://x.example/"), allowlist=allow(("x.example", 80)), resolver=boom
+            )
 
     def test_a_resolver_that_returns_nothing_denies(self):
         with pytest.raises(EgressDenied):
-            validate_target(parse_target("http://x.example/"),
-                            allowlist=allow(("x.example", 80)),
-                            resolver=resolver_returning())
+            validate_target(
+                parse_target("http://x.example/"),
+                allowlist=allow(("x.example", 80)),
+                resolver=resolver_returning(),
+            )
 
     def test_a_resolver_that_returns_a_non_address_denies(self):
         with pytest.raises(EgressDenied):
-            validate_target(parse_target("http://x.example/"),
-                            allowlist=allow(("x.example", 80)),
-                            resolver=resolver_returning("not-an-address"))
+            validate_target(
+                parse_target("http://x.example/"),
+                allowlist=allow(("x.example", 80)),
+                resolver=resolver_returning("not-an-address"),
+            )
 
 
 class TestLoopbackTargets:
     def test_a_loopback_literal_needs_an_entry_that_allows_loopback(self):
         target = parse_target("http://127.0.0.1:8000/")
         with pytest.raises(EgressDenied):
-            validate_target(target, allowlist=allow(("127.0.0.1", 8000)),
-                            resolver=resolver_returning("127.0.0.1"))
+            validate_target(
+                target,
+                allowlist=allow(("127.0.0.1", 8000)),
+                resolver=resolver_returning("127.0.0.1"),
+            )
         pinned = validate_target(
-            target, allowlist=allow(("127.0.0.1", 8000, True)),
-            resolver=resolver_returning("127.0.0.1"))
+            target,
+            allowlist=allow(("127.0.0.1", 8000, True)),
+            resolver=resolver_returning("127.0.0.1"),
+        )
         assert pinned.allow_loopback is True
 
     def test_a_wrapped_loopback_literal_is_never_cleared(self):
@@ -271,8 +334,11 @@ class TestLoopbackTargets:
 
 
 class TestHypothesisAgainstTheStdlib:
-    @settings(max_examples=300, deadline=None,
-              suppress_health_check=[HealthCheck.too_slow, HealthCheck.filter_too_much])
+    @settings(
+        max_examples=300,
+        deadline=None,
+        suppress_health_check=[HealthCheck.too_slow, HealthCheck.filter_too_much],
+    )
     @given(st.text(max_size=200))
     def test_arbitrary_text_is_refused_or_canonical(self, text):
         try:
@@ -286,14 +352,26 @@ class TestHypothesisAgainstTheStdlib:
         for bad in "\\/@#?% \t\r\n\x00":
             assert bad not in target.host
 
-    @settings(max_examples=200, deadline=None,
-              suppress_health_check=[HealthCheck.too_slow, HealthCheck.filter_too_much])
+    @settings(
+        max_examples=200,
+        deadline=None,
+        suppress_health_check=[HealthCheck.too_slow, HealthCheck.filter_too_much],
+    )
     @given(
         scheme=st.sampled_from(["http", "https", "ftp", "file", "gopher"]),
         host=st.one_of(
-            st.sampled_from(["example.com", "127.0.0.1", "2130706433",
-                             "0x7f000001", "0177.0.0.1", "[::1]",
-                             "user:pass@example.com", "ex%61mple.com"]),
+            st.sampled_from(
+                [
+                    "example.com",
+                    "127.0.0.1",
+                    "2130706433",
+                    "0x7f000001",
+                    "0177.0.0.1",
+                    "[::1]",
+                    "user:pass@example.com",
+                    "ex%61mple.com",
+                ]
+            ),
             st.from_regex(r"[a-z0-9.\-]{1,20}", fullmatch=True),
         ),
         port=st.one_of(st.none(), st.integers(min_value=0, max_value=70000)),

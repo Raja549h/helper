@@ -54,7 +54,8 @@ def run(tmp_path, body, **kwargs):
     kwargs.setdefault("egress", EGRESS_RESOURCE_ONLY)
     kwargs.setdefault("require", BEHAVIOUR_REQ)
     return sandbox(timeout_seconds=kwargs.pop("timeout", 20)).run(
-        script_command(tmp_path, body), **kwargs)
+        script_command(tmp_path, body), **kwargs
+    )
 
 
 class TestCapabilityHonesty:
@@ -74,9 +75,15 @@ class TestCapabilityHonesty:
 
     def test_explicit_capabilities_are_respected(self):
         ns_only = Capabilities(
-            platform="linux", resource_limits=True, process_groups=True,
-            no_new_privs=True, network_namespace=True, bubblewrap=False,
-            cgroup_v2=True, job_objects=False)
+            platform="linux",
+            resource_limits=True,
+            process_groups=True,
+            no_new_privs=True,
+            network_namespace=True,
+            bubblewrap=False,
+            cgroup_v2=True,
+            job_objects=False,
+        )
         sb = ProcessSandbox(capabilities=ns_only)
         assert sb.resolve_egress(EGRESS_DENY, None)[2] == ["unshare", "--net", "--"]
         assert MEMORY_CPU_LIMITS in ns_only.available_enforcement()
@@ -84,9 +91,15 @@ class TestCapabilityHonesty:
 
     def test_bubblewrap_prefix_has_no_network_and_terminates_options(self):
         caps = Capabilities(
-            platform="linux", resource_limits=True, process_groups=True,
-            no_new_privs=True, network_namespace=True, bubblewrap=True,
-            cgroup_v2=False, job_objects=False)
+            platform="linux",
+            resource_limits=True,
+            process_groups=True,
+            no_new_privs=True,
+            network_namespace=True,
+            bubblewrap=True,
+            cgroup_v2=False,
+            job_objects=False,
+        )
         prefix = ProcessSandbox(capabilities=caps)._bwrap_prefix(None)
         assert prefix[0] == "bwrap"
         assert "--unshare-all" in prefix and "--unshare-net" in prefix
@@ -113,15 +126,21 @@ class TestRefusals:
 
     def test_mediated_egress_needs_a_channel_and_a_way_to_remove_the_ip_route(self, tmp_path):
         # No channel address means no door out; that is refused outright.
-        without_channel = run(tmp_path, "print(1)", egress=EGRESS_MEDIATED,
-                              proxy_url=None, require=())
+        without_channel = run(
+            tmp_path, "print(1)", egress=EGRESS_MEDIATED, proxy_url=None, require=()
+        )
         assert without_channel.refusal is not None
         assert "Mediated" in without_channel.refusal
 
         # With a channel, enforcement is claimed only where the host can
         # actually remove the child's direct IP route (bubblewrap / unshare).
-        with_channel = run(tmp_path, "print(1)", egress=EGRESS_MEDIATED,
-                           proxy_url="/run/asl/egress.sock", require=())
+        with_channel = run(
+            tmp_path,
+            "print(1)",
+            egress=EGRESS_MEDIATED,
+            proxy_url="/run/asl/egress.sock",
+            require=(),
+        )
         if CAPS.can_deny_egress():
             assert with_channel.refusal is None
             assert with_channel.egress_enforced
@@ -140,8 +159,13 @@ class TestRefusals:
             sandbox().run("   ")
 
     def test_invalid_limits_rejected(self):
-        for kwargs in ({"memory_mb": 0}, {"cpu_seconds": -1}, {"max_pids": 0},
-                       {"timeout_seconds": 0}, {"timeout_seconds": 10_000}):
+        for kwargs in (
+            {"memory_mb": 0},
+            {"cpu_seconds": -1},
+            {"max_pids": 0},
+            {"timeout_seconds": 0},
+            {"timeout_seconds": 10_000},
+        ):
             with pytest.raises(ValueError):
                 ProcessSandbox(**kwargs)
 
@@ -170,8 +194,8 @@ class TestBehaviour:
     def test_output_size_cap_truncates_instead_of_filling_memory(self, tmp_path):
         body = 'import sys\n\nsys.stdout.write("x" * 4_000_000)\nsys.stdout.flush()\n'
         result = sandbox(max_output_mb=1, timeout_seconds=30).run(
-            script_command(tmp_path, body),
-            egress=EGRESS_RESOURCE_ONLY, require=BEHAVIOUR_REQ)
+            script_command(tmp_path, body), egress=EGRESS_RESOURCE_ONLY, require=BEHAVIOUR_REQ
+        )
         assert result.output_truncated is True
         assert len(result.stdout) <= 1024 * 1024 + 64
         assert "[output truncated at cap]" in result.stdout
@@ -180,7 +204,9 @@ class TestBehaviour:
         body = "data = bytearray(400 * 1024 * 1024)\nprint('ALLOCATED')\n"
         result = sandbox(memory_mb=128, timeout_seconds=40).run(
             script_command(tmp_path, body),
-            egress=EGRESS_RESOURCE_ONLY, require=(MEMORY_CPU_LIMITS,))
+            egress=EGRESS_RESOURCE_ONLY,
+            require=(MEMORY_CPU_LIMITS,),
+        )
         if result.refusal is not None:
             pytest.skip(f"UNTESTED on this host: {result.refusal}")
         assert "ALLOCATED" not in result.stdout
@@ -197,16 +223,19 @@ class TestBehaviour:
             "DB_PASSWORD": "pw",
         }
         sb = sandbox(env=env, timeout_seconds=30)
-        result = sb.run(script_command(tmp_path, body),
-                        egress=EGRESS_RESOURCE_ONLY, require=BEHAVIOUR_REQ)
+        result = sb.run(
+            script_command(tmp_path, body), egress=EGRESS_RESOURCE_ONLY, require=BEHAVIOUR_REQ
+        )
         seen = set(json.loads(result.stdout.strip()))
-        assert seen.isdisjoint({
-            "OPENAI_API_KEY", "ASL_GATEWAY_TOKEN", "AWS_SECRET_ACCESS_KEY", "DB_PASSWORD"})
+        assert seen.isdisjoint(
+            {"OPENAI_API_KEY", "ASL_GATEWAY_TOKEN", "AWS_SECRET_ACCESS_KEY", "DB_PASSWORD"}
+        )
         assert "PATH" in seen
 
     def test_scrub_environment_keeps_nonsecret_keys(self):
         cleaned = scrub_environment(
-            {"PATH": "/bin", "GH_TOKEN": "x", "LANG": "en", "GITHUB_APIKEY": "y"})
+            {"PATH": "/bin", "GH_TOKEN": "x", "LANG": "en", "GITHUB_APIKEY": "y"}
+        )
         assert set(cleaned) == {"PATH", "LANG"}
 
     def test_stderr_is_separated_and_returncode_reported(self, tmp_path):
@@ -217,8 +246,8 @@ class TestBehaviour:
 
     def test_run_tool_command_parity_adapter(self, tmp_path):
         text = run_tool_command(
-            script_command(tmp_path, "print('parity')"),
-            timeout_seconds=30, require=BEHAVIOUR_REQ)
+            script_command(tmp_path, "print('parity')"), timeout_seconds=30, require=BEHAVIOUR_REQ
+        )
         assert "parity" in text
         assert isinstance(text, str)
 
@@ -237,6 +266,7 @@ class TestBehaviour:
 
     def test_output_files_are_cleaned_up(self, tmp_path, monkeypatch):
         import asl.sandbox.process as proc_mod
+
         created = []
         original_mkdtemp = proc_mod.tempfile.mkdtemp
 
@@ -255,7 +285,9 @@ class TestBehaviour:
 def test_cpu_limit_terminates_a_busy_loop(tmp_path):
     result = sandbox(cpu_seconds=1, timeout_seconds=30).run(
         script_command(tmp_path, "while True:\n    pass\n"),
-        egress=EGRESS_RESOURCE_ONLY, require=(MEMORY_CPU_LIMITS,))
+        egress=EGRESS_RESOURCE_ONLY,
+        require=(MEMORY_CPU_LIMITS,),
+    )
     if result.refusal is not None:
         pytest.skip(f"UNTESTED on this host: {result.refusal}")
     assert "DONE" not in result.stdout
@@ -284,7 +316,8 @@ def test_timeout_kills_the_whole_process_tree(tmp_path):
     )
     command = f'"{sys.executable}" "{child}"'
     result = sandbox(memory_mb=256, timeout_seconds=2).run(
-        command, egress=EGRESS_RESOURCE_ONLY, require=BEHAVIOUR_REQ)
+        command, egress=EGRESS_RESOURCE_ONLY, require=BEHAVIOUR_REQ
+    )
     assert result.timed_out is True
 
     deadline = time.monotonic() + 10

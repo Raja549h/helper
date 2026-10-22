@@ -2,6 +2,7 @@
 
 Guards invariant I5 (see docs/invariants.md).
 """
+
 import json
 from pathlib import Path
 
@@ -37,6 +38,7 @@ def _write_lines(path: Path, lines: list[bytes]) -> None:
 
 # ── happy path ──────────────────────────────────────────────────────────────
 
+
 def test_append_then_verify_is_ok(chain):
     chain.append("token.minted", agent_id="agent-1")
     chain.append("action.allowed", agent_id="agent-1", action="read_file")
@@ -70,6 +72,7 @@ def test_head_hash_is_a_literal_hash_of_the_previous_plus_entry(chain):
 
 
 # ── tampering detection ─────────────────────────────────────────────────────
+
 
 def test_edited_entry_is_detected(chain):
     chain.append("e1")
@@ -132,6 +135,7 @@ def test_invalid_utf8_line_is_detected(chain):
 
 # ── truncation and rollback against the checkpoint ───────────────────────────
 
+
 def test_truncated_tail_is_detected_against_the_checkpoint(chain):
     chain.append("e1")
     chain.append("e2")
@@ -148,13 +152,13 @@ def test_checkpoint_from_elsewhere_catches_a_rolled_back_log(tmp_path):
     chain.append("e1")
     chain.append("e2")
     chain.append("e3")
-    older = chain.log_path.read_bytes()           # snapshot at count=3
+    older = chain.log_path.read_bytes()  # snapshot at count=3
     chain.append("e4")
     chain.append("e5")
     external = tmp_path / "published.checkpoint"
-    chain.write_checkpoint(external)              # operator keeps count=5 off-box
-    chain.log_path.write_bytes(older)             # rollback to count=3
-    chain.write_checkpoint()                      # local checkpoint is overwritten too
+    chain.write_checkpoint(external)  # operator keeps count=5 off-box
+    chain.log_path.write_bytes(older)  # rollback to count=3
+    chain.write_checkpoint()  # local checkpoint is overwritten too
     status = verify_chain(chain.log_path, KEY, checkpoint_path=external)
     assert status.ok is False
     assert any("shorter than the checkpoint" in e for e in status.errors)
@@ -182,6 +186,7 @@ def test_published_head_hash_catches_a_forked_log(tmp_path):
 
 # ── checkpoint integrity ─────────────────────────────────────────────────────
 
+
 def test_checkpoint_with_a_bad_hmac_is_rejected(chain):
     chain.append("e1")
     doc = {"version": 1, "checkpoint": {"count": 1, "head_hash": "0" * 64}, "hmac": "0" * 64}
@@ -198,6 +203,7 @@ def test_checkpoint_with_wrong_shape_is_rejected(chain, tmp_path):
 
 
 # ── append discipline ───────────────────────────────────────────────────────
+
 
 def test_append_refuses_a_log_that_does_not_verify(tmp_path):
     path = tmp_path / "log.jsonl"
@@ -247,6 +253,7 @@ def test_checkpoint_export_writes_a_local_file(chain, tmp_path):
 
 # ── the asl audit verify command ────────────────────────────────────────────
 
+
 def _prepared_chain(tmp_path, monkeypatch):
     monkeypatch.setenv("ASL_CORE_KEY_PATH", str(tmp_path / "core_signing.key"))
     key = load_or_create_signing_key()
@@ -261,8 +268,9 @@ def test_cli_audit_verify_passes_on_a_good_chain(tmp_path, monkeypatch):
     from asl.cli import main
 
     log, chain = _prepared_chain(tmp_path, monkeypatch)
-    result = CliRunner().invoke(main, ["audit", "verify", "--log", str(log),
-                                       "--checkpoint", str(chain.checkpoint_path)])
+    result = CliRunner().invoke(
+        main, ["audit", "verify", "--log", str(log), "--checkpoint", str(chain.checkpoint_path)]
+    )
     assert result.exit_code == 0, result.output
     assert "verified" in result.output.lower()
 
@@ -276,8 +284,9 @@ def test_cli_audit_verify_fails_on_a_tampered_chain(tmp_path, monkeypatch):
     entry["data"]["value"] = "tampered"
     lines[1] = json.dumps(entry, sort_keys=True, separators=(",", ":")).encode()
     _write_lines(log, lines)
-    result = CliRunner().invoke(main, ["audit", "verify", "--log", str(log),
-                                       "--checkpoint", str(chain.checkpoint_path)])
+    result = CliRunner().invoke(
+        main, ["audit", "verify", "--log", str(log), "--checkpoint", str(chain.checkpoint_path)]
+    )
     assert result.exit_code == 1
     assert "FAILED" in result.output
 
@@ -287,8 +296,7 @@ def test_cli_audit_checkpoint_exports_locally(tmp_path, monkeypatch):
 
     log, chain = _prepared_chain(tmp_path, monkeypatch)
     out = tmp_path / "published.checkpoint"
-    result = CliRunner().invoke(main, ["audit", "checkpoint", "--log", str(log),
-                                       "--out", str(out)])
+    result = CliRunner().invoke(main, ["audit", "checkpoint", "--log", str(log), "--out", str(out)])
     assert result.exit_code == 0, result.output
     assert out.exists()
     assert "exported" in result.output.lower()

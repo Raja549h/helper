@@ -1,22 +1,23 @@
 import fnmatch
 import logging
-from pathlib import Path
-from typing import List, Tuple
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import yaml
 
 from asl.models import ToolCallRequest
-from asl.policy.models import Policy, ActionType, Rule
+from asl.policy.models import ActionType, Policy, Rule
 from asl.policy.sanitize import SecuritySanitizer
 
 logger = logging.getLogger(__name__)
 
+
 class RateLimiter:
     """Simple in-memory rate limiter for Phase 2."""
+
     def __init__(self, max_calls_per_minute: int):
         self.max_calls = max_calls_per_minute
-        self.calls: List[datetime] = []
+        self.calls: list[datetime] = []
 
     def check_and_record(self) -> bool:
         now = datetime.now()
@@ -36,28 +37,33 @@ class PolicyEngine:
     Evaluates ToolCallRequests against YAML policies.
     Enforces 'Default Deny' - if no rule allows, it is denied.
     """
+
     def __init__(self, policy_dir: Path, max_calls_per_minute: int = 60):
         self.policy_dir = Path(policy_dir)
-        self.policies: List[Policy] = []
+        self.policies: list[Policy] = []
         self.rate_limiter = RateLimiter(max_calls_per_minute)
         self.load_policies()
 
     def load_policies(self):
         """Loads all .yaml files in the policy directory."""
         if not self.policy_dir.exists():
-            logger.warning(f"Policy directory {self.policy_dir} does not exist. Using empty policy list (Default Deny).")
+            logger.warning(
+                f"Policy directory {self.policy_dir} does not exist. Using empty policy list (Default Deny)."
+            )
             return
 
         for yaml_file in self.policy_dir.glob("*.yaml"):
             try:
-                with open(yaml_file, "r", encoding="utf-8") as f:
+                with open(yaml_file, encoding="utf-8") as f:
                     data = yaml.safe_load(f)
                     if data:
                         policy = Policy(**data)
                         self.policies.append(policy)
             except Exception as e:
                 logger.error(f"Failed to load policy {yaml_file}: {e}")
-                raise RuntimeError(f"Security Failure: Cannot parse policy {yaml_file}. Failing closed.") from e
+                raise RuntimeError(
+                    f"Security Failure: Cannot parse policy {yaml_file}. Failing closed."
+                ) from e
 
         # Sort policies to ensure 'default' is evaluated last if we wanted order,
         # but rules are checked across all policies in order.
@@ -72,7 +78,7 @@ class PolicyEngine:
         except ValueError:
             return False
 
-    def evaluate(self, request: ToolCallRequest) -> Tuple[ActionType, str]:
+    def evaluate(self, request: ToolCallRequest) -> tuple[ActionType, str]:
         """
         Evaluates a request against all loaded policies.
         Returns the action to take and the reason.
@@ -111,7 +117,7 @@ class PolicyEngine:
         # Domain match
         if match.domain:
             url_arg = sanitized_args.get("url")
-            if not url_arg or match.domain not in str(url_arg): # Simplified domain check
+            if not url_arg or match.domain not in str(url_arg):  # Simplified domain check
                 return False
 
         # Max amount match
@@ -121,7 +127,7 @@ class PolicyEngine:
                 if amount_arg is None or float(amount_arg) > match.max_amount:
                     return False
             except (ValueError, TypeError):
-                return False # Malformed amount
+                return False  # Malformed amount
 
         # Exact arguments match
         if match.arguments:

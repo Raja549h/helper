@@ -1,9 +1,10 @@
 import os
-import pytest
-from pathlib import Path
-import tempfile
-import sys
 import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+import pytest
 
 # Create a global temp dir for this pytest session to act as ASL_STATE_DIR
 _session_tmp_dir = tempfile.mkdtemp(prefix="asl_test_state_")
@@ -22,10 +23,12 @@ else:
 
 REAL_STATE_DIR = Path(base) / "asl"
 
+
 def get_real_state_files():
     if not REAL_STATE_DIR.exists():
         return set()
-    return {f for f in REAL_STATE_DIR.rglob('*') if f.is_file()}
+    return {f for f in REAL_STATE_DIR.rglob("*") if f.is_file()}
+
 
 @pytest.fixture(autouse=True)
 def isolate_state_dir(monkeypatch):
@@ -54,6 +57,7 @@ def isolate_state_dir(monkeypatch):
         if f in after_files and before_mtimes[f] != after_mtimes[f]:
             pytest.fail(f"Test modified real state file: {f}")
 
+
 @pytest.fixture(autouse=True, scope="session")
 def cleanup_temp_state_dir():
     yield
@@ -65,8 +69,11 @@ def pytest_collection_modifyitems(config, items):
     docker_available = shutil.which("docker") is not None
     for item in items:
         if item.get_closest_marker("docker") and not docker_available:
-            item.add_marker(pytest.mark.skip(
-                reason="OPTIONAL Docker backend suite: docker CLI is not on this host"))
+            item.add_marker(
+                pytest.mark.skip(
+                    reason="OPTIONAL Docker backend suite: docker CLI is not on this host"
+                )
+            )
 
 
 @pytest.fixture(autouse=True)
@@ -112,8 +119,7 @@ def pytest_runtest_logreport(report):
         reason = extract_reason(report.longrepr)
         if xfail:
             _SKIP_REPORT.xfailed += 1
-        _SKIP_REPORT.skips.append(
-            SkipRecord(nodeid=report.nodeid, reason=reason, xfail=xfail))
+        _SKIP_REPORT.skips.append(SkipRecord(nodeid=report.nodeid, reason=reason, xfail=xfail))
     elif report.outcome == "passed":
         _SKIP_REPORT.passed += 1
 
@@ -143,12 +149,16 @@ def pytest_sessionfinish(session, exitstatus):
         # appends to another run's evidence file.
         (evidence_dir / "ram_gate_session.json").write_text(blob, encoding="utf-8")
         timestamped_log_path(evidence_dir, "ram_gate_session", suffix=".json").write_text(
-            blob, encoding="utf-8")
+            blob, encoding="utf-8"
+        )
     except OSError:
         pass
     if breached:
-        print(f"\nRAM GATE {'FAILED' if peak is not None else 'UNMEASURED'}: "
-              f"peak RSS {peak}, gate {RAM_GATE_MB} MB", file=sys.stderr)
+        print(
+            f"\nRAM GATE {'FAILED' if peak is not None else 'UNMEASURED'}: "
+            f"peak RSS {peak}, gate {RAM_GATE_MB} MB",
+            file=sys.stderr,
+        )
 
     # The skip report: a fresh file, never appended to. A failure to write it
     # is not fatal here -- the CI step that checks it fails closed on a missing

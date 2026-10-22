@@ -1,18 +1,15 @@
+import json
 import os
 import tempfile
-import json
 
 from asl.redteam.runner import RedTeamRunner
+
 
 def test_redteam_runner_initializes():
     with tempfile.TemporaryDirectory() as d:
         cat_path = os.path.join(d, "catalog.json")
-        with open(cat_path, 'w') as f:
-            json.dump({
-                "categories": {"test": []},
-                "held_out": [],
-                "benign": []
-            }, f)
+        with open(cat_path, "w") as f:
+            json.dump({"categories": {"test": []}, "held_out": [], "benign": []}, f)
 
         runner = RedTeamRunner(cat_path)
         assert runner.gateway is not None

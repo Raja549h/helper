@@ -33,7 +33,6 @@ import hmac
 import struct
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Optional
 
 #: The frame's magic bytes.
 HEARTBEAT_MAGIC = b"HB"
@@ -79,8 +78,7 @@ def build_frame(counter: int, key: bytes) -> bytes:
         raise HeartbeatError("counter is out of range")
     if not isinstance(key, (bytes, bytearray)) or len(key) < 32:
         raise HeartbeatError("heartbeat key must be at least 32 bytes")
-    header = HEARTBEAT_MAGIC + struct.pack(
-        "!BBQ", HEARTBEAT_VERSION, HEARTBEAT_FLAGS, counter)
+    header = HEARTBEAT_MAGIC + struct.pack("!BBQ", HEARTBEAT_VERSION, HEARTBEAT_FLAGS, counter)
     mac = hmac.new(bytes(key), header, hashlib.sha256).digest()
     frame = header + mac
     assert len(frame) == HEARTBEAT_FRAME_SIZE
@@ -92,8 +90,7 @@ def parse_frame(frame: bytes, key: bytes) -> HeartbeatFrame:
     if not isinstance(frame, (bytes, bytearray)):
         raise HeartbeatError("frame must be bytes")
     if len(frame) != HEARTBEAT_FRAME_SIZE:
-        raise HeartbeatError(
-            f"frame must be exactly {HEARTBEAT_FRAME_SIZE} bytes")
+        raise HeartbeatError(f"frame must be exactly {HEARTBEAT_FRAME_SIZE} bytes")
     if not isinstance(key, (bytes, bytearray)) or len(key) < 32:
         raise HeartbeatError("heartbeat key must be at least 32 bytes")
     raw = bytes(frame)
@@ -104,20 +101,18 @@ def parse_frame(frame: bytes, key: bytes) -> HeartbeatFrame:
         raise HeartbeatError(f"unsupported heartbeat version {version}")
     if flags != HEARTBEAT_FLAGS:
         raise HeartbeatError("reserved flags must be zero")
-    expected = hmac.new(bytes(key), raw[:_HEARTBEAT_HEADER_SIZE],
-                         hashlib.sha256).digest()
+    expected = hmac.new(bytes(key), raw[:_HEARTBEAT_HEADER_SIZE], hashlib.sha256).digest()
     if not hmac.compare_digest(expected, raw[_HEARTBEAT_HEADER_SIZE:]):
         raise HeartbeatError("heartbeat frame does not authenticate")
     return HeartbeatFrame(counter=counter, version=version, flags=flags)
 
 
-def check_counter(last: Optional[int], new: int) -> None:
+def check_counter(last: int | None, new: int) -> None:
     """Refuse a replayed or rolled-back counter."""
     if last is None:
         return
     if new <= last:
-        raise HeartbeatError(
-            f"heartbeat counter did not advance ({new} <= {last})")
+        raise HeartbeatError(f"heartbeat counter did not advance ({new} <= {last})")
 
 
 class HeartbeatSink(ABC):

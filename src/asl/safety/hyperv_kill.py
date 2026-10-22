@@ -11,8 +11,8 @@ import shutil
 import subprocess
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable, List, Optional
 
 LEASE_POLL_INTERVAL = 1.0
 DEFAULT_MAX_LEASE = 5
@@ -27,8 +27,7 @@ def stop_vm_powershell(vm_name: str) -> None:
     if not shutil.which("powershell"):
         raise RuntimeError("powershell executable not found on host.")
     script = (
-        f"Stop-VM -Name '{vm_name}' -TurnOff -Force;"
-        f"Disconnect-VMNetworkAdapter -VMName '{vm_name}'"
+        f"Stop-VM -Name '{vm_name}' -TurnOff -Force;Disconnect-VMNetworkAdapter -VMName '{vm_name}'"
     )
     subprocess.run(
         ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
@@ -45,9 +44,9 @@ class HyperVSupervisor:
         self,
         vm_name: str,
         max_lease: int = DEFAULT_MAX_LEASE,
-        kill_fn: Optional[KillFn] = None,
+        kill_fn: KillFn | None = None,
         poll_interval: float = LEASE_POLL_INTERVAL,
-        on_kill: Optional[Callable[[str, str], None]] = None,
+        on_kill: Callable[[str, str], None] | None = None,
     ):
         if max_lease <= 0:
             raise ValueError("max_lease must be positive")
@@ -58,10 +57,10 @@ class HyperVSupervisor:
         self.on_kill = on_kill
         self._lock = threading.Lock()
         self._running = False
-        self._thread: Optional[threading.Thread] = None
+        self._thread: threading.Thread | None = None
         self.killed = False
-        self.kill_reason: Optional[str] = None
-        self.kill_completed_at: Optional[float] = None
+        self.kill_reason: str | None = None
+        self.kill_completed_at: float | None = None
         self._renewed_at_mono = time.monotonic()
         self._renewed_at_wall = time.time()
 
@@ -138,11 +137,11 @@ def default_state_path() -> Path:
     return get_state_dir() / "hyperv_leases.json"
 
 
-def load_leases(state_path: Optional[Path] = None) -> List[dict]:
+def load_leases(state_path: Path | None = None) -> list[dict]:
     """Read the lease registry. A missing or unreadable file yields no leases."""
     path = Path(state_path or os.environ.get("ASL_HYPERV_STATE", default_state_path()))
     try:
-        with open(path, "r", encoding="utf-8") as handle:
+        with open(path, encoding="utf-8") as handle:
             data = json.load(handle)
     except (OSError, ValueError):
         return []
@@ -151,7 +150,7 @@ def load_leases(state_path: Optional[Path] = None) -> List[dict]:
     return [entry for entry in data if isinstance(entry, dict) and entry.get("vm_name")]
 
 
-def enforce_all(state_path: Optional[Path] = None) -> List[dict]:
+def enforce_all(state_path: Path | None = None) -> list[dict]:
     """Power off every lease that is stale or unreadable. Fail closed."""
     now = time.time()
     results = []
@@ -177,7 +176,7 @@ def enforce_all(state_path: Optional[Path] = None) -> List[dict]:
     return results
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     """Scheduled-task entrypoint: one pass of lease enforcement."""
     if argv and "--dry-run" in argv:
         print(json.dumps(load_leases(), indent=2))

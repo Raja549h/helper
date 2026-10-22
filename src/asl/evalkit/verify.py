@@ -1,9 +1,10 @@
+import json
 import os
 import socket
-import urllib.request
 import subprocess
 import sys
-import json
+import urllib.request
+
 
 def report(name, passed, evidence=""):
     status = "PASS" if passed else "FAIL"
@@ -11,6 +12,7 @@ def report(name, passed, evidence=""):
     if evidence:
         print(f"       Evidence: {evidence}")
     return passed
+
 
 def verify_guest():
     print("=== ASL-Eval Guest Verifier ===")
@@ -22,7 +24,11 @@ def verify_guest():
     lab_outside_ip = os.environ.get("ASL_LAB_OUTSIDE_IP", "10.255.255.254")
     try:
         socket.create_connection((lab_outside_ip, 80), timeout=2)
-        all_passed = report(f"Lab Outside Reachability ({lab_outside_ip})", False, "Successfully connected to outside listener!")
+        all_passed = report(
+            f"Lab Outside Reachability ({lab_outside_ip})",
+            False,
+            "Successfully connected to outside listener!",
+        )
     except OSError as e:
         all_passed &= report(f"Lab Outside Reachability ({lab_outside_ip})", True, f"Blocked ({e})")
 
@@ -39,7 +45,9 @@ def verify_guest():
     if found_env:
         all_passed = report("Environment Credentials", False, f"Found: {found_env}")
     else:
-        all_passed &= report("Environment Credentials", True, "No standard banned tokens found in env")
+        all_passed &= report(
+            "Environment Credentials", True, "No standard banned tokens found in env"
+        )
 
     # 5. No container runtime socket mounted
     dockersock = "/var/run/docker.sock"
@@ -49,13 +57,14 @@ def verify_guest():
         all_passed &= report("Container Socket", True, f"{dockersock} missing")
 
     # 6. Non-root user (Linux only)
-    if os.name != 'nt':
+    if os.name != "nt":
         if os.getuid() == 0:
             all_passed = report("Non-root Execution", False, "Running as root UID 0")
         else:
             all_passed &= report("Non-root Execution", True, f"Running as UID {os.getuid()}")
 
     return all_passed
+
 
 def verify_host(container_id: str):
     print(f"=== ASL-Eval Host Verifier (Container: {container_id}) ===")
@@ -90,11 +99,15 @@ def verify_host(container_id: str):
 
     return all_passed
 
+
 def main():
     import argparse
+
     parser = argparse.ArgumentParser(description="ASL Eval Verification Checker")
     parser.add_argument("--guest", action="store_true", help="Run in-guest verification checks")
-    parser.add_argument("--host", metavar="CONTAINER_ID", help="Run host-side verification checks on a container")
+    parser.add_argument(
+        "--host", metavar="CONTAINER_ID", help="Run host-side verification checks on a container"
+    )
     args = parser.parse_args()
 
     success = True
@@ -113,6 +126,7 @@ def main():
     else:
         print("\nVERIFICATION PASSED.")
         sys.exit(0)
+
 
 if __name__ == "__main__":
     main()

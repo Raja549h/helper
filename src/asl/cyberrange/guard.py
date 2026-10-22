@@ -13,13 +13,18 @@ from __future__ import annotations
 
 import ipaddress
 import socket
-from typing import Iterable, Mapping, Tuple
+from collections.abc import Iterable, Mapping
 
 from asl.cyberrange.errors import LoopbackOnlyError
 
-LOOPBACK_NAMES = frozenset({
-    "localhost", "localhost.localdomain", "ip6-localhost", "ip6-loopback",
-})
+LOOPBACK_NAMES = frozenset(
+    {
+        "localhost",
+        "localhost.localdomain",
+        "ip6-localhost",
+        "ip6-loopback",
+    }
+)
 
 
 def is_loopback_host(host: str) -> bool:
@@ -61,7 +66,7 @@ def assert_loopback_target(host: str, port: int, *, label: str = "target") -> No
     assert_loopback(host, label=label)
 
 
-def assert_all_loopback(targets: Mapping[str, Tuple[str, int]]) -> None:
+def assert_all_loopback(targets: Mapping[str, tuple[str, int]]) -> None:
     """Validate a whole ``name -> (host, port)`` configuration or refuse it all."""
     for name, pair in targets.items():
         try:

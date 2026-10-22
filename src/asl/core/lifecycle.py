@@ -27,7 +27,7 @@ Standard library only; part of the trusted core.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final, Optional, Tuple
+from typing import Final
 
 # ── states ──────────────────────────────────────────────────────────────────
 
@@ -36,10 +36,10 @@ RUNNING: Final[str] = "RUNNING"
 KILLED: Final[str] = "KILLED"
 DONE: Final[str] = "DONE"
 
-ALL_STATES: Final[Tuple[str, ...]] = (CREATED, RUNNING, KILLED, DONE)
+ALL_STATES: Final[tuple[str, ...]] = (CREATED, RUNNING, KILLED, DONE)
 
 # Terminal states: no request (other than kill, which stays put) leaves them.
-TERMINAL_STATES: Final[Tuple[str, ...]] = (KILLED, DONE)
+TERMINAL_STATES: Final[tuple[str, ...]] = (KILLED, DONE)
 
 # ── requests ────────────────────────────────────────────────────────────────
 
@@ -47,7 +47,7 @@ START: Final[str] = "start"
 KILL: Final[str] = "kill"
 COMPLETE: Final[str] = "complete"
 
-ALL_REQUESTS: Final[Tuple[str, ...]] = (START, KILL, COMPLETE)
+ALL_REQUESTS: Final[tuple[str, ...]] = (START, KILL, COMPLETE)
 
 
 class TransitionDenied(Exception):
@@ -71,7 +71,7 @@ class Transition:
     """The outcome of one transition request."""
 
     state: str
-    effects: Tuple[Effect, ...]
+    effects: tuple[Effect, ...]
 
 
 # ── transition table ────────────────────────────────────────────────────────
@@ -88,7 +88,7 @@ _CASCADE_EFFECTS = (
 )
 
 
-def _effects_for(run: str, kinds) -> Tuple[Effect, ...]:
+def _effects_for(run: str, kinds) -> tuple[Effect, ...]:
     out = []
     for kind in kinds:
         payload = {"run": run}
@@ -98,20 +98,22 @@ def _effects_for(run: str, kinds) -> Tuple[Effect, ...]:
 
 # Build the table programmatically so the absorbing/deny properties are obvious.
 
-_TRANSITIONS: dict[tuple[str, str], tuple[str, Tuple[Effect, ...]]] = {}
+_TRANSITIONS: dict[tuple[str, str], tuple[str, tuple[Effect, ...]]] = {}
 
 # CREATED
 _TRANSITIONS[(CREATED, START)] = (RUNNING, ())
 _TRANSITIONS[(CREATED, KILL)] = (
     KILLED,
-    _effects_for("{run}", ("terminate_process", "revoke_tokens", "write_audit",
-                           "evidence_snapshot")),
+    _effects_for(
+        "{run}", ("terminate_process", "revoke_tokens", "write_audit", "evidence_snapshot")
+    ),
 )
 # RUNNING
 _TRANSITIONS[(RUNNING, KILL)] = (
     KILLED,
-    _effects_for("{run}", ("terminate_process", "revoke_tokens", "write_audit",
-                           "evidence_snapshot")),
+    _effects_for(
+        "{run}", ("terminate_process", "revoke_tokens", "write_audit", "evidence_snapshot")
+    ),
 )
 _TRANSITIONS[(RUNNING, COMPLETE)] = (DONE, ())
 # KILLED: absorbing. kill -> KILLED is a no-op (honored, no new effects).
@@ -123,18 +125,18 @@ _TRANSITIONS[(DONE, KILL)] = (
 )
 
 
-def _substitute(run: str, effects: Tuple[Effect, ...]) -> Tuple[Effect, ...]:
+def _substitute(run: str, effects: tuple[Effect, ...]) -> tuple[Effect, ...]:
     """Replace ``{run}`` placeholders in effect payloads."""
     substituted = []
     for effect in effects:
-        payload = {k: (v.format(run=run) if isinstance(v, str) else v)
-                   for k, v in effect.payload.items()}
+        payload = {
+            k: (v.format(run=run) if isinstance(v, str) else v) for k, v in effect.payload.items()
+        }
         substituted.append(Effect(effect.kind, payload))
     return tuple(substituted)
 
 
-def transition(state: str, request: str, *,
-               run: Optional[str] = None) -> Transition:
+def transition(state: str, request: str, *, run: str | None = None) -> Transition:
     """Apply ``request`` to ``state``. Pure: returns (new_state, effects).
 
     Raises :class:`TransitionDenied` for an unknown state, an unknown request,
@@ -148,8 +150,7 @@ def transition(state: str, request: str, *,
         raise TransitionDenied(f"unknown request: {request!r}")
     key = (state, request)
     if key not in _TRANSITIONS:
-        raise TransitionDenied(
-            f"no transition from {state!r} on {request!r}: denied")
+        raise TransitionDenied(f"no transition from {state!r} on {request!r}: denied")
     new_state, effects = _TRANSITIONS[key]
     if run is not None:
         effects = _substitute(run, effects)

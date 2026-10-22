@@ -1,13 +1,15 @@
-import json
 import base64
-from typing import List
+import json
+
 from asl.policy.models import RBACRole
+
 
 class PermissionDeniedError(Exception):
     pass
 
+
 class AuthContext:
-    def __init__(self, tenant_id: str, user_id: str, roles: List[RBACRole]):
+    def __init__(self, tenant_id: str, user_id: str, roles: list[RBACRole]):
         self.tenant_id = tenant_id
         self.user_id = user_id
         self.roles = roles
@@ -19,11 +21,13 @@ class AuthContext:
         if not self.has_role(role):
             raise PermissionDeniedError(f"Missing required RBAC role: {role.value}")
 
+
 class OIDCAuthenticator:
     """
     Enterprise OIDC Token Authenticator.
     Validates JWTs from identity providers (Okta, Auth0, Dex) to establish Multi-tenant context.
     """
+
     def __init__(self, jwks_url: str = None, audience: str = None):
         self.jwks_url = jwks_url
         self.audience = audience
@@ -48,7 +52,7 @@ class OIDCAuthenticator:
             # Base64 decode payload (adding padding if necessary)
             payload_b64 = parts[1]
             payload_b64 += "=" * ((4 - len(payload_b64) % 4) % 4)
-            payload_json = base64.b64decode(payload_b64).decode('utf-8')
+            payload_json = base64.b64decode(payload_b64).decode("utf-8")
             payload = json.loads(payload_json)
 
             tenant_id = payload.get("tenant_id")
@@ -63,7 +67,7 @@ class OIDCAuthenticator:
                 try:
                     roles.append(RBACRole(r))
                 except ValueError:
-                    pass # Ignore unknown roles
+                    pass  # Ignore unknown roles
 
             return AuthContext(tenant_id=tenant_id, user_id=user_id, roles=roles)
 

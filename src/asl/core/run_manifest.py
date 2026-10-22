@@ -24,7 +24,7 @@ from __future__ import annotations
 import hashlib
 import time
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any
 
 from asl.core.audit import AuditChain
 
@@ -75,7 +75,7 @@ def build_manifest(
     signal_providers: tuple[str, ...] = (),
     watchdog_present: bool = False,
     workspace_image_hash: str,
-    issued_at: Optional[float] = None,
+    issued_at: float | None = None,
     ttl_seconds: float = 3600.0,
 ) -> RunManifest:
     """Build a manifest. ``issued_at`` defaults to now; ``expires_at`` follows."""

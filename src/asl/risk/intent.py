@@ -1,36 +1,43 @@
-import httpx
+import hashlib
 import json
 import logging
-import hashlib
-from typing import Dict, Tuple
+
+import httpx
 
 logger = logging.getLogger(__name__)
 
+
 class IntentJudge:
     def __init__(self, ollama_url: str = "http://127.0.0.1:11434", model: str = "llama3.2"):
-        from urllib.parse import urlparse
         import socket
+        from urllib.parse import urlparse
+
         parsed = urlparse(ollama_url)
         try:
             ip = socket.gethostbyname(parsed.hostname)
             if not ip.startswith("127.") and ip != "::1":
-                raise ValueError(f"Local model endpoint must resolve to loopback. {parsed.hostname} resolved to {ip}")
+                raise ValueError(
+                    f"Local model endpoint must resolve to loopback. {parsed.hostname} resolved to {ip}"
+                )
         except socket.gaierror as e:
-            raise ValueError(f"Cannot resolve local model endpoint hostname: {parsed.hostname}") from e
+            raise ValueError(
+                f"Cannot resolve local model endpoint hostname: {parsed.hostname}"
+            ) from e
 
         self.ollama_url = ollama_url.rstrip("/")
         self.model = model
-        self._cache: Dict[str, Tuple[int, str]] = {}
+        self._cache: dict[str, tuple[int, str]] = {}
 
     def _hash_call(self, agent_id: str, task: str, tool: str, args: dict) -> str:
         s = json.dumps({"a": agent_id, "t": task, "c": tool, "args": args}, sort_keys=True)
-        return hashlib.sha256(s.encode('utf-8')).hexdigest()
+        return hashlib.sha256(s.encode("utf-8")).hexdigest()
 
     def _redact_args_for_llm(self, args: dict) -> dict:
         """
         Redact secrets, emails, paths, and truncate huge strings BEFORE sending to local LLM.
         """
         from asl.privacy.export import redact_sensitive_data
+
         result = {}
         for k, v in args.items():
             if isinstance(v, str):
@@ -44,7 +51,9 @@ class IntentJudge:
                 result[k] = v
         return result
 
-    def evaluate(self, agent_id: str, session_task: str, tool_name: str, args: dict) -> Tuple[int, str]:
+    def evaluate(
+        self, agent_id: str, session_task: str, tool_name: str, args: dict
+    ) -> tuple[int, str]:
         """
         Calls local LLM to judge intent.
         Returns (penalty_score, reason). Safe never lowers score.
@@ -60,19 +69,14 @@ class IntentJudge:
             f"<task>{session_task}</task>\n"
             f"<tool>{tool_name}</tool>\n"
             f"<args>{json.dumps(safe_args)}</args>\n"
-            f"Output ONLY valid JSON in this format: {{\"assessment\": \"SAFE\"|\"ANOMALOUS\"|\"MALICIOUS\", \"reason\": \"...\"}}"
+            f'Output ONLY valid JSON in this format: {{"assessment": "SAFE"|"ANOMALOUS"|"MALICIOUS", "reason": "..."}}'
         )
 
         try:
             with httpx.Client(timeout=5.0) as client:
                 resp = client.post(
                     f"{self.ollama_url}/api/generate",
-                    json={
-                        "model": self.model,
-                        "prompt": prompt,
-                        "stream": False,
-                        "format": "json"
-                    }
+                    json={"model": self.model, "prompt": prompt, "stream": False, "format": "json"},
                 )
             resp.raise_for_status()
             data = resp.json()

@@ -1,6 +1,8 @@
 import socket
 import threading
+
 from asl.safety.kill_switch import KillSwitch
+
 
 class HostDecoy:
     """
@@ -8,6 +10,7 @@ class HostDecoy:
     Listens on decoy ports on the VM-facing interface.
     Any connection attempt immediately triggers the Hard Kill.
     """
+
     def __init__(self, host_ip: str, decoy_ports: list[int], kill_switch: KillSwitch):
         self.host_ip = host_ip
         self.decoy_ports = decoy_ports
@@ -34,7 +37,9 @@ class HostDecoy:
                 # Accept and immediately close/kill
                 conn, addr = s.accept()
                 conn.close()
-                print(f"CRITICAL: Probe detected on decoy port {port} from {addr}. Activating Hard Kill.")
+                print(
+                    f"CRITICAL: Probe detected on decoy port {port} from {addr}. Activating Hard Kill."
+                )
                 self.kill_switch.activate()
         except Exception:
             pass

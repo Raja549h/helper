@@ -17,8 +17,8 @@ Standard library only.
 from __future__ import annotations
 
 import time
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Callable, List, Sequence
 
 from asl.output.canonical import canonical_output
 
@@ -86,8 +86,7 @@ def measure_channel(
         if _distinguishable(channel.zero(), channel.one(), process):
             leaked += 1
     elapsed = clock() - started
-    return LeakReport(name=channel.name, bits_leaked=leaked,
-                      elapsed_seconds=elapsed)
+    return LeakReport(name=channel.name, bits_leaked=leaked, elapsed_seconds=elapsed)
 
 
 def measure_all(
@@ -96,7 +95,7 @@ def measure_all(
     process: Callable[[object], object] = canonical_output,
     trials: int = 1,
     clock: Callable[[], float] = time.perf_counter,
-) -> List[LeakReport]:
+) -> list[LeakReport]:
     """Measure every channel, in order."""
     return [
         measure_channel(channel, process=process, trials=trials, clock=clock)

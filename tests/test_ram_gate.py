@@ -108,8 +108,11 @@ class TestMeasurement:
 class TestGateRunner:
     def test_command_within_gate_passes(self, tmp_path):
         report = run_with_gate(
-            [sys.executable, "-c", "print('ok')"], gate_mb=GATE_MB,
-            report_path=tmp_path / "report.json", output_path=tmp_path / "out.log")
+            [sys.executable, "-c", "print('ok')"],
+            gate_mb=GATE_MB,
+            report_path=tmp_path / "report.json",
+            output_path=tmp_path / "out.log",
+        )
         assert report.breached is False
         assert report.measured is True
         assert report.exit_code == 0
@@ -120,8 +123,10 @@ class TestGateRunner:
 
     def test_single_process_breach_is_caught(self, tmp_path):
         report = run_with_gate(
-            [sys.executable, "-c", f"x = bytearray({60 * MB})"], gate_mb=40,
-            output_path=tmp_path / "out.log")
+            [sys.executable, "-c", f"x = bytearray({60 * MB})"],
+            gate_mb=40,
+            output_path=tmp_path / "out.log",
+        )
         assert report.breached is True
         assert report.peak_bytes > 40 * MB
         assert report.gate_bytes == 40 * MB
@@ -133,37 +138,72 @@ class TestGateRunner:
             "time.sleep(3)'])\n"
             "p.wait()\n"
         )
-        report = run_with_gate([sys.executable, "-c", body], gate_mb=40,
-                               output_path=tmp_path / "out.log")
+        report = run_with_gate(
+            [sys.executable, "-c", body], gate_mb=40, output_path=tmp_path / "out.log"
+        )
         assert report.breached is True, "child process escaped the gate"
 
     def test_child_exit_code_is_propagated(self, tmp_path):
-        report = run_with_gate([sys.executable, "-c", "raise SystemExit(7)"],
-                               gate_mb=GATE_MB, output_path=tmp_path / "out.log")
+        report = run_with_gate(
+            [sys.executable, "-c", "raise SystemExit(7)"],
+            gate_mb=GATE_MB,
+            output_path=tmp_path / "out.log",
+        )
         assert report.exit_code == 7
         assert report.breached is False
 
     def test_output_is_streamed_to_disk_not_accumulated(self, tmp_path):
         out = tmp_path / "out.log"
-        run_with_gate([sys.executable, "-c", "print('x' * 200000)"],
-                      gate_mb=GATE_MB, output_path=out)
+        run_with_gate(
+            [sys.executable, "-c", "print('x' * 200000)"], gate_mb=GATE_MB, output_path=out
+        )
         assert out.stat().st_size > 100_000
 
     def test_unmeasurable_run_is_refused(self, monkeypatch, tmp_path):
         monkeypatch.setattr(ram_gate, "tree_rss", lambda pid=None: None)
         monkeypatch.setattr(ram_gate, "peak_rss", lambda pid=None: None)
-        code = ram_gate.main(["--gate-mb", "450", "--output", str(tmp_path / "o.log"),
-                              "--", sys.executable, "-c", "print(1)"])
+        code = ram_gate.main(
+            [
+                "--gate-mb",
+                "450",
+                "--output",
+                str(tmp_path / "o.log"),
+                "--",
+                sys.executable,
+                "-c",
+                "print(1)",
+            ]
+        )
         assert code == 4, "gate certified a run it could not measure"
 
     def test_cli_returns_gate_failure_code(self, tmp_path):
-        code = ram_gate.main(["--gate-mb", "40", "--output", str(tmp_path / "o.log"),
-                              "--", sys.executable, "-c", f"x = bytearray({60 * MB})"])
+        code = ram_gate.main(
+            [
+                "--gate-mb",
+                "40",
+                "--output",
+                str(tmp_path / "o.log"),
+                "--",
+                sys.executable,
+                "-c",
+                f"x = bytearray({60 * MB})",
+            ]
+        )
         assert code == 3
 
     def test_cli_returns_command_failure_code(self, tmp_path):
-        code = ram_gate.main(["--gate-mb", "450", "--output", str(tmp_path / "o.log"),
-                              "--", sys.executable, "-c", "raise SystemExit(9)"])
+        code = ram_gate.main(
+            [
+                "--gate-mb",
+                "450",
+                "--output",
+                str(tmp_path / "o.log"),
+                "--",
+                sys.executable,
+                "-c",
+                "raise SystemExit(9)",
+            ]
+        )
         assert code == 9
 
     def test_cli_requires_a_command(self):
@@ -173,8 +213,9 @@ class TestGateRunner:
 
 class TestMonitor:
     def test_monitor_keeps_only_the_maximum(self):
-        child = subprocess.Popen([sys.executable, "-c",
-                                  f"x = bytearray({50 * MB}); import time; time.sleep(3)"])
+        child = subprocess.Popen(
+            [sys.executable, "-c", f"x = bytearray({50 * MB}); import time; time.sleep(3)"]
+        )
         monitor = RamMonitor(child.pid, interval=0.1)
         monitor.start()
         try:

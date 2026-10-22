@@ -11,6 +11,7 @@ Linux/WSL2. On any other host they skip with an explicit reason, and the reason
 names the platform and the missing capability. They are marked ``posix`` and
 ``slow``.
 """
+
 import json
 import os
 import shutil
@@ -20,7 +21,7 @@ import textwrap
 
 import pytest
 
-from asl.core.tokens import TokenAuthority, SqliteConsumptionStore
+from asl.core.tokens import SqliteConsumptionStore, TokenAuthority
 from asl.egress.allowlist import Allowlist
 from asl.egress.channel import MediatedChannelServer, temp_socket_path
 from asl.egress.mediator import EGRESS_ACTION, EgressRequest, MediatedEgress
@@ -115,25 +116,41 @@ class TestNetworkNamespaceHasNoDirectRoute:
         with FakeServer() as server:
             proc = subprocess.run(
                 ["unshare", "--net", "--", sys.executable, script, str(server.port)],
-                capture_output=True, timeout=30)
+                capture_output=True,
+                timeout=30,
+            )
         assert proc.returncode == 3, proc.stderr.decode("utf-8", "replace")
         assert b"NO_ROUTE" in proc.stdout
         assert server.count() == 0
 
-    def test_a_namespaced_child_can_still_use_the_mediated_channel(self, tmp_path, authority, mediator):
+    def test_a_namespaced_child_can_still_use_the_mediated_channel(
+        self, tmp_path, authority, mediator
+    ):
         require_unshare_net()
         script = _write_script(tmp_path, "channel.py", CHANNEL_PROBE)
         path = temp_socket_path()
         request = EgressRequest("GET", "http://pypi.example/pkg")
-        token = authority.mint(agent_id="agent-1", run_id="run-1", action=EGRESS_ACTION,
-                               arguments=request.to_arguments()).to_wire()
-        message = json.dumps({"agent_id": "agent-1", "run_id": "run-1", "token": token,
-                              "request": {"method": "GET", "url": "http://pypi.example/pkg"}})
+        token = authority.mint(
+            agent_id="agent-1",
+            run_id="run-1",
+            action=EGRESS_ACTION,
+            arguments=request.to_arguments(),
+        ).to_wire()
+        message = json.dumps(
+            {
+                "agent_id": "agent-1",
+                "run_id": "run-1",
+                "token": token,
+                "request": {"method": "GET", "url": "http://pypi.example/pkg"},
+            }
+        )
         server = MediatedChannelServer(mediator, path)
         with server:
             proc = subprocess.run(
                 ["unshare", "--net", "--", sys.executable, script, str(path), message],
-                capture_output=True, timeout=30)
+                capture_output=True,
+                timeout=30,
+            )
         assert proc.returncode == 0, proc.stderr.decode("utf-8", "replace")
         reply = json.loads(proc.stdout.decode("utf-8").strip().splitlines()[-1])
         assert reply["ok"] is True
@@ -146,8 +163,19 @@ class TestBubblewrapHasNoDirectRoute:
         script = _write_script(tmp_path, "no_route.py", NO_ROUTE_PROBE)
         with FakeServer() as server:
             proc = subprocess.run(
-                ["bwrap", "--unshare-all", "--dev-bind", "/", "/", "--",
-                 sys.executable, script, str(server.port)],
-                capture_output=True, timeout=30)
+                [
+                    "bwrap",
+                    "--unshare-all",
+                    "--dev-bind",
+                    "/",
+                    "/",
+                    "--",
+                    sys.executable,
+                    script,
+                    str(server.port),
+                ],
+                capture_output=True,
+                timeout=30,
+            )
         assert proc.returncode == 3, proc.stderr.decode("utf-8", "replace")
         assert server.count() == 0

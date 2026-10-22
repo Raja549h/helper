@@ -18,7 +18,7 @@ import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from asl.core.algorithm import DEFAULT_ALGORITHM_ID, FORMAT_VERSION, key_id
 from asl.core.canonical import CanonicalizationError, canonical_bytes, parse_json_strict
@@ -28,10 +28,19 @@ CHECKPOINT_VERSION = 1
 AUDIT_LOG_ENV = "ASL_CORE_AUDIT_LOG"
 _MAX_ENTRY_BYTES = 256 * 1024
 _MAX_LOG_BYTES = 512 * 1024 * 1024
-_ENTRY_FIELDS = frozenset({
-    "seq", "timestamp", "event", "data", "prev_hash",
-    "version", "algorithm_id", "key_id", "hash",
-})
+_ENTRY_FIELDS = frozenset(
+    {
+        "seq",
+        "timestamp",
+        "event",
+        "data",
+        "prev_hash",
+        "version",
+        "algorithm_id",
+        "key_id",
+        "hash",
+    }
+)
 
 
 class AuditError(Exception):
@@ -71,8 +80,9 @@ def default_audit_log_path() -> Path:
     return core_state_dir() / "core_audit.jsonl"
 
 
-def _entry_body(seq: int, timestamp: float, event: str, data: Any, prev_hash: str,
-                key_id: str) -> dict:
+def _entry_body(
+    seq: int, timestamp: float, event: str, data: Any, prev_hash: str, key_id: str
+) -> dict:
     return {
         "seq": seq,
         "timestamp": timestamp,
@@ -136,7 +146,11 @@ def read_checkpoint(checkpoint_path: os.PathLike | str, key: bytes) -> tuple[int
         raise CheckpointError("unsupported checkpoint version")
     payload = doc["checkpoint"]
     if not isinstance(payload, dict) or set(payload) != {
-            "count", "head_hash", "algorithm_id", "key_id"}:
+        "count",
+        "head_hash",
+        "algorithm_id",
+        "key_id",
+    }:
         raise CheckpointError("checkpoint payload has the wrong shape")
     count, head = payload["count"], payload["head_hash"]
     if not isinstance(count, int) or isinstance(count, bool) or count < 0:
@@ -157,7 +171,7 @@ def verify_chain(
     log_path: os.PathLike | str,
     key: bytes,
     *,
-    checkpoint_path: Optional[os.PathLike | str] = None,
+    checkpoint_path: os.PathLike | str | None = None,
 ) -> ChainStatus:
     """Verify the chain, optionally anchored to a signed checkpoint.
 
@@ -170,7 +184,7 @@ def verify_chain(
     errors: list[str] = []
     checkpoint_checked = False
 
-    anchor: Optional[tuple[int, str]] = None
+    anchor: tuple[int, str] | None = None
     if checkpoint_path is not None:
         checkpoint_checked = True
         try:
@@ -179,14 +193,20 @@ def verify_chain(
             errors.append(str(exc))
 
     if not path.exists():
-        return ChainStatus(False, 0, GENESIS_HASH,
-                           tuple(errors + ["log file does not exist"]), checkpoint_checked)
+        return ChainStatus(
+            False, 0, GENESIS_HASH, tuple(errors + ["log file does not exist"]), checkpoint_checked
+        )
 
     try:
         raw = path.read_bytes()
     except OSError as exc:
-        return ChainStatus(False, 0, GENESIS_HASH,
-                           tuple(errors + [f"log file is unreadable: {exc}"]), checkpoint_checked)
+        return ChainStatus(
+            False,
+            0,
+            GENESIS_HASH,
+            tuple(errors + [f"log file is unreadable: {exc}"]),
+            checkpoint_checked,
+        )
 
     if len(raw) > _MAX_LOG_BYTES:
         errors.append("log file exceeds the size limit")
@@ -198,7 +218,7 @@ def verify_chain(
     lines = raw.split(b"\n")[:-1] if raw.endswith(b"\n") else [ln for ln in raw.split(b"\n") if ln]
 
     expected_prev = GENESIS_HASH
-    anchor_hash_at: Optional[str] = None
+    anchor_hash_at: str | None = None
     for index, line in enumerate(lines, start=1):
         if len(line) > _MAX_ENTRY_BYTES:
             errors.append(f"line {index}: entry exceeds the size limit")
@@ -232,15 +252,20 @@ def verify_chain(
         if entry["version"] != FORMAT_VERSION:
             errors.append(f"line {index}: unsupported entry version {entry['version']!r}")
         if entry["algorithm_id"] != DEFAULT_ALGORITHM_ID:
-            errors.append(
-                f"line {index}: unsupported entry algorithm {entry['algorithm_id']!r}")
+            errors.append(f"line {index}: unsupported entry algorithm {entry['algorithm_id']!r}")
         if not isinstance(entry["key_id"], str) or entry["key_id"] != entry_key_id:
             errors.append(f"line {index}: entry key id does not match the verifying key")
         try:
             computed = _entry_hash(
                 key,
-                _entry_body(entry["seq"], entry["timestamp"], entry["event"],
-                            entry["data"], entry["prev_hash"], entry_key_id),
+                _entry_body(
+                    entry["seq"],
+                    entry["timestamp"],
+                    entry["event"],
+                    entry["data"],
+                    entry["prev_hash"],
+                    entry_key_id,
+                ),
             )
         except CanonicalizationError:
             errors.append(f"line {index}: entry data is not canonicalisable")
@@ -277,12 +302,13 @@ class AuditChain:
         log_path: os.PathLike | str,
         key: bytes,
         *,
-        checkpoint_path: Optional[os.PathLike | str] = None,
+        checkpoint_path: os.PathLike | str | None = None,
     ):
         self._key = _validate_key(key)
         self.log_path = Path(log_path)
         self.checkpoint_path = (
-            Path(checkpoint_path) if checkpoint_path is not None
+            Path(checkpoint_path)
+            if checkpoint_path is not None
             else Path(str(self.log_path) + ".checkpoint")
         )
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -300,8 +326,7 @@ class AuditChain:
         status = verify_chain(self.log_path, self._key, checkpoint_path=checkpoint)
         if not status.ok:
             raise ChainIntegrityError(
-                "refusing to append to a log that does not verify: "
-                + "; ".join(status.errors)
+                "refusing to append to a log that does not verify: " + "; ".join(status.errors)
             )
         return status.count, status.head_hash
 
@@ -363,14 +388,14 @@ class AuditChain:
             "hmac": _checkpoint_hmac(self._key, payload),
         }
 
-    def write_checkpoint(self, out_path: Optional[os.PathLike | str] = None) -> Path:
+    def write_checkpoint(self, out_path: os.PathLike | str | None = None) -> Path:
         """Write the checkpoint atomically. ``out_path`` exports it elsewhere."""
         target = Path(out_path) if out_path is not None else self.checkpoint_path
         blob = canonical_bytes(self.checkpoint_document()) + b"\n"
         _atomic_write(target, blob)
         return target
 
-    def verify(self, *, checkpoint_path: Optional[os.PathLike | str] = None) -> ChainStatus:
+    def verify(self, *, checkpoint_path: os.PathLike | str | None = None) -> ChainStatus:
         """Verify this chain against a checkpoint (defaults to its own)."""
         target = self.checkpoint_path if checkpoint_path is None else checkpoint_path
         return verify_chain(self.log_path, self._key, checkpoint_path=target)

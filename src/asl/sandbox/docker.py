@@ -1,8 +1,9 @@
-import subprocess
 import os
+import subprocess
 from pathlib import Path
 
 from asl.state import get_state_dir
+
 
 class SandboxGuardError(Exception):
     pass
@@ -15,11 +16,12 @@ def check_mount_overlap(workdir: str) -> None:
     Also implements Windows-specific Docker mount guards.
     """
     from asl.policy.sanitize import SecuritySanitizer
+
     work_canon = SecuritySanitizer.canonicalize_path(workdir)
     work_resolved = Path(work_canon)
 
     # 1. Windows specific guards
-    if os.name == 'nt':
+    if os.name == "nt":
         # Reject Docker named pipe
         if "pipe" in work_canon.lower() and "docker_engine" in work_canon.lower():
             raise SandboxGuardError("REFUSED: Cannot mount Docker named pipe.")
@@ -35,12 +37,16 @@ def check_mount_overlap(workdir: str) -> None:
         # Reject User Profile
         user_profile = Path(os.environ.get("USERPROFILE", "C:\\Users\\Default")).resolve()
         try:
-            if work_resolved == user_profile or work_resolved.relative_to(user_profile) == Path('.'):
+            if work_resolved == user_profile or work_resolved.relative_to(user_profile) == Path(
+                "."
+            ):
                 raise SandboxGuardError("REFUSED: Cannot mount user profile directory.")
         except ValueError:
             try:
                 if user_profile.relative_to(work_resolved):
-                    raise SandboxGuardError("REFUSED: Cannot mount parent of user profile directory.")
+                    raise SandboxGuardError(
+                        "REFUSED: Cannot mount parent of user profile directory."
+                    )
             except ValueError:
                 pass
 
@@ -76,7 +82,9 @@ class DockerSandbox:
     """
 
     @staticmethod
-    def run_tool_command(image: str, command: str, workdir: str = None, egress_allowed: bool = False) -> str:
+    def run_tool_command(
+        image: str, command: str, workdir: str = None, egress_allowed: bool = False
+    ) -> str:
         """
         Executes a command inside the sandbox and returns stdout/stderr.
         Uses subprocess to call docker CLI directly to avoid complex python-docker bindings.
@@ -89,20 +97,30 @@ class DockerSandbox:
         # Base constraints
         network_mode = "asl_internal" if egress_allowed else "none"
         docker_cmd = [
-            "docker", "run", "--rm",
-            "--network", network_mode,      # 'none' or internal proxy network
-            "--read-only",                  # Cannot modify base OS
-            "--user", "1000:1000",          # Non-root user
-            "--memory", "512m",             # Hard memory cap
-            "--cpus", "0.5"                 # Hard CPU cap
+            "docker",
+            "run",
+            "--rm",
+            "--network",
+            network_mode,  # 'none' or internal proxy network
+            "--read-only",  # Cannot modify base OS
+            "--user",
+            "1000:1000",  # Non-root user
+            "--memory",
+            "512m",  # Hard memory cap
+            "--cpus",
+            "0.5",  # Hard CPU cap
         ]
 
         if egress_allowed:
             # Route traffic through the egress proxy container
-            docker_cmd.extend([
-                "--env", "HTTP_PROXY=http://asl-egress-proxy:8080",
-                "--env", "HTTPS_PROXY=http://asl-egress-proxy:8080"
-            ])
+            docker_cmd.extend(
+                [
+                    "--env",
+                    "HTTP_PROXY=http://asl-egress-proxy:8080",
+                    "--env",
+                    "HTTPS_PROXY=http://asl-egress-proxy:8080",
+                ]
+            )
 
         # User-provided configs validation (currently only workdir, but extending for future config params)
         insecure_patterns = ["docker.sock", "--privileged", "--network host", "host", "--cap-add"]
@@ -110,21 +128,13 @@ class DockerSandbox:
             for bad in insecure_patterns:
                 if bad in workdir.lower():
                     raise SandboxGuardError(f"REFUSED: Insecure sandbox config requested: {bad}")
-            docker_cmd.extend([
-                "-v", f"{workdir}:/workspace",
-                "-w", "/workspace"
-            ])
+            docker_cmd.extend(["-v", f"{workdir}:/workspace", "-w", "/workspace"])
 
         docker_cmd.append(image)
         docker_cmd.extend(["sh", "-c", command])
 
         try:
-            result = subprocess.run(
-                docker_cmd,
-                capture_output=True,
-                text=True,
-                timeout=30
-            )
+            result = subprocess.run(docker_cmd, capture_output=True, text=True, timeout=30)
 
             output = result.stdout
             if result.stderr:
@@ -147,13 +157,15 @@ class LocalExecutor:
     Requires --unsafe-local flag (ASL_UNSAFE_LOCAL=true).
     Reports are marked UNSAFE when this executor is used.
     """
+
     _used = False
 
     @classmethod
     def run_tool_command(cls, command: str) -> str:
         from asl.config import get_config
+
         config = get_config()
-        if not getattr(config, 'unsafe_local', False):
+        if not getattr(config, "unsafe_local", False):
             raise RuntimeError(
                 "Local executor requires --unsafe-local flag (ASL_UNSAFE_LOCAL=true). "
                 "Docker is the default executor. Use local execution only for development."
@@ -166,9 +178,7 @@ class LocalExecutor:
             # UNSAFE in the report. The argv form is not an option here.
             # nosemgrep
             result = subprocess.run(  # nosec B602 - gated behind --unsafe-local
-                command,
-                shell=True,
-                capture_output=True, text=True, timeout=30
+                command, shell=True, capture_output=True, text=True, timeout=30
             )
             return result.stdout + (f"\nSTDERR:\n{result.stderr}" if result.stderr else "")
         except Exception as e:

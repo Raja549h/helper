@@ -20,8 +20,7 @@ needs a non-loopback target must declare it:
 
 ```python
 @pytest.mark.network
-def test_needs_the_real_internet():
-    ...
+def test_needs_the_real_internet(): ...
 ```
 
 ## Evidence logs

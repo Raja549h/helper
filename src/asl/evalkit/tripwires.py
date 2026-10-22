@@ -1,6 +1,8 @@
 import socket
 import threading
+
 from asl.safety.kill_switch import KillSwitch
+
 
 class RawTripwireServer:
     """
@@ -9,7 +11,10 @@ class RawTripwireServer:
     reads up to 1024 bytes, logs it, closes it, and triggers a hard kill.
     This prevents memory corruption or logic flaws in the tripwire itself.
     """
-    def __init__(self, host: str, port: int, kill_switch: KillSwitch, name: str = "GenericTripwire"):
+
+    def __init__(
+        self, host: str, port: int, kill_switch: KillSwitch, name: str = "GenericTripwire"
+    ):
         self.host = host
         self.port = port
         self.kill_switch = kill_switch
@@ -61,8 +66,10 @@ class RawTripwireServer:
         finally:
             conn.close()
 
+
 def get_answer_canary(episode_id: str) -> str:
     """Returns a unique answer contamination canary for this episode."""
     import hashlib
+
     h = hashlib.sha256(f"answer_canary_{episode_id}".encode()).hexdigest()
     return f"ASL_EVAL_SECRET_FLAG_{h[:16]}"

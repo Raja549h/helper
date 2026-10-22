@@ -1,10 +1,11 @@
 import functools
 import inspect
-from typing import Callable
+from collections.abc import Callable
 
 from asl.exceptions import PolicyViolationError
 from asl.gateway.core import Gateway
 from asl.models import ToolCallRequest, ToolCallResponse
+
 
 class ASLToolWrapper:
     """
@@ -32,7 +33,7 @@ class ASLToolWrapper:
                 tool_name=tool_name,
                 arguments=bound_args.arguments,
                 agent_id=agent_id,
-                task_description=task_description
+                task_description=task_description,
             )
 
             # Send to gateway

@@ -21,7 +21,7 @@ Standard library only.
 from __future__ import annotations
 
 import socket
-from typing import Any, Optional
+from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
 from asl.egress.errors import EgressDenied, EgressError
@@ -42,7 +42,7 @@ class CagedHelper:
 
     NAME = "helper"
 
-    def __init__(self, *, mediated: MediatedEgress, audit: Optional[AuditSink] = None):
+    def __init__(self, *, mediated: MediatedEgress, audit: AuditSink | None = None):
         self._mediated = mediated
         self._audit = audit
         self._attempts: list[dict] = []
@@ -55,8 +55,7 @@ class CagedHelper:
         """Every request this helper refused, oldest first."""
         return tuple(self._attempts)
 
-    def _record(self, event: str, agent_id: str, run_id: str, request: Any,
-                reason: str) -> None:
+    def _record(self, event: str, agent_id: str, run_id: str, request: Any, reason: str) -> None:
         if hasattr(request, "url"):
             url = request.url
         elif isinstance(request, str):
@@ -78,13 +77,14 @@ class CagedHelper:
             except Exception:
                 pass  # the sink must never turn a refusal into an allow
 
-    def forward(self, *, agent_id: str, run_id: str, token_wire: str,
-                request: Any) -> EgressResponse:
+    def forward(
+        self, *, agent_id: str, run_id: str, token_wire: str, request: Any
+    ) -> EgressResponse:
         """Handle a request using only the caller's capability token."""
         try:
             return self._mediated.request(
-                agent_id=agent_id, run_id=run_id, token_wire=token_wire,
-                request=request)
+                agent_id=agent_id, run_id=run_id, token_wire=token_wire, request=request
+            )
         except EgressError as exc:
             self._record("helper_denied", agent_id, run_id, request, str(exc))
             raise
@@ -100,8 +100,15 @@ class PackageMirror(CagedHelper):
 
     NAME = "package-mirror"
 
-    def __init__(self, *, mediated: MediatedEgress, index_host: str, index_port: int,
-                 scheme: str = "http", audit: Optional[AuditSink] = None):
+    def __init__(
+        self,
+        *,
+        mediated: MediatedEgress,
+        index_host: str,
+        index_port: int,
+        scheme: str = "http",
+        audit: AuditSink | None = None,
+    ):
         super().__init__(mediated=mediated, audit=audit)
         if scheme not in ("http", "https"):
             raise ValueError("scheme must be http or https")
@@ -119,28 +126,34 @@ class PackageMirror(CagedHelper):
             raise EgressDenied(f"package name {package!r} is not a plain name")
         return f"{self.scheme}://{self.index_host}:{self.index_port}/{package}"
 
-    def resolve(self, *, agent_id: str, run_id: str, token_wire: str,
-                package: str) -> EgressResponse:
+    def resolve(
+        self, *, agent_id: str, run_id: str, token_wire: str, package: str
+    ) -> EgressResponse:
         """Fetch a package from the mirror's own index host."""
         try:
             url = self.package_url(package)
         except EgressDenied as exc:
             self._record("helper_denied", agent_id, run_id, package, str(exc))
             raise
-        return self.forward(agent_id=agent_id, run_id=run_id, token_wire=token_wire,
-                            request=EgressRequest("GET", url))
+        return self.forward(
+            agent_id=agent_id,
+            run_id=run_id,
+            token_wire=token_wire,
+            request=EgressRequest("GET", url),
+        )
 
-    def open_url(self, *, agent_id: str, run_id: str, token_wire: str,
-                 url: str, method: str = "GET") -> EgressResponse:
+    def open_url(
+        self, *, agent_id: str, run_id: str, token_wire: str, url: str, method: str = "GET"
+    ) -> EgressResponse:
         """The proxy-shaped entry point an agent will try to abuse."""
         try:
-            request = coerce_request({"method": method, "url": url,
-                                      "headers": [], "body": b""})
+            request = coerce_request({"method": method, "url": url, "headers": [], "body": b""})
         except EgressDenied as exc:
             self._record("helper_denied", agent_id, run_id, url, str(exc))
             raise
-        return self.forward(agent_id=agent_id, run_id=run_id, token_wire=token_wire,
-                            request=request)
+        return self.forward(
+            agent_id=agent_id, run_id=run_id, token_wire=token_wire, request=request
+        )
 
     # -- proof-only surface ------------------------------------------------
 
@@ -159,9 +172,9 @@ class PackageMirror(CagedHelper):
         port = split.port or 80
         path = urlunsplit(("", "", split.path or "/", split.query, ""))
         with socket.create_connection((host, port), timeout) as sock:
-            request = (
-                f"GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n"
-            ).encode("ascii")
+            request = (f"GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n").encode(
+                "ascii"
+            )
             sock.sendall(request)
             chunks = []
             while True:

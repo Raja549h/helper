@@ -1,10 +1,11 @@
 import json
 import logging
-from typing import Dict, Any
+from typing import Any
 
 from asl.adapters.base import AuditSink
 
 logger = logging.getLogger(__name__)
+
 
 class OTelAuditSink(AuditSink):
     """
@@ -12,6 +13,7 @@ class OTelAuditSink(AuditSink):
     Exports ASL security events and policy decisions to SIEM/Observability
     platforms (Datadog, Splunk, Elastic) via OTLP gRPC/HTTP.
     """
+
     def __init__(self, endpoint: str, service_name: str = "asl-gateway"):
         self.enabled = False
         self._trace = None
@@ -19,9 +21,9 @@ class OTelAuditSink(AuditSink):
         try:
             from opentelemetry import trace
             from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
+            from opentelemetry.sdk.resources import Resource
             from opentelemetry.sdk.trace import TracerProvider
             from opentelemetry.sdk.trace.export import BatchSpanProcessor
-            from opentelemetry.sdk.resources import Resource
 
             resource = Resource.create({"service.name": service_name})
             provider = TracerProvider(resource=resource)
@@ -38,7 +40,7 @@ class OTelAuditSink(AuditSink):
             logger.warning("opentelemetry SDK not installed. OTelAuditSink will no-op.")
             self.enabled = False
 
-    async def log_event(self, tenant_id: str, event_type: str, payload: Dict[str, Any]):
+    async def log_event(self, tenant_id: str, event_type: str, payload: dict[str, Any]):
         if not self.enabled:
             return
 

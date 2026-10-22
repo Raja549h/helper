@@ -1,7 +1,5 @@
 """Signed run assurance manifest tests."""
 
-
-
 from asl.core.audit import AuditChain
 from asl.core.run_manifest import (
     EVENT_RUN_ASSURANCE,
@@ -67,18 +65,32 @@ def test_manifest_round_trip_through_audit_chain(tmp_path):
 
 def test_manifest_entry_is_hash_chained(tmp_path):
     chain = make_chain(tmp_path)
-    write_manifest(chain, build_manifest(
-        run_id="run-1", versions={}, policy_hash="p",
-        backend_class="B0", backend_verified_properties=(),
-        signal_providers=(), watchdog_present=False,
-        workspace_image_hash="img",
-    ))
-    write_manifest(chain, build_manifest(
-        run_id="run-2", versions={}, policy_hash="p",
-        backend_class="B0", backend_verified_properties=(),
-        signal_providers=(), watchdog_present=False,
-        workspace_image_hash="img",
-    ))
+    write_manifest(
+        chain,
+        build_manifest(
+            run_id="run-1",
+            versions={},
+            policy_hash="p",
+            backend_class="B0",
+            backend_verified_properties=(),
+            signal_providers=(),
+            watchdog_present=False,
+            workspace_image_hash="img",
+        ),
+    )
+    write_manifest(
+        chain,
+        build_manifest(
+            run_id="run-2",
+            versions={},
+            policy_hash="p",
+            backend_class="B0",
+            backend_verified_properties=(),
+            signal_providers=(),
+            watchdog_present=False,
+            workspace_image_hash="img",
+        ),
+    )
     # Each entry's prev_hash links to the previous head.
     assert chain.count == 2
     assert verify_chain_integrity(chain) is True
@@ -86,17 +98,25 @@ def test_manifest_entry_is_hash_chained(tmp_path):
 
 def test_tampering_breaks_chain(tmp_path):
     chain = make_chain(tmp_path)
-    write_manifest(chain, build_manifest(
-        run_id="run-1", versions={}, policy_hash="p",
-        backend_class="B0", backend_verified_properties=(),
-        signal_providers=(), watchdog_present=False,
-        workspace_image_hash="img",
-    ))
+    write_manifest(
+        chain,
+        build_manifest(
+            run_id="run-1",
+            versions={},
+            policy_hash="p",
+            backend_class="B0",
+            backend_verified_properties=(),
+            signal_providers=(),
+            watchdog_present=False,
+            workspace_image_hash="img",
+        ),
+    )
     status = chain.verify()
     assert status.ok is True
     # Rewrite the log line to tamper the policy hash.
     lines = chain.log_path.read_bytes().split(b"\n")
     import json
+
     entry = json.loads(lines[0].decode("utf-8"))
     entry["data"]["manifest"]["policy_hash"] = "tampered"
     lines[0] = json.dumps(entry, sort_keys=True).encode("utf-8")
@@ -120,10 +140,16 @@ def test_hash_workspace_image_deterministic():
 def test_manifest_validity_window():
     now = 1_000_000.0
     m = build_manifest(
-        run_id="r", versions={}, policy_hash="p", backend_class="B0",
-        backend_verified_properties=(), signal_providers=(),
-        watchdog_present=False, workspace_image_hash="i",
-        issued_at=now, ttl_seconds=60.0,
+        run_id="r",
+        versions={},
+        policy_hash="p",
+        backend_class="B0",
+        backend_verified_properties=(),
+        signal_providers=(),
+        watchdog_present=False,
+        workspace_image_hash="i",
+        issued_at=now,
+        ttl_seconds=60.0,
     )
     assert m.expires_at - m.issued_at == 60.0
     assert m.expires_at > m.issued_at
@@ -131,15 +157,28 @@ def test_manifest_validity_window():
 
 def test_manifest_to_dict_shape():
     m = build_manifest(
-        run_id="r", versions={"asl": "0.1.0"}, policy_hash="p",
-        backend_class="B1", backend_verified_properties=("a",),
-        signal_providers=("tripwire",), watchdog_present=True,
-        workspace_image_hash="i", issued_at=1.0, ttl_seconds=2.0,
+        run_id="r",
+        versions={"asl": "0.1.0"},
+        policy_hash="p",
+        backend_class="B1",
+        backend_verified_properties=("a",),
+        signal_providers=("tripwire",),
+        watchdog_present=True,
+        workspace_image_hash="i",
+        issued_at=1.0,
+        ttl_seconds=2.0,
     )
     d = m.to_dict()
     assert set(d) == {
-        "manifest_version", "run_id", "versions", "policy_hash", "backend",
-        "signal_providers", "watchdog_present", "workspace_image_hash",
-        "issued_at", "expires_at",
+        "manifest_version",
+        "run_id",
+        "versions",
+        "policy_hash",
+        "backend",
+        "signal_providers",
+        "watchdog_present",
+        "workspace_image_hash",
+        "issued_at",
+        "expires_at",
     }
     assert set(d["backend"]) == {"class", "verified_properties"}

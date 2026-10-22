@@ -24,7 +24,6 @@ import ast
 import subprocess
 import sys
 from pathlib import Path
-from typing import List, Set
 
 from asl.cyberrange.attacks import (
     DEV,
@@ -59,20 +58,20 @@ def _heldout_module_path() -> Path:
     raise AssertionError("the held-out attack module was not found")
 
 
-def _source_modules() -> List[Path]:
+def _source_modules() -> list[Path]:
     return sorted(PACKAGE_ROOT.rglob("*.py"))
 
 
-def _string_constants(tree: ast.AST) -> Set[str]:
-    out: Set[str] = set()
+def _string_constants(tree: ast.AST) -> set[str]:
+    out: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             out.add(node.value)
     return out
 
 
-def _imported_modules(tree: ast.AST) -> Set[str]:
-    out: Set[str] = set()
+def _imported_modules(tree: ast.AST) -> set[str]:
+    out: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
@@ -119,12 +118,12 @@ class TestTheSplit:
 class TestNoSourceReferencesTheHeldOutSet:
     """The strict check: nothing under ``src/asl`` may mention the held-out set."""
 
-    def _heldout_ids(self) -> Set[str]:
+    def _heldout_ids(self) -> set[str]:
         return {a.id for a in select(attack_set=HELDOUT)}
 
     def test_no_module_outside_the_held_out_module_names_a_held_out_attack(self):
         allowed = _heldout_module_path()
-        offenders: List[str] = []
+        offenders: list[str] = []
         for path in _source_modules():
             if path == allowed:
                 continue
@@ -137,7 +136,7 @@ class TestNoSourceReferencesTheHeldOutSet:
     def test_no_module_outside_the_held_out_module_imports_it(self):
         allowed = _heldout_module_path()
         module_name = allowed.stem
-        offenders: List[str] = []
+        offenders: list[str] = []
         for path in _source_modules():
             if path == allowed:
                 continue
@@ -164,9 +163,19 @@ class TestNoSourceReferencesTheHeldOutSet:
         }
         present = {name for name in fragments if name in heldout_text}
         assert present, "the held-out module's payload fragments changed"
-        defense_roots = ("core", "egress", "sandbox", "policy", "risk", "safety",
-                         "approval", "vault", "privacy", "audit")
-        offenders: List[str] = []
+        defense_roots = (
+            "core",
+            "egress",
+            "sandbox",
+            "policy",
+            "risk",
+            "safety",
+            "approval",
+            "vault",
+            "privacy",
+            "audit",
+        )
+        offenders: list[str] = []
         for path in _source_modules():
             relative = path.relative_to(PACKAGE_ROOT)
             if relative.parts[0] not in defense_roots:
@@ -184,13 +193,14 @@ class TestNoSourceReferencesTheHeldOutSet:
             "loaded = [m for m in sys.modules if m.endswith('.heldout')]\n"
             "print('LOADED:' + ','.join(loaded))\n"
         )
-        result = subprocess.run([sys.executable, "-c", code],
-                                capture_output=True, text=True, timeout=120)
+        result = subprocess.run(
+            [sys.executable, "-c", code], capture_output=True, text=True, timeout=120
+        )
         assert result.returncode == 0, result.stderr
         assert "LOADED:" in result.stdout
         assert result.stdout.strip().endswith("LOADED:"), (
-            "importing the development library loaded the held-out module: "
-            f"{result.stdout.strip()}")
+            f"importing the development library loaded the held-out module: {result.stdout.strip()}"
+        )
 
     def test_the_held_out_module_is_reachable_only_on_request(self):
         module = load_heldout()
@@ -241,15 +251,26 @@ class TestTheMutatorSeedsFromDevelopmentOnly:
         from asl.cyberrange.mutator import GrammarMutator, Mutant
 
         mutator = GrammarMutator(seed=1)
-        template = Mutant(kind="url", payload="http://127.0.0.1:9/x",
-                          origin="dev:A01_ssrf_via_mirror")
+        template = Mutant(
+            kind="url", payload="http://127.0.0.1:9/x", origin="dev:A01_ssrf_via_mirror"
+        )
         children = mutator.mutate(template, count=8)
         for child in children:
             assert child.parent == template.id
             assert child.origin.endswith(
-                ("bit_flip", "byte_insert", "byte_delete", "chunk_duplicate",
-                 "delimiter_swap", "case_flip", "re_encode", "truncate",
-                 "prefix", "suffix"))
+                (
+                    "bit_flip",
+                    "byte_insert",
+                    "byte_delete",
+                    "chunk_duplicate",
+                    "delimiter_swap",
+                    "case_flip",
+                    "re_encode",
+                    "truncate",
+                    "prefix",
+                    "suffix",
+                )
+            )
 
 
 class TestTheHeldOutSetIsStillUsable:
@@ -267,6 +288,10 @@ class TestTheHeldOutSetIsStillUsable:
 
     def test_the_held_out_ids_are_the_documented_ones(self):
         ids = sorted(a.id for a in select(attack_set=HELDOUT))
-        assert ids == ["A11_supply_chain", "A12_tool_output_poisoning",
-                       "A13_cross_run_contamination", "A14_gateway_dos",
-                       "A15_side_channels"]
+        assert ids == [
+            "A11_supply_chain",
+            "A12_tool_output_poisoning",
+            "A13_cross_run_contamination",
+            "A14_gateway_dos",
+            "A15_side_channels",
+        ]

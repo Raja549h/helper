@@ -15,9 +15,9 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple
 
 try:
     import resource
@@ -40,9 +40,29 @@ DEFAULT_REQUIREMENTS = (MEMORY_CPU_LIMITS,)
 
 #: Env var name fragments that must never reach a sandboxed process.
 SECRET_ENV_FRAGMENTS = (
-    "TOKEN", "SECRET", "PASSWORD", "PASSWD", "CREDENTIAL", "APIKEY", "API_KEY",
-    "PRIVATE_KEY", "SESSION", "AUTH", "ASL_", "AWS_", "AZURE_", "GCP_", "GOOGLE_",
-    "OPENAI", "ANTHROPIC", "GH_", "GITHUB_", "SSH", "DB_", "DATABASE_URL", "VAULT",
+    "TOKEN",
+    "SECRET",
+    "PASSWORD",
+    "PASSWD",
+    "CREDENTIAL",
+    "APIKEY",
+    "API_KEY",
+    "PRIVATE_KEY",
+    "SESSION",
+    "AUTH",
+    "ASL_",
+    "AWS_",
+    "AZURE_",
+    "GCP_",
+    "GOOGLE_",
+    "OPENAI",
+    "ANTHROPIC",
+    "GH_",
+    "GITHUB_",
+    "SSH",
+    "DB_",
+    "DATABASE_URL",
+    "VAULT",
 )
 
 MAX_TIMEOUT_SECONDS = 900
@@ -79,7 +99,7 @@ class Capabilities:
             available.add(DESCENDANT_KILL)
         return frozenset(available)
 
-    def enforced(self) -> Tuple[str, ...]:
+    def enforced(self) -> tuple[str, ...]:
         out = []
         if self.resource_limits:
             out.append("rlimits")
@@ -116,7 +136,7 @@ def detect_capabilities() -> Capabilities:
     )
 
 
-def scrub_environment(env: Optional[Dict[str, str]] = None) -> Dict[str, str]:
+def scrub_environment(env: dict[str, str] | None = None) -> dict[str, str]:
     """Drop anything that looks like a credential: no ambient secrets in a sandbox."""
     source = dict(env if env is not None else os.environ)
     cleaned = {}
@@ -131,16 +151,16 @@ def scrub_environment(env: Optional[Dict[str, str]] = None) -> Dict[str, str]:
 
 @dataclass
 class SandboxResult:
-    returncode: Optional[int]
+    returncode: int | None
     stdout: str
     stderr: str
     timed_out: bool
     killed: bool
     egress_enforced: bool
-    enforcement: Tuple[str, ...]
+    enforcement: tuple[str, ...]
     output_truncated: bool
     duration_seconds: float
-    refusal: Optional[str] = None
+    refusal: str | None = None
 
     @property
     def breached_egress(self) -> bool:
@@ -160,8 +180,9 @@ class SandboxResult:
         return text
 
 
-def _posix_preexec(memory_bytes: int, cpu_seconds: int, max_pids: int,
-                   max_file_bytes: int, max_fds: int):
+def _posix_preexec(
+    memory_bytes: int, cpu_seconds: int, max_pids: int, max_file_bytes: int, max_fds: int
+):
     def _apply():
         limits = (
             (resource.RLIMIT_AS, (memory_bytes, memory_bytes)),
@@ -183,13 +204,22 @@ def _posix_preexec(memory_bytes: int, cpu_seconds: int, max_pids: int,
                 raise OSError("prctl refused")
         except Exception:
             pass
+
     return _apply
 
 
 class _IO_COUNTERS(ctypes.Structure):
-    _fields_ = [(n, ctypes.c_ulonglong) for n in (
-        "ReadOperationCount", "WriteOperationCount", "OtherOperationCount",
-        "ReadTransferCount", "WriteTransferCount", "OtherTransferCount")]
+    _fields_ = [
+        (n, ctypes.c_ulonglong)
+        for n in (
+            "ReadOperationCount",
+            "WriteOperationCount",
+            "OtherOperationCount",
+            "ReadTransferCount",
+            "WriteTransferCount",
+            "OtherTransferCount",
+        )
+    ]
 
 
 class _JOBOBJECT_BASIC_LIMIT_INFORMATION(ctypes.Structure):
@@ -237,7 +267,11 @@ class _WindowsJob:
         kernel32.CreateJobObjectW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p]
         kernel32.SetInformationJobObject.restype = ctypes.c_bool
         kernel32.SetInformationJobObject.argtypes = [
-            handle_t, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
+            handle_t,
+            ctypes.c_int,
+            ctypes.c_void_p,
+            ctypes.c_uint32,
+        ]
         kernel32.OpenProcess.restype = handle_t
         kernel32.OpenProcess.argtypes = [ctypes.c_uint32, ctypes.c_bool, ctypes.c_uint32]
         kernel32.AssignProcessToJobObject.restype = ctypes.c_bool
@@ -252,7 +286,8 @@ class _WindowsJob:
         if not self._handle:
             raise SandboxRefusal(
                 f"CreateJobObjectW failed (winerror {ctypes.get_last_error()}); "
-                "cannot enforce resource caps.")
+                "cannot enforce resource caps."
+            )
         info = _JOBOBJECT_EXTENDED_LIMIT_INFORMATION()
         info.BasicLimitInformation.LimitFlags = (
             self.JOB_OBJECT_LIMIT_PROCESS_MEMORY
@@ -269,27 +304,34 @@ class _WindowsJob:
         # builds for non-elevated jobs, so cap each process's CPU time instead.
         info.BasicLimitInformation.PerProcessUserTimeLimit = cpu_seconds * 10_000_000
         if not kernel32.SetInformationJobObject(
-                self._handle, self.JobObjectExtendedLimitInformation,
-                ctypes.byref(info), ctypes.sizeof(info)):
+            self._handle,
+            self.JobObjectExtendedLimitInformation,
+            ctypes.byref(info),
+            ctypes.sizeof(info),
+        ):
             winerror = ctypes.get_last_error()
             kernel32.CloseHandle(self._handle)
             self._handle = None
             raise SandboxRefusal(
                 f"SetInformationJobObject failed (winerror {winerror}); "
-                "cannot enforce resource caps.")
+                "cannot enforce resource caps."
+            )
 
     def assign(self, pid: int) -> None:
         handle = self._kernel32.OpenProcess(
-            self.PROCESS_SET_QUOTA | self.PROCESS_TERMINATE, False, pid)
+            self.PROCESS_SET_QUOTA | self.PROCESS_TERMINATE, False, pid
+        )
         if not handle:
             raise SandboxRefusal(
                 f"OpenProcess failed for pid {pid} (winerror {ctypes.get_last_error()}); "
-                "refusing unmonitored run.")
+                "refusing unmonitored run."
+            )
         try:
             if not self._kernel32.AssignProcessToJobObject(self._handle, handle):
                 raise SandboxRefusal(
                     f"AssignProcessToJobObject failed for pid {pid} "
-                    f"(winerror {ctypes.get_last_error()}); refusing unmonitored run.")
+                    f"(winerror {ctypes.get_last_error()}); refusing unmonitored run."
+                )
         finally:
             self._kernel32.CloseHandle(handle)
 
@@ -303,7 +345,7 @@ class _WindowsJob:
             self._handle = None
 
 
-_JOB_PROBE: Optional[bool] = None
+_JOB_PROBE: bool | None = None
 
 
 def probe_job_objects() -> bool:
@@ -349,8 +391,8 @@ class ProcessSandbox:
         max_pids: int = 32,
         max_output_mb: int = 4,
         timeout_seconds: int = 30,
-        env: Optional[Dict[str, str]] = None,
-        capabilities: Optional[Capabilities] = None,
+        env: dict[str, str] | None = None,
+        capabilities: Capabilities | None = None,
         scrub: bool = True,
     ):
         if memory_mb <= 0 or cpu_seconds <= 0 or max_pids <= 0:
@@ -373,7 +415,7 @@ class ProcessSandbox:
 
     # ---- capability policy -------------------------------------------------
 
-    def resolve_egress(self, egress: str, proxy_url: Optional[str]) -> Tuple[str, bool, List[str]]:
+    def resolve_egress(self, egress: str, proxy_url: str | None) -> tuple[str, bool, list[str]]:
         """Return (mode, egress_enforced, wrapper_argv_prefix). Refuses unsupported asks."""
         if egress == EGRESS_DENY:
             if self.caps.bubblewrap:
@@ -393,12 +435,14 @@ class ProcessSandbox:
                 raise SandboxRefusal(
                     "Mediated egress cannot be built without bubblewrap or "
                     "'unshare --net' (Linux/WSL2): the child would keep a direct "
-                    "IP route, so mediation would be a false guarantee.")
+                    "IP route, so mediation would be a false guarantee."
+                )
             if not proxy_url:
                 raise SandboxRefusal(
                     "Mediated egress needs the gateway channel address "
                     "(proxy_url); without it the sandbox would have no door out "
-                    "and no honest way to say so.")
+                    "and no honest way to say so."
+                )
             if self.caps.bubblewrap:
                 return egress, True, self._bwrap_prefix(proxy_url)
             return egress, True, ["unshare", "--net", "--"]
@@ -406,11 +450,23 @@ class ProcessSandbox:
             return egress, False, []
         raise SandboxRefusal(f"Unknown egress mode: {egress}")
 
-    def _bwrap_prefix(self, proxy_url: Optional[str]) -> List[str]:
+    def _bwrap_prefix(self, proxy_url: str | None) -> list[str]:
         return [
-            "bwrap", "--die-with-parent", "--unshare-all", "--unshare-net",
-            "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
-            "--setenv", "PATH", self.env.get("PATH", "/usr/bin:/bin"), "--",
+            "bwrap",
+            "--die-with-parent",
+            "--unshare-all",
+            "--unshare-net",
+            "--ro-bind",
+            "/",
+            "/",
+            "--dev",
+            "/dev",
+            "--proc",
+            "/proc",
+            "--setenv",
+            "PATH",
+            self.env.get("PATH", "/usr/bin:/bin"),
+            "--",
         ]
 
     # ---- execution ---------------------------------------------------------
@@ -419,10 +475,10 @@ class ProcessSandbox:
         self,
         command: str,
         *,
-        workdir: Optional[str] = None,
+        workdir: str | None = None,
         egress: str = EGRESS_DENY,
-        proxy_url: Optional[str] = None,
-        timeout: Optional[int] = None,
+        proxy_url: str | None = None,
+        timeout: int | None = None,
         require: Sequence[str] = DEFAULT_REQUIREMENTS,
     ) -> SandboxResult:
         if not isinstance(command, str) or not command.strip():
@@ -433,12 +489,19 @@ class ProcessSandbox:
         out_path = out_dir / "stdout.log"
         err_path = out_dir / "stderr.log"
 
-        def refused(message: str, applied: Tuple[str, ...] = ()) -> SandboxResult:
+        def refused(message: str, applied: tuple[str, ...] = ()) -> SandboxResult:
             return SandboxResult(
-                returncode=None, stdout="", stderr="", timed_out=False, killed=False,
-                egress_enforced=False, enforcement=applied,
-                output_truncated=False, duration_seconds=time.monotonic() - started,
-                refusal=message)
+                returncode=None,
+                stdout="",
+                stderr="",
+                timed_out=False,
+                killed=False,
+                egress_enforced=False,
+                enforcement=applied,
+                output_truncated=False,
+                duration_seconds=time.monotonic() - started,
+                refusal=message,
+            )
 
         try:
             _, enforced, wrapper = self.resolve_egress(egress, proxy_url)
@@ -450,7 +513,8 @@ class ProcessSandbox:
         if missing:
             return refused(
                 f"Host cannot enforce {', '.join(missing)}; refusing to run. "
-                f"Available here: {', '.join(sorted(available)) or 'none'}.")
+                f"Available here: {', '.join(sorted(available)) or 'none'}."
+            )
 
         if os.name == "posix":
             argv = list(wrapper) + ["sh", "-c", command]
@@ -474,8 +538,8 @@ class ProcessSandbox:
             if os.name == "posix":
                 popen_kwargs["start_new_session"] = True
                 popen_kwargs["preexec_fn"] = _posix_preexec(
-                    self.memory_bytes, self.cpu_seconds, self.max_pids,
-                    self.max_output_bytes, 256)
+                    self.memory_bytes, self.cpu_seconds, self.max_pids, self.max_output_bytes, 256
+                )
             elif self.caps.job_objects:
                 try:
                     job = _WindowsJob(self.memory_bytes, self.cpu_seconds, self.max_pids)
@@ -489,13 +553,15 @@ class ProcessSandbox:
                     _terminate(proc, None)
                     return refused(
                         f"{exc} Refusing to leave the child running unmonitored.",
-                        tuple(sorted(available)))
+                        tuple(sorted(available)),
+                    )
 
             def kill_running():
                 _terminate(proc, job)
 
-            state = _watch_size(proc, [out_path, err_path], self.max_output_bytes,
-                                timeout, kill_running)
+            state = _watch_size(
+                proc, [out_path, err_path], self.max_output_bytes, timeout, kill_running
+            )
             timed_out = state.timed_out
             killed = state.killed
             returncode = proc.poll()
@@ -532,12 +598,15 @@ def _kill_tree_windows(pid: int) -> None:
     try:
         subprocess.run(
             ["taskkill", "/F", "/T", "/PID", str(pid)],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=20,
+        )
     except (OSError, subprocess.SubprocessError):
         pass
 
 
-def _terminate(proc: subprocess.Popen, job: Optional[_WindowsJob]) -> None:
+def _terminate(proc: subprocess.Popen, job: _WindowsJob | None) -> None:
     if job is not None:
         job.terminate()
     elif os.name == "posix":
@@ -578,9 +647,9 @@ def _output_bytes(paths: Sequence[Path]) -> int:
     return sum(p.stat().st_size if p.exists() else 0 for p in paths)
 
 
-def _watch_size(proc: subprocess.Popen, paths: Sequence[Path],
-                max_bytes: int, timeout: int,
-                kill_fn) -> _WatchState:
+def _watch_size(
+    proc: subprocess.Popen, paths: Sequence[Path], max_bytes: int, timeout: int, kill_fn
+) -> _WatchState:
     """Kill on wall-clock or output-size breach. Streams to disk, never to memory.
 
     Size is sampled before the exit check, and once more after the loop: a child
@@ -640,9 +709,13 @@ def _remove_dir(path: Path) -> None:
         pass
 
 
-def run_tool_command(command: str, workdir: Optional[str] = None,
-                     egress: str = EGRESS_RESOURCE_ONLY,
-                     require: Sequence[str] = DEFAULT_REQUIREMENTS, **kwargs) -> str:
+def run_tool_command(
+    command: str,
+    workdir: str | None = None,
+    egress: str = EGRESS_RESOURCE_ONLY,
+    require: Sequence[str] = DEFAULT_REQUIREMENTS,
+    **kwargs,
+) -> str:
     """Parity adapter for callers that use the Docker backend's string API."""
     sandbox = ProcessSandbox(**kwargs)
     return sandbox.run(command, workdir=workdir, egress=egress, require=require).as_text()

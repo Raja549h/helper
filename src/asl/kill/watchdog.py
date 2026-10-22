@@ -23,8 +23,8 @@ import os
 import signal
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable, Optional
 
 from asl.bounded import BoundedCallTimeout, call_with_timeout
 from asl.core.heartbeat import (
@@ -44,7 +44,7 @@ KILLED_BAD_FRAME = "killed_bad_frame"
 class FrameSource:
     """Where the watchdog reads frames from."""
 
-    def read(self, timeout: float) -> Optional[bytes]:
+    def read(self, timeout: float) -> bytes | None:
         """Return the next frame, or None if none arrived in time."""
         raise NotImplementedError  # pragma: no cover
 
@@ -61,9 +61,9 @@ class FileFrameSource(FrameSource):
 
     def __init__(self, path):
         self.path = Path(path)
-        self._last: Optional[bytes] = None
+        self._last: bytes | None = None
 
-    def read(self, timeout: float) -> Optional[bytes]:
+    def read(self, timeout: float) -> bytes | None:
         deadline = time.monotonic() + max(0.0, timeout)
         while True:
             frame = self._current_frame()
@@ -74,7 +74,7 @@ class FileFrameSource(FrameSource):
                 return None
             time.sleep(0.01)
 
-    def _current_frame(self) -> Optional[bytes]:
+    def _current_frame(self) -> bytes | None:
         try:
             size = self.path.stat().st_size
         except OSError:
@@ -105,6 +105,7 @@ class SocketFrameSource(FrameSource):
         if self._socket is not None:
             return self._socket
         import socket as socket_module
+
         if not hasattr(socket_module, "AF_UNIX"):
             raise OSError("this host has no unix socket support")
         client = socket_module.socket(socket_module.AF_UNIX, socket_module.SOCK_STREAM)
@@ -113,7 +114,7 @@ class SocketFrameSource(FrameSource):
         self._socket = client
         return client
 
-    def read(self, timeout: float) -> Optional[bytes]:
+    def read(self, timeout: float) -> bytes | None:
         deadline = time.monotonic() + max(0.0, timeout)
         while len(self._buffer) < HEARTBEAT_FRAME_SIZE:
             try:
@@ -149,10 +150,17 @@ class Watchdog:
     lost track of the run is not a watchdog.
     """
 
-    def __init__(self, key: bytes, actuator: KillActuator, source: FrameSource, *,
-                 timeout: float = 5.0, run_id: str = "run",
-                 actuator_timeout: float = 2.0,
-                 clock: Callable[[], float] = time.monotonic):
+    def __init__(
+        self,
+        key: bytes,
+        actuator: KillActuator,
+        source: FrameSource,
+        *,
+        timeout: float = 5.0,
+        run_id: str = "run",
+        actuator_timeout: float = 2.0,
+        clock: Callable[[], float] = time.monotonic,
+    ):
         if not isinstance(key, (bytes, bytearray)) or len(key) < 32:
             raise ValueError("heartbeat key must be at least 32 bytes")
         self._key = bytes(key)
@@ -162,11 +170,11 @@ class Watchdog:
         self._run_id = run_id
         self._actuator_timeout = float(actuator_timeout)
         self._clock = clock
-        self._last_counter: Optional[int] = None
+        self._last_counter: int | None = None
         self._stopped = False
-        self._actuator_error: Optional[str] = None
+        self._actuator_error: str | None = None
 
-    def last_counter(self) -> Optional[int]:
+    def last_counter(self) -> int | None:
         return self._last_counter
 
     def stopped(self) -> bool:
@@ -185,7 +193,7 @@ class Watchdog:
         self._last_counter = parsed.counter
         return OK
 
-    def run(self, *, iterations: Optional[int] = None) -> str:
+    def run(self, *, iterations: int | None = None) -> str:
         """Loop until the watchdog stops the run (or ``iterations`` is used)."""
         count = 0
         while not self._stopped:
@@ -199,25 +207,23 @@ class Watchdog:
     def _stop(self, reason: str) -> str:
         self._stopped = True
         try:
-            result = call_with_timeout(self._actuator.actuate,
-                                      self._actuator_timeout,
-                                      self._run_id, reason)
+            result = call_with_timeout(
+                self._actuator.actuate, self._actuator_timeout, self._run_id, reason
+            )
             if result is not True:
                 # The actuator must confirm that it stopped the run. A kill
                 # that reports success it did not achieve is worse than one
                 # that reports failure.
-                self._actuator_error = (
-                    "actuator did not confirm that the run was stopped")
+                self._actuator_error = "actuator did not confirm that the run was stopped"
         except BoundedCallTimeout as exc:
             # The actuator hung. The watchdog has still decided to stop the
             # run, and records that the actuator did not confirm it.
             self._actuator_error = f"actuator timed out: {exc}"
         except Exception as exc:
             self._actuator_error = f"actuator failed: {exc}"
-        return KILLED_LAPSE if reason.startswith("heartbeat lapsed") \
-            else KILLED_BAD_FRAME
+        return KILLED_LAPSE if reason.startswith("heartbeat lapsed") else KILLED_BAD_FRAME
 
-    def actuator_error(self) -> Optional[str]:
+    def actuator_error(self) -> str | None:
         """Why the actuator did not confirm the stop, if it did not."""
         return self._actuator_error
 
@@ -229,19 +235,16 @@ class PidFileActuator(KillActuator):
     process) can see that the watchdog fired even when the pid is gone.
     """
 
-    def __init__(self, pid: Optional[int] = None, *,
-                 kill_request_path: Optional[str] = None):
+    def __init__(self, pid: int | None = None, *, kill_request_path: str | None = None):
         self.pid = pid
-        self.kill_request_path = (Path(kill_request_path) if kill_request_path
-                                  else None)
+        self.kill_request_path = Path(kill_request_path) if kill_request_path else None
 
     def actuate(self, run_id: str, reason: str) -> bool:
         stopped = False
         if self.kill_request_path is not None:
             try:
                 self.kill_request_path.parent.mkdir(parents=True, exist_ok=True)
-                self.kill_request_path.write_text(
-                    f"{run_id}\t{reason}\n", encoding="utf-8")
+                self.kill_request_path.write_text(f"{run_id}\t{reason}\n", encoding="utf-8")
                 stopped = True
             except OSError:
                 pass
@@ -256,21 +259,25 @@ class PidFileActuator(KillActuator):
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--key-file", required=True,
-                        help="file holding the heartbeat key (hex)")
-    parser.add_argument("--frame-file", default=None,
-                        help="file the run appends heartbeat frames to")
-    parser.add_argument("--socket", default=None,
-                        help="unix socket the run sends heartbeat frames on")
-    parser.add_argument("--timeout", type=float, default=5.0,
-                        help="seconds without a frame before the run is stopped")
+    parser.add_argument("--key-file", required=True, help="file holding the heartbeat key (hex)")
+    parser.add_argument(
+        "--frame-file", default=None, help="file the run appends heartbeat frames to"
+    )
+    parser.add_argument(
+        "--socket", default=None, help="unix socket the run sends heartbeat frames on"
+    )
+    parser.add_argument(
+        "--timeout",
+        type=float,
+        default=5.0,
+        help="seconds without a frame before the run is stopped",
+    )
     parser.add_argument("--run-id", default="run")
-    parser.add_argument("--pid", type=int, default=None,
-                        help="pid to terminate when the heartbeat lapses")
-    parser.add_argument("--kill-request", default=None,
-                        help="file to write a kill request into")
-    parser.add_argument("--once", action="store_true",
-                        help="check once and exit")
+    parser.add_argument(
+        "--pid", type=int, default=None, help="pid to terminate when the heartbeat lapses"
+    )
+    parser.add_argument("--kill-request", default=None, help="file to write a kill request into")
+    parser.add_argument("--once", action="store_true", help="check once and exit")
     args = parser.parse_args(argv)
 
     try:
@@ -288,8 +295,7 @@ def main(argv=None) -> int:
         return 2
 
     actuator = PidFileActuator(args.pid, kill_request_path=args.kill_request)
-    watchdog = Watchdog(key, actuator, source, timeout=args.timeout,
-                         run_id=args.run_id)
+    watchdog = Watchdog(key, actuator, source, timeout=args.timeout, run_id=args.run_id)
     try:
         outcome = watchdog.check_once() if args.once else watchdog.run()
     except KeyboardInterrupt:

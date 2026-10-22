@@ -31,8 +31,7 @@ class SoftwareKillActuator(KillActuator):
     did not achieve is worse than one that reports failure.
     """
 
-    def __init__(self, *, registry: Any = None, kill_state: Any = None,
-                 clock=time.time):
+    def __init__(self, *, registry: Any = None, kill_state: Any = None, clock=time.time):
         self._registry = registry
         self._kill_state = kill_state
         self._clock = clock
@@ -58,13 +57,15 @@ class SoftwareKillActuator(KillActuator):
             except Exception as exc:
                 errors.append(f"kill_state: {exc}")
 
-        self._actuated.append({
-            "run_id": run_id,
-            "reason": reason,
-            "at": float(self._clock()),
-            "stopped": stopped,
-            "errors": errors,
-        })
+        self._actuated.append(
+            {
+                "run_id": run_id,
+                "reason": reason,
+                "at": float(self._clock()),
+                "stopped": stopped,
+                "errors": errors,
+            }
+        )
         return stopped
 
     def actuations(self) -> tuple:

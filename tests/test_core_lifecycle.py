@@ -6,13 +6,14 @@ unknown transitions are denied. The machine is pure (inputs to a decision,
 effects as data) so every transition is directly checkable.
 """
 
-from hypothesis import given, strategies as st
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 from hypothesis.stateful import (
     RuleBasedStateMachine,
     invariant,
     rule,
 )
-import pytest
 
 from asl.core.lifecycle import (
     ALL_REQUESTS,
@@ -25,9 +26,9 @@ from asl.core.lifecycle import (
     RUNNING,
     START,
     TransitionDenied,
-    transition,
     is_absorbing,
     is_terminal,
+    transition,
 )
 
 STATE = st.sampled_from(ALL_STATES)

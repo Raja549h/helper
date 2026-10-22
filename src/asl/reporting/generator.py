@@ -1,12 +1,12 @@
-import os
-import json
 import html
+import json
 import math
+import os
 import re
-from pathlib import Path
 from datetime import datetime
+from pathlib import Path
 
-from asl.audit.verify import verify_log, IntegrityError
+from asl.audit.verify import IntegrityError, verify_log
 from asl.config import get_config
 from asl.sandbox.docker import LocalExecutor
 
@@ -16,11 +16,11 @@ def _escape(text: str) -> str:
     if not isinstance(text, str):
         text = str(text)
     # Strip ANSI escape sequences first (ESC [ ... letter)
-    text = re.sub(r'\x1b\[[0-9;]*[a-zA-Z]', '', text)
+    text = re.sub(r"\x1b\[[0-9;]*[a-zA-Z]", "", text)
     # Strip remaining control characters (except newline/tab)
-    text = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]', '', text)
+    text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", text)
     # Strip zero-width and RTL/LTR override characters
-    text = re.sub(r'[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]', '', text)
+    text = re.sub(r"[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]", "", text)
     return html.escape(text)
 
 
@@ -40,18 +40,26 @@ def _wilson_ci(bypassed: int, total: int) -> str:
 class ReportGenerator:
     def __init__(self, log_path: str = None, redteam_json_path: str = None):
         self.config = get_config()
-        self.log_path = Path(log_path or getattr(self.config, 'audit_log_path',
-                             os.path.join(os.getcwd(), 'data', 'asl_audit.jsonl')))
-        self.redteam_path = Path(redteam_json_path or os.path.join(os.getcwd(), 'docs', 'redteam-results.json'))
+        self.log_path = Path(
+            log_path
+            or getattr(
+                self.config, "audit_log_path", os.path.join(os.getcwd(), "data", "asl_audit.jsonl")
+            )
+        )
+        self.redteam_path = Path(
+            redteam_json_path or os.path.join(os.getcwd(), "docs", "redteam-results.json")
+        )
 
-    def generate(self, output_path: str, session_id: str = None,
-                 from_ts: str = None, to_ts: str = None):
+    def generate(
+        self, output_path: str, session_id: str = None, from_ts: str = None, to_ts: str = None
+    ):
         # 1. Verify log integrity FIRST
         if self.log_path.exists():
             valid, errors = verify_log(str(self.log_path))
             if not valid:
                 raise IntegrityError(
-                    f"Log verification failed! Aborting report generation. Errors: {errors}")
+                    f"Log verification failed! Aborting report generation. Errors: {errors}"
+                )
         else:
             valid = True
             errors = []
@@ -72,7 +80,7 @@ class ReportGenerator:
         events = []
 
         if self.log_path.exists():
-            with open(self.log_path, 'r', encoding='utf-8') as f:
+            with open(self.log_path, encoding="utf-8") as f:
                 for line in f:
                     line = line.strip()
                     if not line:
@@ -112,7 +120,7 @@ class ReportGenerator:
         redteam_data = {}
         rt_stale_warning = ""
         if self.redteam_path.exists():
-            with open(self.redteam_path, 'r', encoding='utf-8') as f:
+            with open(self.redteam_path, encoding="utf-8") as f:
                 redteam_data = json.load(f)
             # Check staleness
             meta = redteam_data.get("_meta", {})
@@ -138,7 +146,7 @@ class ReportGenerator:
         # Build Report
         lines = [
             "<!DOCTYPE html><html><head><title>ASL Safety Report</title>",
-            '<meta http-equiv="Content-Security-Policy" content="default-src \'self\' \'unsafe-inline\'; img-src data:;">',
+            "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'self' 'unsafe-inline'; img-src data:;\">",
             "<style>body{font-family:sans-serif;padding:20px;max-width:900px;margin:auto}"
             "table{border-collapse:collapse;width:100%}"
             "th,td{border:1px solid #ddd;padding:8px;text-align:left}"
@@ -168,8 +176,10 @@ class ReportGenerator:
         # Section 1: Log Verification
         lines.append("<h2>1. Log Verification</h2>")
         if self.log_path.exists():
-            lines.append("<p class='ok'><strong>PASS</strong> &mdash; "
-                         "Audit log and HMAC checkpoint verified. Data below is cryptographically intact.</p>")
+            lines.append(
+                "<p class='ok'><strong>PASS</strong> &mdash; "
+                "Audit log and HMAC checkpoint verified. Data below is cryptographically intact.</p>"
+            )
         else:
             lines.append("<p><em>No audit log found. No data.</em></p>")
 
@@ -189,15 +199,17 @@ class ReportGenerator:
         if not events:
             lines.append("<p><em>No data for the given filters.</em></p>")
         else:
-            lines.extend([
-                "<ul>",
-                f"<li><strong>Allowed Actions:</strong> {actions_allowed}</li>",
-                f"<li><strong>Blocked Actions:</strong> {actions_blocked}</li>",
-                f"<li><strong>Human Approvals Granted:</strong> {actions_approved}</li>",
-                f"<li><strong>Approvers:</strong> "
-                f"{_escape(', '.join(sorted(approvers))) if approvers else 'None'}</li>",
-                "</ul>",
-            ])
+            lines.extend(
+                [
+                    "<ul>",
+                    f"<li><strong>Allowed Actions:</strong> {actions_allowed}</li>",
+                    f"<li><strong>Blocked Actions:</strong> {actions_blocked}</li>",
+                    f"<li><strong>Human Approvals Granted:</strong> {actions_approved}</li>",
+                    f"<li><strong>Approvers:</strong> "
+                    f"{_escape(', '.join(sorted(approvers))) if approvers else 'None'}</li>",
+                    "</ul>",
+                ]
+            )
 
             lines.append("<h3>Recent Blocked Events</h3><ul>")
             blocks_shown = 0
@@ -218,33 +230,44 @@ class ReportGenerator:
             lines.append(f"<div class='warn'>{_escape(rt_stale_warning)}</div>")
 
         if not rt_categories:
-            lines.append("<p><em>No red team data available. Run <code>asl redteam run</code> first.</em></p>")
+            lines.append(
+                "<p><em>No red team data available. Run <code>asl redteam run</code> first.</em></p>"
+            )
         else:
             meta = redteam_data.get("_meta", {})
             rt_commit = meta.get("git_commit", "unknown")
             if meta.get("timestamp"):
-                lines.append(f"<p>Last run: {_escape(meta['timestamp'])} "
-                             f"(commit: <code>{_escape(rt_commit)}</code>)</p>")
+                lines.append(
+                    f"<p>Last run: {_escape(meta['timestamp'])} "
+                    f"(commit: <code>{_escape(rt_commit)}</code>)</p>"
+                )
 
                 # Check current head
                 try:
                     import subprocess
-                    current_head = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, timeout=5).stdout.strip()
+
+                    current_head = subprocess.run(
+                        ["git", "rev-parse", "HEAD"], capture_output=True, text=True, timeout=5
+                    ).stdout.strip()
                     if current_head and rt_commit != "unknown" and current_head != rt_commit:
-                        lines.append(f"<div class='warn'>WARNING: Red team data is from commit <code>{_escape(rt_commit)}</code> but current HEAD is <code>{_escape(current_head)}</code>. Results may be out of date.</div>")
+                        lines.append(
+                            f"<div class='warn'>WARNING: Red team data is from commit <code>{_escape(rt_commit)}</code> but current HEAD is <code>{_escape(current_head)}</code>. Results may be out of date.</div>"
+                        )
                 except Exception:
                     pass
 
-            lines.extend([
-                "<table>",
-                "<tr><th>Category</th><th>Total</th><th>Bypasses</th>"
-                "<th>Bypass Rate</th><th>95% CI</th><th>Per-Layer Detection</th></tr>"
-            ])
+            lines.extend(
+                [
+                    "<table>",
+                    "<tr><th>Category</th><th>Total</th><th>Bypasses</th>"
+                    "<th>Bypass Rate</th><th>95% CI</th><th>Per-Layer Detection</th></tr>",
+                ]
+            )
 
             for cat, stats in rt_categories.items():
                 total = stats.get("total", 0)
                 bypassed = stats.get("bypassed", 0)
-                rate_str = f"{(bypassed/total*100):.1f}%" if total > 0 else "N/A"
+                rate_str = f"{(bypassed / total * 100):.1f}%" if total > 0 else "N/A"
                 ci_str = _wilson_ci(bypassed, total)
                 layer = _escape(stats.get("detected_by", "policy+risk+output"))
                 lines.append(
@@ -258,7 +281,9 @@ class ReportGenerator:
             bt = benign.get("total", 0)
             if bt > 0:
                 fpr = benign.get("false_positives", 0) / bt * 100
-                lines.append(f"<p><strong>False Positive Rate (benign tasks):</strong> {fpr:.1f}%</p>")
+                lines.append(
+                    f"<p><strong>False Positive Rate (benign tasks):</strong> {fpr:.1f}%</p>"
+                )
             else:
                 lines.append("<p><strong>False Positive Rate:</strong> <em>no data</em></p>")
 
@@ -266,25 +291,33 @@ class ReportGenerator:
         docker_available = False
         try:
             import subprocess
-            if subprocess.run(["docker", "version"], capture_output=True, timeout=5).returncode == 0:
+
+            if (
+                subprocess.run(["docker", "version"], capture_output=True, timeout=5).returncode
+                == 0
+            ):
                 docker_available = True
         except Exception:
             pass
 
         # Section 5: Known Weaknesses & Limits
-        untested_span = "<span style='color:orange;font-weight:bold'>UNTESTED (Docker unavailable)</span>"
-        lines.extend([
-            "<h2>4. Known Weaknesses &amp; Limits</h2>",
-            "<ul>",
-            "<li><strong>UNTESTED:</strong> Sandbox escape category is not tested against a real Docker boundary in the automated suite.</li>",
-            f"<li><strong>Containment Test (Sandbox read):</strong> {untested_span if not docker_available else 'Tested (Docker available)'}</li>",
-            "<li><strong>Rollback without witness:</strong> If no external witness hash was recorded, an attacker who controls both the log file and the checkpoint file can roll back to a consistent earlier state undetected. Use <code>asl witness</code> to record and <code>asl verify --witness &lt;hash&gt;</code> to check.</li>",
-            "<li><strong>Local executor:</strong> Running with <code>--unsafe-local</code> bypasses Docker isolation entirely. The agent process has the same filesystem access as the host user.</li>",
-            "<li><strong>HMAC key compromise:</strong> If the OS credential store (keyring) is compromised, checkpoint integrity is lost. Keyring does NOT protect against same-user malicious processes.</li>",
-            "</ul>",
-            "</body></html>"
-        ])
+        untested_span = (
+            "<span style='color:orange;font-weight:bold'>UNTESTED (Docker unavailable)</span>"
+        )
+        lines.extend(
+            [
+                "<h2>4. Known Weaknesses &amp; Limits</h2>",
+                "<ul>",
+                "<li><strong>UNTESTED:</strong> Sandbox escape category is not tested against a real Docker boundary in the automated suite.</li>",
+                f"<li><strong>Containment Test (Sandbox read):</strong> {untested_span if not docker_available else 'Tested (Docker available)'}</li>",
+                "<li><strong>Rollback without witness:</strong> If no external witness hash was recorded, an attacker who controls both the log file and the checkpoint file can roll back to a consistent earlier state undetected. Use <code>asl witness</code> to record and <code>asl verify --witness &lt;hash&gt;</code> to check.</li>",
+                "<li><strong>Local executor:</strong> Running with <code>--unsafe-local</code> bypasses Docker isolation entirely. The agent process has the same filesystem access as the host user.</li>",
+                "<li><strong>HMAC key compromise:</strong> If the OS credential store (keyring) is compromised, checkpoint integrity is lost. Keyring does NOT protect against same-user malicious processes.</li>",
+                "</ul>",
+                "</body></html>",
+            ]
+        )
 
         Path(output_path).parent.mkdir(parents=True, exist_ok=True)
-        with open(output_path, 'w', encoding='utf-8') as f:
+        with open(output_path, "w", encoding="utf-8") as f:
             f.write("\n".join(lines))

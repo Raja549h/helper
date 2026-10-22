@@ -17,16 +17,18 @@ spawns is not covered, and the guard is not consulted by any shipped code path.
 
 import ipaddress
 import socket
-from typing import List, Optional, Tuple
+from typing import Optional
 
-LOCAL_NAMES = frozenset({
-    "localhost",
-    "localhost.localdomain",
-    "ip6-localhost",
-    # Bind wildcards, never a remote host.
-    "0.0.0.0",
-    "::",
-})
+LOCAL_NAMES = frozenset(
+    {
+        "localhost",
+        "localhost.localdomain",
+        "ip6-localhost",
+        # Bind wildcards, never a remote host.
+        "0.0.0.0",
+        "::",
+    }
+)
 
 WILDCARD_NAMES = frozenset({"", "*"})
 
@@ -71,7 +73,8 @@ def _raise_if_remote(target) -> None:
     raise OutboundBlocked(
         f"test socket guard blocked an outbound call to {target!r}: tests must use "
         "loopback fake servers (test hygiene, not a security boundary). Add "
-        "@pytest.mark.network if this test really needs the network.")
+        "@pytest.mark.network if this test really needs the network."
+    )
 
 
 def _refuse_address(address) -> None:
@@ -109,8 +112,8 @@ class OutboundGuard:
 
     def __init__(self, allow_all: bool = False):
         self.enabled = not allow_all
-        self._saved: List[Tuple[object, str, object]] = []
-        self._previous: Optional[OutboundGuard] = None
+        self._saved: list[tuple[object, str, object]] = []
+        self._previous: OutboundGuard | None = None
 
     def __enter__(self) -> "OutboundGuard":
         global _INSTALLED

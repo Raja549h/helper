@@ -1,5 +1,5 @@
 import logging
-from typing import Any, Dict
+from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 
@@ -14,11 +14,14 @@ app = FastAPI(title="ASL MCP Proxy", version="0.1.0")
 # Global gateway instance for the proxy
 gateway = Gateway()
 
-from fastapi.staticfiles import StaticFiles
-from asl.dashboard.app import router as dashboard_router
 import os
+
+from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
+
+from asl.dashboard.app import router as dashboard_router
+
 
 class StrictLocalhostMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
@@ -38,15 +41,23 @@ class StrictLocalhostMiddleware(BaseHTTPMiddleware):
         if request.method in ("POST", "PUT", "DELETE", "PATCH"):
             origin = request.headers.get("origin")
             referer = request.headers.get("referer")
-            if origin and not any(origin.startswith(f"http://{h}") for h in ("127.0.0.1", "localhost", "[::1]", "testserver")):
+            if origin and not any(
+                origin.startswith(f"http://{h}")
+                for h in ("127.0.0.1", "localhost", "[::1]", "testserver")
+            ):
                 print(f"Blocked by Origin: {origin}")
                 return JSONResponse({"error": "Invalid Origin"}, status_code=403)
-            if referer and not any(referer.startswith(f"http://{h}") for h in ("127.0.0.1", "localhost", "[::1]", "testserver")):
+            if referer and not any(
+                referer.startswith(f"http://{h}")
+                for h in ("127.0.0.1", "localhost", "[::1]", "testserver")
+            ):
                 print(f"Blocked by Referer: {referer}")
                 return JSONResponse({"error": "Invalid Referer"}, status_code=403)
 
             # Check auth token for sensitive dashboard routes
-            if request.url.path.startswith("/dashboard/api/") or request.url.path.startswith("/dashboard/kill"):
+            if request.url.path.startswith("/dashboard/api/") or request.url.path.startswith(
+                "/dashboard/kill"
+            ):
                 token = request.headers.get("X-Operator-Token")
                 expected = os.environ.get("ASL_OPERATOR_TOKEN")
                 if expected and token != expected:
@@ -54,8 +65,11 @@ class StrictLocalhostMiddleware(BaseHTTPMiddleware):
 
         response = await call_next(request)
         # CSP headers
-        response.headers["Content-Security-Policy"] = "default-src 'self' 'unsafe-inline'; img-src data:;"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self' 'unsafe-inline'; img-src data:;"
+        )
         return response
+
 
 app.add_middleware(StrictLocalhostMiddleware)
 
@@ -66,8 +80,9 @@ static_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "das
 if os.path.exists(static_dir):
     app.mount("/static", StaticFiles(directory=static_dir), name="static")
 
+
 @app.post("/mcp/call")
-async def mcp_call(request: Request) -> Dict[str, Any]:
+async def mcp_call(request: Request) -> dict[str, Any]:
     """
     MCP proxy endpoint.
     Intercepts JSON-RPC tool calls, routes them through the ASL Gateway.
@@ -82,7 +97,9 @@ async def mcp_call(request: Request) -> Dict[str, Any]:
     params = body.get("params", {})
 
     if method != "tools/call":
-        raise HTTPException(status_code=400, detail="Only tools/call method is supported by this proxy for now")
+        raise HTTPException(
+            status_code=400, detail="Only tools/call method is supported by this proxy for now"
+        )
 
     tool_name = params.get("name")
     tool_args = params.get("arguments", {})
@@ -94,8 +111,8 @@ async def mcp_call(request: Request) -> Dict[str, Any]:
     asl_request = ToolCallRequest(
         tool_name=tool_name,
         arguments=tool_args,
-        agent_id="mcp-agent", # Hardcoded for now, could be extracted from headers
-        task_description="MCP proxy tool call"
+        agent_id="mcp-agent",  # Hardcoded for now, could be extracted from headers
+        task_description="MCP proxy tool call",
     )
 
     # Process through Gateway
@@ -107,9 +124,9 @@ async def mcp_call(request: Request) -> Dict[str, Any]:
             "jsonrpc": "2.0",
             "error": {
                 "code": -32000,
-                "message": response.error or "Tool execution blocked by ASL Gateway"
+                "message": response.error or "Tool execution blocked by ASL Gateway",
             },
-            "id": body.get("id")
+            "id": body.get("id"),
         }
 
     # In a real MCP proxy, we would forward the request to the ACTUAL MCP server here using httpx.
@@ -119,5 +136,5 @@ async def mcp_call(request: Request) -> Dict[str, Any]:
         "result": {
             "content": [{"type": "text", "text": "Tool executed successfully via ASL proxy"}]
         },
-        "id": body.get("id")
+        "id": body.get("id"),
     }

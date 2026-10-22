@@ -56,8 +56,18 @@ class TestBlockedTargets:
 
 class TestAllowedTargets:
     def test_loopback_literals_and_local_names_are_allowed(self):
-        for host in ("127.0.0.1", "127.9.9.9", "::1", "localhost",
-                     "LOCALHOST", "0.0.0.0", "", "*", None, "app.localhost"):
+        for host in (
+            "127.0.0.1",
+            "127.9.9.9",
+            "::1",
+            "localhost",
+            "LOCALHOST",
+            "0.0.0.0",
+            "",
+            "*",
+            None,
+            "app.localhost",
+        ):
             assert should_block(host) is False, host
 
     def test_loopback_connect_really_connects(self):

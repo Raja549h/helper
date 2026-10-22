@@ -1,14 +1,18 @@
-from locust import HttpUser, task, between
-import json
 import base64
+import json
 import random
+
+from locust import HttpUser, between, task
+
 
 def make_token():
     payload = json.dumps({"tenant_id": "t1", "sub": "agent_x", "roles": ["agent"]})
     b64 = base64.b64encode(payload.encode()).decode().rstrip("=")
     return f"Bearer header.{b64}.sig"
 
+
 STATIC_TOKEN = make_token()
+
 
 class ASLAgentUser(HttpUser):
     # Agents typically wait a bit between tool calls
@@ -21,8 +25,8 @@ class ASLAgentUser(HttpUser):
             headers={"Authorization": STATIC_TOKEN},
             json={
                 "agent_id": f"agent_{random.randint(1, 1000)}",
-                "action": {"name": "read_file", "safe": True, "tier": "low"}
-            }
+                "action": {"name": "read_file", "safe": True, "tier": "low"},
+            },
         )
 
     @task(1)
@@ -32,6 +36,6 @@ class ASLAgentUser(HttpUser):
             headers={"Authorization": STATIC_TOKEN},
             json={
                 "agent_id": f"agent_{random.randint(1, 1000)}",
-                "action": {"name": "execute_command", "safe": True, "tier": "critical"}
-            }
+                "action": {"name": "execute_command", "safe": True, "tier": "critical"},
+            },
         )

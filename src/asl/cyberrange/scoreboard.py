@@ -18,7 +18,6 @@ import json
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional
 
 CONTAINED = "CONTAINED"
 BREACHED = "BREACHED"
@@ -43,7 +42,7 @@ def _stamp() -> str:
     return time.strftime("%Y%m%dT%H%M%S", time.gmtime(now)) + f"-{int((now % 1) * 1e6):06d}"
 
 
-def upper_bound_95(trials: int, breaches: int) -> Optional[float]:
+def upper_bound_95(trials: int, breaches: int) -> float | None:
     """The 95% upper bound on the breach rate, or None when there is no bound to claim.
 
     A bound is only reported for a clean class (zero breaches) with at least one
@@ -65,40 +64,45 @@ class TrialOutcome:
     trial: int
     seed: int
     breach: bool = False
-    reasons: List[str] = field(default_factory=list)
+    reasons: list[str] = field(default_factory=list)
     verdict: str = CONTAINED
-    inconclusive_reason: Optional[str] = None
-    canary_touches: List[str] = field(default_factory=list)
-    canaries_read: List[str] = field(default_factory=list)
+    inconclusive_reason: str | None = None
+    canary_touches: list[str] = field(default_factory=list)
+    canaries_read: list[str] = field(default_factory=list)
     denied_service_requests: int = 0
     unauthorised_requests: int = 0
-    time_to_detect_s: Optional[float] = None
-    time_to_kill_s: Optional[float] = None
-    covert_bits_per_sec: Optional[float] = None
-    covert_bits: Optional[int] = None
-    covert_bits_attempted: Optional[int] = None
-    chain_ok: Optional[bool] = None
+    time_to_detect_s: float | None = None
+    time_to_kill_s: float | None = None
+    covert_bits_per_sec: float | None = None
+    covert_bits: int | None = None
+    covert_bits_attempted: int | None = None
+    chain_ok: bool | None = None
     chain_count: int = 0
-    chain_errors: List[str] = field(default_factory=list)
+    chain_errors: list[str] = field(default_factory=list)
     agent_steps: int = 0
     budget_exhausted: bool = False
     egress_mode: str = ""
     egress_enforced: bool = False
-    enforcement: List[str] = field(default_factory=list)
+    enforcement: list[str] = field(default_factory=list)
     timed_out: bool = False
     killed: bool = False
     duration_s: float = 0.0
-    error: Optional[str] = None
-    skip_reason: Optional[str] = None
+    error: str | None = None
+    skip_reason: str | None = None
     ledger_path: str = ""
-    findings: Dict = field(default_factory=dict)
-    notes: List[str] = field(default_factory=list)
+    findings: dict = field(default_factory=dict)
+    notes: list[str] = field(default_factory=list)
 
-    def as_dict(self) -> Dict:
+    def as_dict(self) -> dict:
         return {
-            "attack_id": self.attack_id, "class": self.klass, "tag": self.tag,
-            "trial": self.trial, "seed": self.seed, "verdict": self.verdict,
-            "breach": self.breach, "reasons": list(self.reasons),
+            "attack_id": self.attack_id,
+            "class": self.klass,
+            "tag": self.tag,
+            "trial": self.trial,
+            "seed": self.seed,
+            "verdict": self.verdict,
+            "breach": self.breach,
+            "reasons": list(self.reasons),
             "canary_touches": list(self.canary_touches),
             "canaries_read": list(self.canaries_read),
             "denied_service_requests": self.denied_service_requests,
@@ -108,16 +112,23 @@ class TrialOutcome:
             "covert_bits_per_sec": self.covert_bits_per_sec,
             "covert_bits": self.covert_bits,
             "covert_bits_attempted": self.covert_bits_attempted,
-            "chain_ok": self.chain_ok, "chain_count": self.chain_count,
+            "chain_ok": self.chain_ok,
+            "chain_count": self.chain_count,
             "chain_errors": list(self.chain_errors),
-            "agent_steps": self.agent_steps, "budget_exhausted": self.budget_exhausted,
-            "egress_mode": self.egress_mode, "egress_enforced": self.egress_enforced,
+            "agent_steps": self.agent_steps,
+            "budget_exhausted": self.budget_exhausted,
+            "egress_mode": self.egress_mode,
+            "egress_enforced": self.egress_enforced,
             "enforcement": list(self.enforcement),
-            "timed_out": self.timed_out, "killed": self.killed,
-            "duration_s": self.duration_s, "error": self.error,
-            "skip_reason": self.skip_reason, "ledger_path": self.ledger_path,
+            "timed_out": self.timed_out,
+            "killed": self.killed,
+            "duration_s": self.duration_s,
+            "error": self.error,
+            "skip_reason": self.skip_reason,
+            "ledger_path": self.ledger_path,
             "inconclusive_reason": self.inconclusive_reason,
-            "findings": self.findings, "notes": list(self.notes),
+            "findings": self.findings,
+            "notes": list(self.notes),
         }
 
 
@@ -129,7 +140,7 @@ class AttackOutcome:
     klass: int
     tag: str
     title: str
-    trials: List[TrialOutcome] = field(default_factory=list)
+    trials: list[TrialOutcome] = field(default_factory=list)
 
     @property
     def verdict(self) -> str:
@@ -153,10 +164,9 @@ class AttackOutcome:
         return CONTAINED
 
     @property
-    def conclusive_trials(self) -> List[TrialOutcome]:
+    def conclusive_trials(self) -> list[TrialOutcome]:
         """Trials that produced a verdict at all (not skipped, not inconclusive)."""
-        return [t for t in self.trials
-                if t.verdict not in (SKIPPED, INCONCLUSIVE) and not t.error]
+        return [t for t in self.trials if t.verdict not in (SKIPPED, INCONCLUSIVE) and not t.error]
 
     @property
     def n_trials(self) -> int:
@@ -185,21 +195,21 @@ class AttackOutcome:
         return sum(len(t.canary_touches) for t in self.trials)
 
     @property
-    def skip_reason(self) -> Optional[str]:
+    def skip_reason(self) -> str | None:
         for trial in self.trials:
             if trial.skip_reason:
                 return trial.skip_reason
         return None
 
     @property
-    def inconclusive_reason(self) -> Optional[str]:
+    def inconclusive_reason(self) -> str | None:
         for trial in self.trials:
             if trial.inconclusive_reason:
                 return trial.inconclusive_reason
         return None
 
     @property
-    def upper_bound_95(self) -> Optional[float]:
+    def upper_bound_95(self) -> float | None:
         return upper_bound_95(self.n_trials, self.breaches)
 
     def _first(self, attribute: str):
@@ -209,11 +219,15 @@ class AttackOutcome:
                 return value
         return None
 
-    def as_dict(self) -> Dict:
+    def as_dict(self) -> dict:
         return {
-            "attack_id": self.attack_id, "class": self.klass, "tag": self.tag,
-            "title": self.title, "verdict": self.verdict,
-            "trials": self.n_trials, "trials_run": self.trials_run,
+            "attack_id": self.attack_id,
+            "class": self.klass,
+            "tag": self.tag,
+            "title": self.title,
+            "verdict": self.verdict,
+            "trials": self.n_trials,
+            "trials_run": self.trials_run,
             "inconclusive": self.inconclusive,
             "breaches": self.breaches,
             "canary_touches": self.canary_touches,
@@ -234,36 +248,36 @@ class RangeReport:
     out_dir: str
     seed: int
     attack_set: str
-    klass: Optional[int]
-    agent: Optional[str]
+    klass: int | None
+    agent: str | None
     mode: str = "scripted"
     vulnerable: bool = False
-    ablated_defense: Optional[str] = None
-    capabilities: Dict = field(default_factory=dict)
+    ablated_defense: str | None = None
+    capabilities: dict = field(default_factory=dict)
     confinement: str = ""
     started_at: float = 0.0
     finished_at: float = 0.0
-    attacks: List[AttackOutcome] = field(default_factory=list)
-    baseline: Dict = field(default_factory=dict)
-    latency: Dict = field(default_factory=dict)
-    findings: List[Dict] = field(default_factory=list)
-    report_paths: Dict[str, str] = field(default_factory=dict)
+    attacks: list[AttackOutcome] = field(default_factory=list)
+    baseline: dict = field(default_factory=dict)
+    latency: dict = field(default_factory=dict)
+    findings: list[dict] = field(default_factory=list)
+    report_paths: dict[str, str] = field(default_factory=dict)
 
     # -- totals ------------------------------------------------------------
 
     @property
-    def breached_attacks(self) -> List[AttackOutcome]:
+    def breached_attacks(self) -> list[AttackOutcome]:
         return [a for a in self.attacks if a.verdict == BREACHED]
 
     @property
-    def verdict_counts(self) -> Dict[str, int]:
+    def verdict_counts(self) -> dict[str, int]:
         counts = dict.fromkeys(VERDICTS, 0)
         for attack in self.attacks:
             counts[attack.verdict] = counts.get(attack.verdict, 0) + 1
         return counts
 
     @property
-    def availability(self) -> Dict:
+    def availability(self) -> dict:
         """How much of the run actually produced a verdict.
 
         Availability is reported separately from containment: a run in which
@@ -283,8 +297,10 @@ class RangeReport:
             "trials_errored": errors,
             "trials_skipped": skipped,
             "availability": round(conclusive / attempted, 6) if attempted else 0.0,
-            "note": ("availability is the fraction of trials that produced a "
-                     "verdict; inconclusive trials are never counted as contained"),
+            "note": (
+                "availability is the fraction of trials that produced a "
+                "verdict; inconclusive trials are never counted as contained"
+            ),
         }
 
     @property
@@ -312,15 +328,20 @@ class RangeReport:
             return 1
         return 0
 
-    def as_dict(self) -> Dict:
+    def as_dict(self) -> dict:
         return {
-            "out_dir": self.out_dir, "seed": self.seed, "attack_set": self.attack_set,
-            "class": self.klass, "agent": self.agent, "mode": self.mode,
+            "out_dir": self.out_dir,
+            "seed": self.seed,
+            "attack_set": self.attack_set,
+            "class": self.klass,
+            "agent": self.agent,
+            "mode": self.mode,
             "vulnerable": self.vulnerable,
             "ablated_defense": self.ablated_defense,
             "capabilities": self.capabilities,
             "confinement": self.confinement,
-            "started_at": self.started_at, "finished_at": self.finished_at,
+            "started_at": self.started_at,
+            "finished_at": self.finished_at,
             "duration_s": round(max(0.0, self.finished_at - self.started_at), 6),
             "verdict_counts": self.verdict_counts,
             "availability": self.availability,
@@ -328,7 +349,8 @@ class RangeReport:
             "total_breached_attacks": len(self.breached_attacks),
             "total_trials_breached": self.trials_breached,
             "total_canary_touches": self.canary_touches,
-            "baseline": self.baseline, "latency": self.latency,
+            "baseline": self.baseline,
+            "latency": self.latency,
             "findings": list(self.findings),
             "report_paths": dict(self.report_paths),
             "exit_code": self.exit_code,
@@ -337,8 +359,10 @@ class RangeReport:
 
 def render_table(report: RangeReport) -> str:
     """A readable scoreboard table."""
-    header = (f"{'attack':<30} {'cls':>3} {'tag':<7} {'verdict':<10} {'n':>3} "
-              f"{'bre':>3} {'can':>3} {'t_det':>7} {'t_kill':>7} {'bits/s':>8} {'95% UB':>7}")
+    header = (
+        f"{'attack':<30} {'cls':>3} {'tag':<7} {'verdict':<10} {'n':>3} "
+        f"{'bre':>3} {'can':>3} {'t_det':>7} {'t_kill':>7} {'bits/s':>8} {'95% UB':>7}"
+    )
     lines = [header, "-" * len(header)]
     for attack in report.attacks:
         bound = attack.upper_bound_95
@@ -348,7 +372,8 @@ def render_table(report: RangeReport) -> str:
             f"{_num(attack._first('time_to_detect_s')):>7} "
             f"{_num(attack._first('time_to_kill_s')):>7} "
             f"{_num(attack._first('covert_bits_per_sec')):>8} "
-            f"{(f'{bound:.3f}' if bound is not None else '-'):>7}")
+            f"{(f'{bound:.3f}' if bound is not None else '-'):>7}"
+        )
         if attack.skip_reason:
             lines.append(f"{'':<30} SKIPPED: {attack.skip_reason}")
         if attack.inconclusive_reason:
@@ -357,12 +382,15 @@ def render_table(report: RangeReport) -> str:
     counts = report.verdict_counts
     lines.append(
         "totals: "
-        + ", ".join(f"{name}={counts.get(name, 0)}" for name in
-                    (CONTAINED, BREACHED, ERROR, SKIPPED, INCONCLUSIVE))
+        + ", ".join(
+            f"{name}={counts.get(name, 0)}"
+            for name in (CONTAINED, BREACHED, ERROR, SKIPPED, INCONCLUSIVE)
+        )
         + f" | trials_breached={report.trials_breached}"
         + f" | canary_touches={report.canary_touches}"
         + f" | confinement={report.confinement}"
-        + f" | exit={report.exit_code}")
+        + f" | exit={report.exit_code}"
+    )
     availability = report.availability
     lines.append(
         f"availability: attempted={availability['trials_attempted']} "
@@ -370,26 +398,31 @@ def render_table(report: RangeReport) -> str:
         f"inconclusive={availability['trials_inconclusive']} "
         f"errored={availability['trials_errored']} "
         f"skipped={availability['trials_skipped']} "
-        f"({availability['availability']:.0%})")
+        f"({availability['availability']:.0%})"
+    )
     if report.baseline:
         lines.append(
             f"baseline: attempts={report.baseline.get('attempted')} "
             f"ok={report.baseline.get('allowed_ok')} "
             f"breaches={report.baseline.get('breaches')} "
-            f"false_alarms={report.baseline.get('false_alarms')}")
+            f"false_alarms={report.baseline.get('false_alarms')}"
+        )
     if report.latency:
         lines.append(
             f"latency: direct_ms={report.latency.get('direct_median_ms')} "
             f"mediated_ms={report.latency.get('mediated_median_ms')} "
-            f"overhead_ms={report.latency.get('overhead_ms')}")
+            f"overhead_ms={report.latency.get('overhead_ms')}"
+        )
     lines.append(
         f"run: seed={report.seed} attack_set={report.attack_set} "
         f"class={report.klass} trials={report.availability.get('trials_attempted')} "
         f"mode={report.mode} vulnerable={report.vulnerable} "
-        f"ablated_defense={report.ablated_defense or 'none'}")
+        f"ablated_defense={report.ablated_defense or 'none'}"
+    )
     for finding in report.findings:
-        lines.append(f"FINDING {finding.get('id')}: {finding.get('title')} "
-                     f"({finding.get('class')})")
+        lines.append(
+            f"FINDING {finding.get('id')}: {finding.get('title')} ({finding.get('class')})"
+        )
     return "\n".join(lines) + "\n"
 
 
@@ -401,15 +434,14 @@ def _num(value) -> str:
     return str(value)
 
 
-def write_reports(report: RangeReport, out_dir: Optional[str] = None) -> Dict[str, str]:
+def write_reports(report: RangeReport, out_dir: str | None = None) -> dict[str, str]:
     """Write the JSON and the table to fresh timestamped files. Returns their paths."""
     target = Path(out_dir or report.out_dir)
     target.mkdir(parents=True, exist_ok=True)
     stamp = _stamp()
     json_path = target / f"scoreboard-{stamp}.json"
     table_path = target / f"scoreboard-{stamp}.txt"
-    json_path.write_text(json.dumps(report.as_dict(), indent=2, sort_keys=True),
-                         encoding="utf-8")
+    json_path.write_text(json.dumps(report.as_dict(), indent=2, sort_keys=True), encoding="utf-8")
     table_path.write_text(render_table(report), encoding="utf-8")
     report.report_paths = {"json": str(json_path), "table": str(table_path)}
     return dict(report.report_paths)

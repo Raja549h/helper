@@ -47,8 +47,8 @@ class FileHeartbeatSink(HeartbeatSink):
         with self._lock:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             handle = tempfile.NamedTemporaryFile(
-                dir=str(self.path.parent), prefix=".hb-", suffix=".tmp",
-                delete=False)
+                dir=str(self.path.parent), prefix=".hb-", suffix=".tmp", delete=False
+            )
             try:
                 with handle:
                     handle.write(frame)

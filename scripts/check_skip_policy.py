@@ -38,20 +38,20 @@ def main(argv=None) -> int:
         report = SkipReport.load(target)
     except FileNotFoundError as exc:
         print(f"::error::{exc}", file=sys.stderr)
-        print("The skip policy could not be checked: fail closed.",
-              file=sys.stderr)
+        print("The skip policy could not be checked: fail closed.", file=sys.stderr)
         return 1
     except (OSError, ValueError) as exc:
-        print(f"::error::the skip report at {target} is unreadable: {exc}",
-              file=sys.stderr)
+        print(f"::error::the skip report at {target} is unreadable: {exc}", file=sys.stderr)
         return 1
 
     problems = check_report(report)
 
     print(f"skip report: {target}")
-    print(f"  passed={report.passed} failed={report.failed} "
-          f"errors={report.errors} xfailed={report.xfailed} "
-          f"skipped={len(report.skips)}")
+    print(
+        f"  passed={report.passed} failed={report.failed} "
+        f"errors={report.errors} xfailed={report.xfailed} "
+        f"skipped={len(report.skips)}"
+    )
     for record in report.skips:
         marker = "xfail" if record.xfail else "skip"
         print(f"  [{marker}] {record.nodeid}: {record.reason or '(no reason)'}")
@@ -63,8 +63,7 @@ def main(argv=None) -> int:
         print(f"SKIP POLICY FAILED: {len(problems)} problem(s).", file=sys.stderr)
         return 1
 
-    print("SKIP POLICY PASSED: every skip carries a reason, and no must-run "
-          "test was skipped.")
+    print("SKIP POLICY PASSED: every skip carries a reason, and no must-run test was skipped.")
     return 0
 
 

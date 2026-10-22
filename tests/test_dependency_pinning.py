@@ -21,12 +21,20 @@ RUNTIME_LOCK = REQ_DIR / "requirements.txt"
 DEV_LOCK = REQ_DIR / "requirements-dev.txt"
 OPTIONAL_LOCK = REQ_DIR / "requirements-optional.txt"
 
-PINNED = re.compile(r"^(?P<name>[A-Za-z0-9._-]+)(?P<extra>\[[A-Za-z0-9,._ -]+\])?==(?P<version>[^\s;]+)")
+PINNED = re.compile(
+    r"^(?P<name>[A-Za-z0-9._-]+)(?P<extra>\[[A-Za-z0-9,._ -]+\])?==(?P<version>[^\s;]+)"
+)
 FLOATING = re.compile(r"(>=|<=|~=|!=|>|<|\blatest\b)")
 HASH_LINE = re.compile(r"--hash=sha256:[0-9a-f]{64}")
 DIRECT_DEPS = [
-    "fastapi", "uvicorn", "pydantic", "pydantic-settings", "pyyaml",
-    "click", "httpx", "jinja2",
+    "fastapi",
+    "uvicorn",
+    "pydantic",
+    "pydantic-settings",
+    "pyyaml",
+    "click",
+    "httpx",
+    "jinja2",
 ]
 DEV_DEPS = ["pytest", "pytest-asyncio", "pytest-cov", "ruff", "hypothesis"]
 
@@ -47,32 +55,38 @@ def parse_requirements(path: Path) -> dict:
         if not match:
             continue
         name = match.group("name").lower().replace("_", "-")
-        entries.setdefault(name, {
-            "version": match.group("version"),
-            "hashes": hashes,
-            "raw": body.strip(),
-        })
+        entries.setdefault(
+            name,
+            {
+                "version": match.group("version"),
+                "hashes": hashes,
+                "raw": body.strip(),
+            },
+        )
         entries[name]["hashes"] = list(dict.fromkeys(entries[name]["hashes"] + hashes))
     return entries
 
 
-@pytest.mark.parametrize("lock", [RUNTIME_LOCK, DEV_LOCK, OPTIONAL_LOCK],
-                         ids=["runtime", "dev", "optional"])
+@pytest.mark.parametrize(
+    "lock", [RUNTIME_LOCK, DEV_LOCK, OPTIONAL_LOCK], ids=["runtime", "dev", "optional"]
+)
 def test_lock_exists_and_is_populated(lock):
     assert lock.exists(), f"missing pinned lock: {lock.name} (run scripts/compile_requirements)"
     assert len(parse_requirements(lock)) > 1
 
 
-@pytest.mark.parametrize("lock", [RUNTIME_LOCK, DEV_LOCK, OPTIONAL_LOCK],
-                         ids=["runtime", "dev", "optional"])
+@pytest.mark.parametrize(
+    "lock", [RUNTIME_LOCK, DEV_LOCK, OPTIONAL_LOCK], ids=["runtime", "dev", "optional"]
+)
 def test_every_requirement_is_fully_pinned(lock):
     for name, entry in parse_requirements(lock).items():
         assert entry["version"], f"{lock.name}:{name} has no pinned version"
         assert not FLOATING.search(entry["raw"]), f"{lock.name}:{name} floats"
 
 
-@pytest.mark.parametrize("lock", [RUNTIME_LOCK, DEV_LOCK, OPTIONAL_LOCK],
-                         ids=["runtime", "dev", "optional"])
+@pytest.mark.parametrize(
+    "lock", [RUNTIME_LOCK, DEV_LOCK, OPTIONAL_LOCK], ids=["runtime", "dev", "optional"]
+)
 def test_every_requirement_is_hashed(lock):
     for name, entry in parse_requirements(lock).items():
         assert entry["hashes"], f"{lock.name}:{name} has no sha256 hash"
@@ -104,7 +118,8 @@ def test_dev_lock_is_closed_over_the_runtime_lock():
     assert shared, "dev lock does not reuse the runtime lock at all"
     for name in shared:
         assert runtime[name]["version"] == dev[name]["version"], (
-            f"{name} pins differ: runtime {runtime[name]['version']} vs dev {dev[name]['version']}")
+            f"{name} pins differ: runtime {runtime[name]['version']} vs dev {dev[name]['version']}"
+        )
 
 
 def test_offline_installer_uses_no_index_and_hashes():
@@ -157,7 +172,8 @@ def test_every_local_wheel_matches_a_locked_hash():
         digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
         assert f"--hash=sha256:{digest}" in entry["hashes"], (
             f"{wheel.name} does not match any locked hash for {name}: "
-            f"computed {digest}, locked {entry['hashes']}")
+            f"computed {digest}, locked {entry['hashes']}"
+        )
 
 
 def test_wheelhouse_covers_every_locked_package():
@@ -173,7 +189,8 @@ def test_local_wheel_versions_match_the_lock():
         name = _dist_name(wheel.name)
         version = wheel.name.split("-")[1]
         assert locked[name]["version"] == version, (
-            f"{name}: wheelhouse holds {version}, lock pins {locked[name]['version']}")
+            f"{name}: wheelhouse holds {version}, lock pins {locked[name]['version']}"
+        )
 
 
 def test_no_binary_artifacts_are_committed():

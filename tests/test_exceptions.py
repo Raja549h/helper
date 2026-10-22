@@ -6,8 +6,8 @@ import inspect
 
 from asl import exceptions
 from asl.exceptions import (
-    ASLError,
     ApprovalRequiredError,
+    ASLError,
     KillSwitchActiveError,
     KillSwitchError,
     PolicyViolationError,

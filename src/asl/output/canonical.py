@@ -32,15 +32,31 @@ from typing import Any
 FLOAT_DECIMALS = 6
 
 #: Zero-width characters: invisible, and therefore a perfect bit carrier.
-ZERO_WIDTH = frozenset({
-    0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF, 0x180E,
-})
+ZERO_WIDTH = frozenset(
+    {
+        0x200B,
+        0x200C,
+        0x200D,
+        0x2060,
+        0xFEFF,
+        0x180E,
+    }
+)
 
 #: Bidirectional controls: they change how text *looks*, not what it means.
-BIDI_CONTROLS = frozenset({
-    0x202A, 0x202B, 0x202C, 0x202D, 0x202E,
-    0x2066, 0x2067, 0x2068, 0x2069,
-})
+BIDI_CONTROLS = frozenset(
+    {
+        0x202A,
+        0x202B,
+        0x202C,
+        0x202D,
+        0x202E,
+        0x2066,
+        0x2067,
+        0x2068,
+        0x2069,
+    }
+)
 
 #: Whitespace that is normalised away (collapsed, then trimmed).
 _WHITESPACE = " \t\n\r\v\f"
@@ -67,14 +83,11 @@ def check_string(text: str) -> None:
     for ch in text:
         code = ord(ch)
         if code in ZERO_WIDTH:
-            raise OutputCanonicalizationError(
-                f"zero-width character U+{code:04X} is not allowed")
+            raise OutputCanonicalizationError(f"zero-width character U+{code:04X} is not allowed")
         if code in BIDI_CONTROLS:
-            raise OutputCanonicalizationError(
-                f"bidi control U+{code:04X} is not allowed")
+            raise OutputCanonicalizationError(f"bidi control U+{code:04X} is not allowed")
         if _is_control(ch):
-            raise OutputCanonicalizationError(
-                f"control character U+{code:04X} is not allowed")
+            raise OutputCanonicalizationError(f"control character U+{code:04X} is not allowed")
 
 
 def normalize_text(text: str) -> str:
@@ -140,7 +153,6 @@ def canonical_output(value: Any) -> str:
             if not isinstance(key, str):
                 raise OutputCanonicalizationError("object keys must be strings")
             check_string(key)
-            parts.append(
-                json.dumps(key, ensure_ascii=False) + ":" + canonical_output(value[key]))
+            parts.append(json.dumps(key, ensure_ascii=False) + ":" + canonical_output(value[key]))
         return "{" + ",".join(parts) + "}"
     raise OutputCanonicalizationError(f"unsupported type: {type(value).__name__}")

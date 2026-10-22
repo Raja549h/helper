@@ -1,29 +1,45 @@
-from fastapi import FastAPI, HTTPException, Header
-from pydantic import BaseModel
-from typing import Dict, Any, Optional
+from typing import Any
 
-from asl.gateway.enterprise_core import EnterpriseGateway, QuotaExceededError
+from fastapi import FastAPI, Header, HTTPException
+from pydantic import BaseModel
+
+from asl.adapters.base import AuditSink, KillBackend, SecretsBackend, StorageAdapter
 from asl.gateway.enterprise_auth import OIDCAuthenticator, PermissionDeniedError
-from asl.policy.models import TenantPolicy, Policy
-from asl.adapters.base import StorageAdapter, KillBackend, SecretsBackend, AuditSink
+from asl.gateway.enterprise_core import EnterpriseGateway, QuotaExceededError
+from asl.policy.models import Policy, TenantPolicy
 
 app = FastAPI(title="ASL Enterprise Gateway")
 
+
 # Fast In-Memory Adapters for Load Testing
 class FastStorage(StorageAdapter):
-    def __init__(self): self.data = {}
-    async def get_state(self, tenant_id, key): return self.data.get(f"{tenant_id}_{key}")
-    async def set_state(self, tenant_id, key, value, ttl=None): self.data[f"{tenant_id}_{key}"] = value
+    def __init__(self):
+        self.data = {}
+
+    async def get_state(self, tenant_id, key):
+        return self.data.get(f"{tenant_id}_{key}")
+
+    async def set_state(self, tenant_id, key, value, ttl=None):
+        self.data[f"{tenant_id}_{key}"] = value
+
 
 class FastKill(KillBackend):
-    async def hard_kill(self, tenant_id, agent_id, reason): pass
+    async def hard_kill(self, tenant_id, agent_id, reason):
+        pass
+
 
 class FastAudit(AuditSink):
-    async def log_event(self, tenant_id, event_type, payload): pass
-    async def verify_chain(self, tenant_id): return True
+    async def log_event(self, tenant_id, event_type, payload):
+        pass
+
+    async def verify_chain(self, tenant_id):
+        return True
+
 
 class FastSecrets(SecretsBackend):
-    async def get_secret(self, tenant_id, key): return "secret"
+    async def get_secret(self, tenant_id, key):
+        return "secret"
+
 
 # Initialize singletons
 storage = FastStorage()
@@ -32,19 +48,21 @@ gateway = EnterpriseGateway(
     kill_backend=FastKill(),
     secrets=FastSecrets(),
     audit=FastAudit(),
-    max_concurrent_requests=1500
+    max_concurrent_requests=1500,
 )
 authenticator = OIDCAuthenticator()
 
 # Dummy policy loaded once
 dummy_policy = TenantPolicy(tenant_id="t1", base_policy=Policy(name="test"))
 
+
 class EvaluateRequest(BaseModel):
     agent_id: str
-    action: Dict[str, Any]
+    action: dict[str, Any]
+
 
 @app.post("/v1/evaluate")
-async def evaluate_endpoint(req: EvaluateRequest, authorization: Optional[str] = Header(None)):
+async def evaluate_endpoint(req: EvaluateRequest, authorization: str | None = Header(None)):
     if not authorization:
         raise HTTPException(status_code=401, detail="Missing authorization")
 
@@ -58,7 +76,7 @@ async def evaluate_endpoint(req: EvaluateRequest, authorization: Optional[str] =
             auth_context=auth_ctx,
             agent_id=req.agent_id,
             action=req.action,
-            tenant_policy=dummy_policy
+            tenant_policy=dummy_policy,
         )
 
         return {"allowed": is_allowed}
@@ -67,7 +85,7 @@ async def evaluate_endpoint(req: EvaluateRequest, authorization: Optional[str] =
         raise HTTPException(status_code=429, detail=str(e)) from e
     except PermissionDeniedError as e:
         raise HTTPException(status_code=403, detail=str(e)) from e
-    except RuntimeError as e: # Backpressure timeout
+    except RuntimeError as e:  # Backpressure timeout
         raise HTTPException(status_code=503, detail="Service Unavailable (Backpressure)") from e
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e)) from e

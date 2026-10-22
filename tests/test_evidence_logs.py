@@ -19,18 +19,24 @@ STAMP = re.compile(r"_\d{8}T\d{6}Z")
 
 # Append-mode writers that are deliberate and are not run evidence.
 APPEND_EXEMPTIONS = {
-    "src/asl/audit/logger.py":
-        "the audit log is an append-only hash chain by design",
-    "src/asl/approval/queue.py":
-        "creates the empty approval database file; writes go through sqlite",
-    "src/asl/vault/store.py":
-        "creates the empty vault database file; writes go through sqlite",
-    "tests/test_reporting.py":
-        "deliberately appends to a simulated audit log to prove tamper detection",
+    "src/asl/audit/logger.py": "the audit log is an append-only hash chain by design",
+    "src/asl/approval/queue.py": "creates the empty approval database file; writes go through sqlite",
+    "src/asl/vault/store.py": "creates the empty vault database file; writes go through sqlite",
+    "tests/test_reporting.py": "deliberately appends to a simulated audit log to prove tamper detection",
 }
 
-SKIP_DIRS = {".git", ".venv", "venv", "env", "wheelhouse", "wheelhouse-linux",
-             "__pycache__", "node_modules", ".pytest_cache", ".ruff_cache"}
+SKIP_DIRS = {
+    ".git",
+    ".venv",
+    "venv",
+    "env",
+    "wheelhouse",
+    "wheelhouse-linux",
+    "__pycache__",
+    "node_modules",
+    ".pytest_cache",
+    ".ruff_cache",
+}
 
 
 def python_sources():
@@ -60,8 +66,11 @@ def append_mode_opens(source: str):
         modes = [node.args[mode_index]] if len(node.args) > mode_index else []
         modes += [kw.value for kw in node.keywords if kw.arg == "mode"]
         for value in modes:
-            if (isinstance(value, ast.Constant) and isinstance(value.value, str)
-                    and "a" in value.value):
+            if (
+                isinstance(value, ast.Constant)
+                and isinstance(value.value, str)
+                and "a" in value.value
+            ):
                 found.append((node.lineno, value.value))
     return found
 
@@ -129,11 +138,12 @@ class TestNoAppendModeWriters:
             if relative in APPEND_EXEMPTIONS:
                 continue
             source = path.read_text(encoding="utf-8", errors="replace")
-            offenders += [f"{relative}:{line} (mode {mode!r})"
-                          for line, mode in append_mode_opens(source)]
+            offenders += [
+                f"{relative}:{line} (mode {mode!r})" for line, mode in append_mode_opens(source)
+            ]
         assert offenders == [], (
-            "logs and evidence must be written fresh, never appended to: "
-            f"{offenders}")
+            f"logs and evidence must be written fresh, never appended to: {offenders}"
+        )
 
     def test_append_exemptions_still_exist(self):
         """A stale exemption must not silently allow a new append-mode writer."""
@@ -142,20 +152,22 @@ class TestNoAppendModeWriters:
             assert (ROOT / relative).exists(), f"exemption for a missing file: {relative}"
 
     def test_no_append_mode_writer_in_the_gate_or_the_evidence_hook(self):
-        for relative in ("run_tests.py", "src/asl/diagnostics/ram_gate.py",
-                         "tests/conftest.py"):
+        for relative in ("run_tests.py", "src/asl/diagnostics/ram_gate.py", "tests/conftest.py"):
             source = (ROOT / relative).read_text(encoding="utf-8", errors="replace")
             assert append_mode_opens(source) == [], f"{relative} appends to a file"
 
-    @pytest.mark.parametrize("snippet, expected", [
-        ('open(path, "w")', []),
-        ('open(path, "wb", buffering=0)', []),
-        ('open(path, "r", encoding="utf-8")', []),
-        ('Path(path).open("r")', []),
-        ('open(path, "a")', [(1, "a")]),
-        ('open(path, "ab")', [(1, "ab")]),
-        ('Path(path).open("a+")', [(1, "a+")]),
-        ('open(path, mode="a", encoding="utf-8")', [(1, "a")]),
-    ])
+    @pytest.mark.parametrize(
+        "snippet, expected",
+        [
+            ('open(path, "w")', []),
+            ('open(path, "wb", buffering=0)', []),
+            ('open(path, "r", encoding="utf-8")', []),
+            ('Path(path).open("r")', []),
+            ('open(path, "a")', [(1, "a")]),
+            ('open(path, "ab")', [(1, "ab")]),
+            ('Path(path).open("a+")', [(1, "a+")]),
+            ('open(path, mode="a", encoding="utf-8")', [(1, "a")]),
+        ],
+    )
     def test_append_detector_catches_the_shapes_we_care_about(self, snippet, expected):
         assert append_mode_opens(snippet) == expected

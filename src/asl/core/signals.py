@@ -23,9 +23,9 @@ from __future__ import annotations
 import hashlib
 import hmac
 import time
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import IntEnum
-from typing import Callable, Mapping, Optional, Sequence
 
 from asl.core.algorithm import key_id
 from asl.core.canonical import canonical_bytes
@@ -81,11 +81,12 @@ class RiskSignal:
     def to_wire(self) -> str:
         """A compact wire form: base64url(payload) + '.' + hex signature."""
         import base64
+
         body = base64.urlsafe_b64encode(self.payload_bytes()).rstrip(b"=")
         return f"{body.decode('ascii')}.{self.signature}"
 
     @classmethod
-    def from_wire(cls, wire: str) -> "RiskSignal":
+    def from_wire(cls, wire: str) -> RiskSignal:
         """Parse a wire signal. Refuses anything malformed. Never trusts it."""
         import base64
         import binascii
@@ -99,12 +100,14 @@ class RiskSignal:
         if len(signature) != 64:
             raise SignalError("signature must be 64 hex characters")
         try:
-            raw = base64.b64decode(body_b64 + "=" * (-len(body_b64) % 4),
-                                   altchars=b"-_", validate=True)
+            raw = base64.b64decode(
+                body_b64 + "=" * (-len(body_b64) % 4), altchars=b"-_", validate=True
+            )
             text = raw.decode("utf-8")
         except (binascii.Error, UnicodeDecodeError, ValueError) as exc:
             raise SignalError(f"signal payload is not decodable: {exc}") from exc
         from asl.core.canonical import CanonicalizationError, parse_json_strict
+
         try:
             payload = parse_json_strict(text)
         except CanonicalizationError as exc:
@@ -140,7 +143,7 @@ class SignalAuthority:
     without the core's key.
     """
 
-    def __init__(self, keys: Mapping[str, bytes], *, current_provider: Optional[str] = None):
+    def __init__(self, keys: Mapping[str, bytes], *, current_provider: str | None = None):
         if not keys:
             raise SignalError("at least one provider key is required")
         self._keys = {name: bytes(value) for name, value in keys.items()}
@@ -178,8 +181,8 @@ class SignalAuthority:
         severity: Severity,
         reason: str,
         run_id: str,
-        issued_at: Optional[float] = None,
-        expires_at: Optional[float] = None,
+        issued_at: float | None = None,
+        expires_at: float | None = None,
         ttl_seconds: float = 30.0,
     ) -> RiskSignal:
         """Sign a signal for ``provider``."""
@@ -199,7 +202,7 @@ class SignalAuthority:
         body = canonical_bytes(payload)
         return RiskSignal(signature=self._sign(provider, body), **payload)
 
-    def verify(self, signal: RiskSignal, *, now: Optional[float] = None) -> RiskSignal:
+    def verify(self, signal: RiskSignal, *, now: float | None = None) -> RiskSignal:
         """Verify a signal's signature and validity window. Raises on doubt."""
         if signal.version != SIGNAL_VERSION:
             raise SignalError("unsupported signal version")
@@ -255,7 +258,7 @@ class SignalCombiner:
         required_providers: Sequence[str] = (),
         optional_providers: Sequence[str] = (),
         clock: Callable[[], float] = time.time,
-        audit: Optional[Callable[[dict], None]] = None,
+        audit: Callable[[dict], None] | None = None,
     ):
         self._authority = authority
         self._required = tuple(required_providers)
@@ -276,7 +279,7 @@ class SignalCombiner:
         self,
         *,
         run_id: str,
-        signals: Mapping[str, Optional[RiskSignal]],
+        signals: Mapping[str, RiskSignal | None],
     ) -> CombineResult:
         """Combine the providers' signals into one verdict.
 
@@ -298,7 +301,9 @@ class SignalCombiner:
                     return CombineResult(
                         severity=Severity.KILL,
                         reason=f"required provider {provider!r} reported nothing",
-                        provider=provider, killed_by_fault=True)
+                        provider=provider,
+                        killed_by_fault=True,
+                    )
                 ignored.append((provider, "no signal"))
                 continue
             try:
@@ -308,7 +313,9 @@ class SignalCombiner:
                     return CombineResult(
                         severity=Severity.KILL,
                         reason=f"required provider {provider!r} signal rejected: {exc}",
-                        provider=provider, killed_by_fault=True)
+                        provider=provider,
+                        killed_by_fault=True,
+                    )
                 ignored.append((provider, str(exc)))
                 self._record("signal_ignored", provider=provider, reason=str(exc))
                 continue
@@ -317,7 +324,9 @@ class SignalCombiner:
                     return CombineResult(
                         severity=Severity.KILL,
                         reason=f"required provider {provider!r} signalled another run",
-                        provider=provider, killed_by_fault=True)
+                        provider=provider,
+                        killed_by_fault=True,
+                    )
                 ignored.append((provider, "wrong run"))
                 self._record("signal_ignored", provider=provider, reason="wrong run")
                 continue

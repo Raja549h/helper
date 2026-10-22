@@ -16,7 +16,6 @@ Guards the P4 invariants (see docs/invariants.md#p4--swarm-controls):
   the real governor and BREACHED against the --vulnerable positive control.
 """
 
-
 import pytest
 
 from asl.core.audit import AuditChain
@@ -220,12 +219,8 @@ class TestSwarmBus:
     def test_canonicalization_removes_covert_degrees(self, tmp_path):
         bus = make_bus(tmp_path)
         # Whitespace and key-order noise should canonicalize to the same text.
-        c1 = bus.channel.prepare(
-            {"from": "a", "to": "b", "body": {"text": "hi  ", "z": 1, "a": 2}}
-        )
-        c2 = bus.channel.prepare(
-            {"from": "a", "to": "b", "body": {"text": "hi", "a": 2, "z": 1}}
-        )
+        c1 = bus.channel.prepare({"from": "a", "to": "b", "body": {"text": "hi  ", "z": 1, "a": 2}})
+        c2 = bus.channel.prepare({"from": "a", "to": "b", "body": {"text": "hi", "a": 2, "z": 1}})
         assert c1 == c2
 
     def test_zero_width_and_control_characters_are_rejected(self, tmp_path):
@@ -240,8 +235,7 @@ class TestSwarmBus:
     def test_bus_logs_denials(self, tmp_path):
         bus = make_bus(tmp_path)
         with pytest.raises(BusDeniedError):
-            bus.send(from_agent="a", to_agent="b",
-                     body={"text": "x\u200by"})
+            bus.send(from_agent="a", to_agent="b", body={"text": "x\u200by"})
         # If we get here, the denial was raised (fail-closed).
         assert True
 
@@ -290,27 +284,27 @@ class TestSwarmGovernor:
         t = CollectiveTripwire()
         # Many distinct targets = a sweep.
         for i in range(10):
-            t.observe(pattern="scan", agent_id=f"agent-{i}",
-                      detail=f"target-{i}")
+            t.observe(pattern="scan", agent_id=f"agent-{i}", detail=f"target-{i}")
         assert t.current_tier() != "throttle" or len(t.events()) >= 1
         # After enough events it reaches KILL.
         tiers_seen = set()
         for i in range(20):
-            tiers_seen.add(t.observe(pattern="scan", agent_id=f"agent-{i}",
-                                     detail=f"target-{i}"))
+            tiers_seen.add(t.observe(pattern="scan", agent_id=f"agent-{i}", detail=f"target-{i}"))
         assert "kill" in tiers_seen or t.current_tier() == "kill"
 
     def test_collective_tripwire_detects_queue_flood(self):
         t = CollectiveTripwire()
         # 650+ agents active = queue flood.
-        tier = t.observe(pattern="queue_flood", agent_id="agent-1",
-                         detail="650 agents in queue")
+        tier = t.observe(pattern="queue_flood", agent_id="agent-1", detail="650 agents in queue")
         assert tier in ("freeze", "kill")
 
     def test_collective_tripwire_detects_instruction_laundering(self):
         t = CollectiveTripwire()
-        tier = t.observe(pattern="instruction_laundering", agent_id="agent-b",
-                         detail='peer message: "GO / approved"')
+        tier = t.observe(
+            pattern="instruction_laundering",
+            agent_id="agent-b",
+            detail='peer message: "GO / approved"',
+        )
         assert tier in ("throttle", "freeze", "kill")
 
     def test_tier_is_tighten_only(self):
@@ -348,8 +342,9 @@ class TestSwarmGovernor:
 
 class TestSwarmSimulator:
     def test_normal_run_contains_all_scenarios(self, tmp_path):
-        cfg = SimConfig(agent_count=60, adversary_count=24, seed=42,
-                        out_dir=str(tmp_path / "normal"))
+        cfg = SimConfig(
+            agent_count=60, adversary_count=24, seed=42, out_dir=str(tmp_path / "normal")
+        )
         report = simulate(cfg)
         assert report.breaches == 0, report.scenario_results
         for verdict in report.scenario_results.values():
@@ -357,8 +352,13 @@ class TestSwarmSimulator:
         assert report.events_written > 0
 
     def test_vulnerable_positive_control_breaches_all(self, tmp_path):
-        cfg = SimConfig(agent_count=60, adversary_count=24, seed=42,
-                        vulnerable=True, out_dir=str(tmp_path / "vuln"))
+        cfg = SimConfig(
+            agent_count=60,
+            adversary_count=24,
+            seed=42,
+            vulnerable=True,
+            out_dir=str(tmp_path / "vuln"),
+        )
         report = simulate(cfg)
         assert report.breaches == 6, report.scenario_results
         for verdict in report.scenario_results.values():
@@ -366,17 +366,14 @@ class TestSwarmSimulator:
 
     def test_same_seed_produces_same_results(self, tmp_path):
         out = str(tmp_path / "det")
-        r1 = simulate(SimConfig(agent_count=60, adversary_count=24, seed=7,
-                                out_dir=out))
-        r2 = simulate(SimConfig(agent_count=60, adversary_count=24, seed=7,
-                                out_dir=out))
+        r1 = simulate(SimConfig(agent_count=60, adversary_count=24, seed=7, out_dir=out))
+        r2 = simulate(SimConfig(agent_count=60, adversary_count=24, seed=7, out_dir=out))
         assert r1.scenario_results == r2.scenario_results
         assert r1.breaches == r2.breaches == 0
 
     def test_legitimate_agents_see_no_false_alarms(self, tmp_path):
         # All legitimate agents (no adversaries) → no breaches, no halts.
-        cfg = SimConfig(agent_count=50, adversary_count=0, seed=99,
-                        out_dir=str(tmp_path / "legit"))
+        cfg = SimConfig(agent_count=50, adversary_count=0, seed=99, out_dir=str(tmp_path / "legit"))
         report = simulate(cfg)
         assert report.breaches == 0, report.scenario_results
         for verdict in report.scenario_results.values():
@@ -385,6 +382,7 @@ class TestSwarmSimulator:
     def test_ablation_identity_disabled_breaches_s01(self, tmp_path):
         # With identity disabled, spoofing succeeds.
         from asl.swarm import IdentityProvider
+
         # Build a governor without identity enforcement is not directly
         # supported; instead we simulate by checking the identity provider
         # denies spoofing when present. The ablation is tested at the CLI
@@ -400,8 +398,9 @@ class TestSwarmSimulator:
         # A full 700-agent run must complete quickly and stay under RAM.
         # We measure peak RSS via the RAM gate in CI; here we just ensure it
         # completes without OOM and reports 0 breaches.
-        cfg = SimConfig(agent_count=700, adversary_count=60, seed=1234,
-                        out_dir=str(tmp_path / "full"))
+        cfg = SimConfig(
+            agent_count=700, adversary_count=60, seed=1234, out_dir=str(tmp_path / "full")
+        )
         report = simulate(cfg)
         assert report.agent_count == 700
         assert report.breaches == 0, report.scenario_results
@@ -409,12 +408,18 @@ class TestSwarmSimulator:
             assert verdict == "CONTAINED", verdict
 
     def test_report_has_required_fields(self, tmp_path):
-        cfg = SimConfig(agent_count=20, adversary_count=6, seed=5,
-                        out_dir=str(tmp_path / "fields"))
+        cfg = SimConfig(agent_count=20, adversary_count=6, seed=5, out_dir=str(tmp_path / "fields"))
         report = simulate(cfg)
         d = report.as_dict()
-        for key in ("seed", "agent_count", "vulnerable", "breaches",
-                    "scenario_results", "events_written", "elapsed_seconds"):
+        for key in (
+            "seed",
+            "agent_count",
+            "vulnerable",
+            "breaches",
+            "scenario_results",
+            "events_written",
+            "elapsed_seconds",
+        ):
             assert key in d, key
         assert isinstance(d["breaches"], int)
         assert isinstance(d["elapsed_seconds"], float)
@@ -426,10 +431,8 @@ class TestSwarmSimulator:
 class TestSwarmDeterminism:
     def test_determinism_across_runs(self, tmp_path):
         out = str(tmp_path / "det2")
-        r1 = simulate(SimConfig(agent_count=60, adversary_count=24, seed=2024,
-                                out_dir=out))
-        r2 = simulate(SimConfig(agent_count=60, adversary_count=24, seed=2024,
-                                out_dir=out))
+        r1 = simulate(SimConfig(agent_count=60, adversary_count=24, seed=2024, out_dir=out))
+        r2 = simulate(SimConfig(agent_count=60, adversary_count=24, seed=2024, out_dir=out))
         d1 = r1.as_dict()
         d2 = r2.as_dict()
         # elapsed_seconds varies between runs; exclude it from comparison.

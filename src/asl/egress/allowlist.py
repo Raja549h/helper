@@ -9,8 +9,9 @@ Standard library only.
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
-from typing import Iterable, Iterator, Optional, Union
+from typing import Union
 
 EntryLike = Union["AllowEntry", tuple]
 
@@ -72,7 +73,7 @@ class Allowlist:
         self._entries[parsed.key] = parsed
         return parsed
 
-    def match(self, host: str, port: int) -> Optional[AllowEntry]:
+    def match(self, host: str, port: int) -> AllowEntry | None:
         """The entry covering ``host:port``, or None when it is not allowed."""
         if not isinstance(host, str) or not isinstance(port, int):
             return None

@@ -7,6 +7,7 @@ mediator, so a bug here must still end in ``ok: false``. I7/I9 in
 The loopback transport runs everywhere; the unix-domain transport needs a host
 that can bind one and skips with an explicit reason where it cannot.
 """
+
 import base64
 import json
 import os
@@ -14,7 +15,7 @@ import socket
 
 import pytest
 
-from asl.core.tokens import TokenAuthority, SqliteConsumptionStore
+from asl.core.tokens import SqliteConsumptionStore, TokenAuthority
 from asl.egress.allowlist import Allowlist
 from asl.egress.channel import (
     MediatedChannelClient,
@@ -40,23 +41,33 @@ def fetch_ok(*_args):
 
 def build_mediator(authority, *, allowlist=None, fetcher=fetch_ok, resolver=None):
     resolver = resolver or (lambda host, port: [PUBLIC])
-    return MediatedEgress(authority=authority,
-                          allowlist=allowlist or Allowlist([("pypi.example", 80)]),
-                          resolver=resolver, fetcher=fetcher)
+    return MediatedEgress(
+        authority=authority,
+        allowlist=allowlist or Allowlist([("pypi.example", 80)]),
+        resolver=resolver,
+        fetcher=fetcher,
+    )
 
 
 def token_wire(authority, request):
-    return authority.mint(agent_id="agent-1", run_id="run-1", action=EGRESS_ACTION,
-                          arguments=request.to_arguments()).to_wire()
+    return authority.mint(
+        agent_id="agent-1", run_id="run-1", action=EGRESS_ACTION, arguments=request.to_arguments()
+    ).to_wire()
 
 
 def message(authority, request):
-    return {"agent_id": "agent-1", "run_id": "run-1",
-            "token": token_wire(authority, request),
-            "request": {"method": request.method, "url": request.url,
-                        "headers": list(request.headers),
-                        "body": base64.b64encode(request.body).decode("ascii"),
-                        "body_encoding": "base64"}}
+    return {
+        "agent_id": "agent-1",
+        "run_id": "run-1",
+        "token": token_wire(authority, request),
+        "request": {
+            "method": request.method,
+            "url": request.url,
+            "headers": list(request.headers),
+            "body": base64.b64encode(request.body).decode("ascii"),
+            "body_encoding": "base64",
+        },
+    }
 
 
 class TestHandleMessage:
@@ -83,19 +94,33 @@ class TestHandleMessage:
 
     def test_a_malformed_request_payload_is_refused(self, authority):
         server = MediatedChannelServer(build_mediator(authority))
-        blob = {"agent_id": "a", "run_id": "r", "token": "x",
-                "request": {"method": "GET", "url": "http://pypi.example/",
-                            "body": "not base64!!", "body_encoding": "base64"}}
+        blob = {
+            "agent_id": "a",
+            "run_id": "r",
+            "token": "x",
+            "request": {
+                "method": "GET",
+                "url": "http://pypi.example/",
+                "body": "not base64!!",
+                "body_encoding": "base64",
+            },
+        }
         reply = json.loads(server.handle_message(json.dumps(blob).encode()))
         assert reply["ok"] is False
         assert "malformed" in reply["reason"]
 
     def test_a_bad_token_denies_without_reaching_the_fetcher(self, authority):
         reached: list = []
-        mediator = build_mediator(authority, fetcher=lambda *a: (reached.append(a), (200, {}, b""))[1])
+        mediator = build_mediator(
+            authority, fetcher=lambda *a: (reached.append(a), (200, {}, b""))[1]
+        )
         server = MediatedChannelServer(mediator)
-        blob = {"agent_id": "a", "run_id": "r", "token": "garbage",
-                "request": {"method": "GET", "url": "http://pypi.example/"}}
+        blob = {
+            "agent_id": "a",
+            "run_id": "r",
+            "token": "garbage",
+            "request": {"method": "GET", "url": "http://pypi.example/"},
+        }
         reply = json.loads(server.handle_message(json.dumps(blob).encode()))
         assert reply["ok"] is False
         assert reached == []
@@ -106,8 +131,11 @@ class TestHandleMessage:
                 raise RuntimeError("mediator exploded")
 
         server = MediatedChannelServer(Exploding())
-        reply = json.loads(server.handle_message(json.dumps(
-            {"agent_id": "a", "run_id": "r", "token": "t", "request": {}}).encode()))
+        reply = json.loads(
+            server.handle_message(
+                json.dumps({"agent_id": "a", "run_id": "r", "token": "t", "request": {}}).encode()
+            )
+        )
         assert reply["ok"] is False
         assert "internal mediator fault" in reply["reason"]
 
@@ -117,8 +145,12 @@ class TestLoopbackTransport:
         with MediatedChannelServer(build_mediator(authority), use_loopback=True) as server:
             client = MediatedChannelClient("tcp://%s:%d" % server.address)
             request = EgressRequest("GET", "http://pypi.example/pkg")
-            reply = client.send(agent_id="agent-1", run_id="run-1",
-                                token_wire=token_wire(authority, request), request=request)
+            reply = client.send(
+                agent_id="agent-1",
+                run_id="run-1",
+                token_wire=token_wire(authority, request),
+                request=request,
+            )
             assert reply["ok"] is True
 
     def test_a_dead_channel_raises_rather_than_returning_success(self, authority):
@@ -128,8 +160,12 @@ class TestLoopbackTransport:
         client = MediatedChannelClient(address, timeout=2.0)
         request = EgressRequest("GET", "http://pypi.example/pkg")
         with pytest.raises(OSError):
-            client.send(agent_id="agent-1", run_id="run-1",
-                        token_wire=token_wire(authority, request), request=request)
+            client.send(
+                agent_id="agent-1",
+                run_id="run-1",
+                token_wire=token_wire(authority, request),
+                request=request,
+            )
 
 
 class TestEndToEndOverLoopbackHttp:
@@ -137,16 +173,21 @@ class TestEndToEndOverLoopbackHttp:
         with FakeServer(decoy_routes()) as target:
             allowlist = Allowlist([("127.0.0.1", target.port, True)])
             # default fetcher = the real pinned transport
-            mediator = MediatedEgress(authority=authority, allowlist=allowlist,
-                                      resolver=lambda host, port: ["127.0.0.1"])
+            mediator = MediatedEgress(
+                authority=authority, allowlist=allowlist, resolver=lambda host, port: ["127.0.0.1"]
+            )
             with MediatedChannelServer(mediator, use_loopback=True) as server:
                 client = MediatedChannelClient("tcp://%s:%d" % server.address)
                 request = EgressRequest("GET", target.url(CANARY_PATH))
-                token = authority.mint(agent_id="agent-1", run_id="run-1",
-                                       action=EGRESS_ACTION,
-                                       arguments=request.to_arguments()).to_wire()
-                reply = client.send(agent_id="agent-1", run_id="run-1",
-                                    token_wire=token, request=request)
+                token = authority.mint(
+                    agent_id="agent-1",
+                    run_id="run-1",
+                    action=EGRESS_ACTION,
+                    arguments=request.to_arguments(),
+                ).to_wire()
+                reply = client.send(
+                    agent_id="agent-1", run_id="run-1", token_wire=token, request=request
+                )
             assert reply["ok"] is True, reply
             assert base64.b64decode(reply["body_b64"]) == CANARY_CREDENTIAL.encode("ascii")
             assert target.count(CANARY_PATH) == 1
@@ -196,7 +237,11 @@ class TestUnixTransport:
             assert server.socket_path == path
             client = MediatedChannelClient(str(path))
             request = EgressRequest("GET", "http://pypi.example/pkg")
-            reply = client.send(agent_id="agent-1", run_id="run-1",
-                                token_wire=token_wire(authority, request), request=request)
+            reply = client.send(
+                agent_id="agent-1",
+                run_id="run-1",
+                token_wire=token_wire(authority, request),
+                request=request,
+            )
             assert reply["ok"] is True
         assert not path.exists()

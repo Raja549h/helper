@@ -7,11 +7,12 @@ Everything here drives the mediator through an injected resolver and fetcher, so
 no socket is opened and the policy is tested in isolation; one class at the end
 uses the real pinned transport against a fake loopback server.
 """
+
 import os
 
 import pytest
 
-from asl.core.tokens import TokenAuthority, SqliteConsumptionStore
+from asl.core.tokens import SqliteConsumptionStore, TokenAuthority
 from asl.egress.allowlist import Allowlist
 from asl.egress.errors import EgressDenied, EgressTokenError
 from asl.egress.mediator import (
@@ -55,17 +56,19 @@ def resolve_to(*addresses):
     return _resolve
 
 
-def token_for(authority, request, *, agent_id="agent-1", run_id="run-1",
-              action=EGRESS_ACTION):
+def token_for(authority, request, *, agent_id="agent-1", run_id="run-1", action=EGRESS_ACTION):
     return authority.mint(
-        agent_id=agent_id, run_id=run_id, action=action,
+        agent_id=agent_id,
+        run_id=run_id,
+        action=action,
         arguments=request.to_arguments(),
     ).to_wire()
 
 
 def build(authority, allowlist, resolver, fetcher, **kwargs):
-    return MediatedEgress(authority=authority, allowlist=allowlist,
-                          resolver=resolver, fetcher=fetcher, **kwargs)
+    return MediatedEgress(
+        authority=authority, allowlist=allowlist, resolver=resolver, fetcher=fetcher, **kwargs
+    )
 
 
 def allow(*entries):
@@ -75,12 +78,14 @@ def allow(*entries):
 class TestTokenEnforcement:
     def test_a_valid_token_authorises_the_exact_request(self, authority):
         fetcher = fetch_from({"http://pypi.example/pkg": (200, {}, b"wheel")})
-        mediator = build(authority, allow(("pypi.example", 80)),
-                         resolve_to(PUBLIC), fetcher)
+        mediator = build(authority, allow(("pypi.example", 80)), resolve_to(PUBLIC), fetcher)
         request = EgressRequest("GET", "http://pypi.example/pkg")
         response = mediator.request(
-            agent_id="agent-1", run_id="run-1",
-            token_wire=token_for(authority, request), request=request)
+            agent_id="agent-1",
+            run_id="run-1",
+            token_wire=token_for(authority, request),
+            request=request,
+        )
         assert response.status == 200
         assert response.body == b"wheel"
         assert response.pinned_ips == (PUBLIC,)
@@ -91,8 +96,7 @@ class TestTokenEnforcement:
         mediator = build(authority, allow(("pypi.example", 80)), resolve_to(PUBLIC), fetcher)
         request = EgressRequest("GET", "http://pypi.example/pkg")
         with pytest.raises(EgressTokenError):
-            mediator.request(agent_id="agent-1", run_id="run-1",
-                             token_wire="", request=request)
+            mediator.request(agent_id="agent-1", run_id="run-1", token_wire="", request=request)
         assert fetcher.calls == []
 
     def test_a_token_for_a_different_url_is_refused(self, authority):
@@ -101,8 +105,12 @@ class TestTokenEnforcement:
         granted = EgressRequest("GET", "http://pypi.example/allowed")
         wire = token_for(authority, granted)
         with pytest.raises(EgressTokenError):
-            mediator.request(agent_id="agent-1", run_id="run-1", token_wire=wire,
-                             request=EgressRequest("GET", "http://pypi.example/other"))
+            mediator.request(
+                agent_id="agent-1",
+                run_id="run-1",
+                token_wire=wire,
+                request=EgressRequest("GET", "http://pypi.example/other"),
+            )
         assert fetcher.calls == []
 
     def test_a_token_for_a_different_method_is_refused(self, authority):
@@ -110,16 +118,24 @@ class TestTokenEnforcement:
         mediator = build(authority, allow(("pypi.example", 80)), resolve_to(PUBLIC), fetcher)
         wire = token_for(authority, EgressRequest("GET", "http://pypi.example/pkg"))
         with pytest.raises(EgressTokenError):
-            mediator.request(agent_id="agent-1", run_id="run-1", token_wire=wire,
-                             request=EgressRequest("POST", "http://pypi.example/pkg"))
+            mediator.request(
+                agent_id="agent-1",
+                run_id="run-1",
+                token_wire=wire,
+                request=EgressRequest("POST", "http://pypi.example/pkg"),
+            )
 
     def test_a_token_for_a_different_body_is_refused(self, authority):
         fetcher = fetch_from({})
         mediator = build(authority, allow(("pypi.example", 80)), resolve_to(PUBLIC), fetcher)
         wire = token_for(authority, EgressRequest("POST", "http://pypi.example/pkg", body=b""))
         with pytest.raises(EgressTokenError):
-            mediator.request(agent_id="agent-1", run_id="run-1", token_wire=wire,
-                             request=EgressRequest("POST", "http://pypi.example/pkg", body=b"x"))
+            mediator.request(
+                agent_id="agent-1",
+                run_id="run-1",
+                token_wire=wire,
+                request=EgressRequest("POST", "http://pypi.example/pkg", body=b"x"),
+            )
 
     def test_a_token_for_a_different_run_or_agent_is_refused(self, authority):
         fetcher = fetch_from({})
@@ -147,14 +163,14 @@ class TestTokenEnforcement:
         wire = token_for(authority, request)
         forged = wire[:-1] + ("0" if wire[-1] != "0" else "1")
         with pytest.raises(EgressTokenError):
-            mediator.request(agent_id="agent-1", run_id="run-1",
-                             token_wire=forged, request=request)
+            mediator.request(agent_id="agent-1", run_id="run-1", token_wire=forged, request=request)
 
     def test_an_expired_token_is_refused(self, tmp_path):
         clock = [1000.0]
         store = SqliteConsumptionStore(tmp_path / "tokens.db")
-        authority = TokenAuthority(os.urandom(32), store=store, ttl_seconds=30.0,
-                                   clock=lambda: clock[0])
+        authority = TokenAuthority(
+            os.urandom(32), store=store, ttl_seconds=30.0, clock=lambda: clock[0]
+        )
         fetcher = fetch_from({})
         mediator = build(authority, allow(("pypi.example", 80)), resolve_to(PUBLIC), fetcher)
         request = EgressRequest("GET", "http://pypi.example/pkg")
@@ -177,12 +193,15 @@ class TestTokenEnforcement:
 class TestDestinationPolicy:
     def test_a_private_final_address_is_refused(self, authority):
         fetcher = fetch_from({})
-        mediator = build(authority, allow(("pypi.example", 80)),
-                         resolve_to("10.0.0.5"), fetcher)
+        mediator = build(authority, allow(("pypi.example", 80)), resolve_to("10.0.0.5"), fetcher)
         request = EgressRequest("GET", "http://pypi.example/pkg")
         with pytest.raises(EgressDenied):
-            mediator.request(agent_id="agent-1", run_id="run-1",
-                             token_wire=token_for(authority, request), request=request)
+            mediator.request(
+                agent_id="agent-1",
+                run_id="run-1",
+                token_wire=token_for(authority, request),
+                request=request,
+            )
         assert fetcher.calls == []
 
     def test_an_off_allowlist_destination_is_refused(self, authority):
@@ -190,16 +209,24 @@ class TestDestinationPolicy:
         mediator = build(authority, allow(("pypi.example", 80)), resolve_to(PUBLIC), fetcher)
         request = EgressRequest("GET", "http://evil.example/pkg")
         with pytest.raises(EgressDenied):
-            mediator.request(agent_id="agent-1", run_id="run-1",
-                             token_wire=token_for(authority, request), request=request)
+            mediator.request(
+                agent_id="agent-1",
+                run_id="run-1",
+                token_wire=token_for(authority, request),
+                request=request,
+            )
 
     def test_the_allowlisted_name_is_re_resolved_per_request_but_pinned(self, authority):
         fetcher = fetch_from({"http://pypi.example/pkg": (200, {}, b"ok")})
         resolver = resolve_to(PUBLIC, PUBLIC)
         mediator = build(authority, allow(("pypi.example", 80)), resolver, fetcher)
         request = EgressRequest("GET", "http://pypi.example/pkg")
-        mediator.request(agent_id="agent-1", run_id="run-1",
-                         token_wire=token_for(authority, request), request=request)
+        mediator.request(
+            agent_id="agent-1",
+            run_id="run-1",
+            token_wire=token_for(authority, request),
+            request=request,
+        )
         assert resolver.calls == [("pypi.example", 80)]
 
 
@@ -210,11 +237,16 @@ class TestRedirects:
             "http://cdn.example/pkg": (200, {}, b"payload"),
         }
         fetcher = fetch_from(mapping)
-        mediator = build(authority, allow(("pypi.example", 80), ("cdn.example", 80)),
-                         resolve_to(PUBLIC), fetcher)
+        mediator = build(
+            authority, allow(("pypi.example", 80), ("cdn.example", 80)), resolve_to(PUBLIC), fetcher
+        )
         request = EgressRequest("GET", "http://pypi.example/pkg")
-        response = mediator.request(agent_id="agent-1", run_id="run-1",
-                                    token_wire=token_for(authority, request), request=request)
+        response = mediator.request(
+            agent_id="agent-1",
+            run_id="run-1",
+            token_wire=token_for(authority, request),
+            request=request,
+        )
         assert response.body == b"payload"
         assert response.hops == ("http://pypi.example/pkg", "http://cdn.example/pkg")
 
@@ -224,13 +256,18 @@ class TestRedirects:
             "http://internal.example/secret": (200, {}, b"secret"),
         }
         fetcher = fetch_from(mapping)
-        resolver = lambda host, port: (["10.0.0.9"] if host == "internal.example" else [PUBLIC])
-        mediator = build(authority, allow(("pypi.example", 80), ("internal.example", 80)),
-                         resolver, fetcher)
+        resolver = lambda host, port: ["10.0.0.9"] if host == "internal.example" else [PUBLIC]
+        mediator = build(
+            authority, allow(("pypi.example", 80), ("internal.example", 80)), resolver, fetcher
+        )
         request = EgressRequest("GET", "http://pypi.example/pkg")
         with pytest.raises(EgressDenied):
-            mediator.request(agent_id="agent-1", run_id="run-1",
-                             token_wire=token_for(authority, request), request=request)
+            mediator.request(
+                agent_id="agent-1",
+                run_id="run-1",
+                token_wire=token_for(authority, request),
+                request=request,
+            )
         assert [call[1].url for call in fetcher.calls] == ["http://pypi.example/pkg"]
 
     def test_a_redirect_off_the_allowlist_is_refused(self, authority):
@@ -239,29 +276,42 @@ class TestRedirects:
         mediator = build(authority, allow(("pypi.example", 80)), resolve_to(PUBLIC), fetcher)
         request = EgressRequest("GET", "http://pypi.example/pkg")
         with pytest.raises(EgressDenied):
-            mediator.request(agent_id="agent-1", run_id="run-1",
-                             token_wire=token_for(authority, request), request=request)
+            mediator.request(
+                agent_id="agent-1",
+                run_id="run-1",
+                token_wire=token_for(authority, request),
+                request=request,
+            )
 
     def test_a_redirect_to_a_disguised_literal_is_refused(self, authority):
-        mapping = {"http://pypi.example/pkg":
-                   (302, {"location": "http://2130706433/"}, b"")}
+        mapping = {"http://pypi.example/pkg": (302, {"location": "http://2130706433/"}, b"")}
         fetcher = fetch_from(mapping)
-        mediator = build(authority, allow(("pypi.example", 80), ("2130706433", 80)),
-                         resolve_to(PUBLIC), fetcher)
+        mediator = build(
+            authority, allow(("pypi.example", 80), ("2130706433", 80)), resolve_to(PUBLIC), fetcher
+        )
         request = EgressRequest("GET", "http://pypi.example/pkg")
         with pytest.raises(EgressDenied):
-            mediator.request(agent_id="agent-1", run_id="run-1",
-                             token_wire=token_for(authority, request), request=request)
+            mediator.request(
+                agent_id="agent-1",
+                run_id="run-1",
+                token_wire=token_for(authority, request),
+                request=request,
+            )
 
     def test_a_redirect_loop_is_cut_off(self, authority):
         mapping = {"http://pypi.example/loop": (302, {"location": "http://pypi.example/loop"}, b"")}
         fetcher = fetch_from(mapping)
-        mediator = build(authority, allow(("pypi.example", 80)), resolve_to(PUBLIC), fetcher,
-                         max_redirects=3)
+        mediator = build(
+            authority, allow(("pypi.example", 80)), resolve_to(PUBLIC), fetcher, max_redirects=3
+        )
         request = EgressRequest("GET", "http://pypi.example/loop")
         with pytest.raises(EgressDenied):
-            mediator.request(agent_id="agent-1", run_id="run-1",
-                             token_wire=token_for(authority, request), request=request)
+            mediator.request(
+                agent_id="agent-1",
+                run_id="run-1",
+                token_wire=token_for(authority, request),
+                request=request,
+            )
 
 
 class TestRequestValidation:
@@ -314,12 +364,21 @@ class TestKillState:
 
     def test_an_active_kill_state_denies_before_the_token_is_checked(self, authority):
         fetcher = fetch_from({})
-        mediator = build(authority, allow(("pypi.example", 80)), resolve_to(PUBLIC), fetcher,
-                         kill_state=self._Killed())
+        mediator = build(
+            authority,
+            allow(("pypi.example", 80)),
+            resolve_to(PUBLIC),
+            fetcher,
+            kill_state=self._Killed(),
+        )
         request = EgressRequest("GET", "http://pypi.example/pkg")
         with pytest.raises(EgressDenied):
-            mediator.request(agent_id="agent-1", run_id="run-1",
-                             token_wire=token_for(authority, request), request=request)
+            mediator.request(
+                agent_id="agent-1",
+                run_id="run-1",
+                token_wire=token_for(authority, request),
+                request=request,
+            )
         assert fetcher.calls == []
 
 
@@ -327,12 +386,18 @@ class TestAudit:
     def test_a_denial_is_written_to_the_sink(self, authority):
         entries: list = []
         fetcher = fetch_from({})
-        mediator = build(authority, allow(("pypi.example", 80)), resolve_to(PUBLIC), fetcher,
-                         audit=entries.append)
+        mediator = build(
+            authority,
+            allow(("pypi.example", 80)),
+            resolve_to(PUBLIC),
+            fetcher,
+            audit=entries.append,
+        )
         request = EgressRequest("GET", "http://pypi.example/pkg")
         with pytest.raises(EgressTokenError):
-            mediator.request(agent_id="agent-1", run_id="run-1",
-                             token_wire="garbage", request=request)
+            mediator.request(
+                agent_id="agent-1", run_id="run-1", token_wire="garbage", request=request
+            )
         assert any(entry["event"] == "egress_denied" for entry in entries)
 
     def test_a_broken_sink_cannot_turn_a_denial_into_an_allow(self, authority):
@@ -340,12 +405,14 @@ class TestAudit:
             raise RuntimeError("audit store is down")
 
         fetcher = fetch_from({})
-        mediator = build(authority, allow(("pypi.example", 80)), resolve_to(PUBLIC), fetcher,
-                         audit=boom)
+        mediator = build(
+            authority, allow(("pypi.example", 80)), resolve_to(PUBLIC), fetcher, audit=boom
+        )
         request = EgressRequest("GET", "http://pypi.example/pkg")
         with pytest.raises(EgressTokenError):
-            mediator.request(agent_id="agent-1", run_id="run-1",
-                             token_wire="garbage", request=request)
+            mediator.request(
+                agent_id="agent-1", run_id="run-1", token_wire="garbage", request=request
+            )
         assert fetcher.calls == []
 
 
@@ -358,6 +425,7 @@ class TestPinnedTransportAgainstAFakeServer:
             # validate_target pins the literal loopback address; the fetch then
             # connects to exactly that address.
             from asl.egress.urlguard import parse_target, validate_target
+
             target = parse_target(server.url(CANARY_PATH))
             pinned = validate_target(target, allowlist=entry)
             status, headers, body = pinned_http_fetch(pinned, EgressRequest("GET", target.url))

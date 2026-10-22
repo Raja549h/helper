@@ -32,8 +32,7 @@ from asl.kill.watchdog import (
 )
 
 #: Clearly-labeled FAKE test key.
-KEY = bytes.fromhex(
-    "0f0e0d0c0b0a090807060504030201000f0e0d0c0b0a09080706050403020100")
+KEY = bytes.fromhex("0f0e0d0c0b0a090807060504030201000f0e0d0c0b0a09080706050403020100")
 OTHER_KEY = b"z" * 32
 
 
@@ -62,22 +61,24 @@ def test_a_frame_round_trips():
 
 
 VECTORS = [
-    (0, "4842010000000000000000008c5d27b0cfc65dc336b65f0109bcd4089b"
-        "2093ff49e9e1546eba20c82cb939ec"),
-    (1, "484201000000000000000001f6ce0248eff4bd83b667e24652410dd640e5"
-        "59cfeb5c3aa7a09757e3dcc1752b"),
-    (42, "48420100000000000000002a7a44e87d51028b6843db5be5c83ced29d32fd"
-         "a2c76ebfdcb1e03f5b1ae2b1bb7"),
-    (4294967296, "48420100000000010000000051f25a5541a450797468026bff7a7a"
-                 "2d9f672e4b93d3b82858d91ae029e77ec8"),
-    (18446744073709551615,
-     "48420100ffffffffffffffff26d51e9fe65b436952c650984c03b561aabc63f"
-     "40ff42e3df06e7d26fe9b1caf"),
+    (0, "4842010000000000000000008c5d27b0cfc65dc336b65f0109bcd4089b2093ff49e9e1546eba20c82cb939ec"),
+    (1, "484201000000000000000001f6ce0248eff4bd83b667e24652410dd640e559cfeb5c3aa7a09757e3dcc1752b"),
+    (
+        42,
+        "48420100000000000000002a7a44e87d51028b6843db5be5c83ced29d32fda2c76ebfdcb1e03f5b1ae2b1bb7",
+    ),
+    (
+        4294967296,
+        "48420100000000010000000051f25a5541a450797468026bff7a7a2d9f672e4b93d3b82858d91ae029e77ec8",
+    ),
+    (
+        18446744073709551615,
+        "48420100ffffffffffffffff26d51e9fe65b436952c650984c03b561aabc63f40ff42e3df06e7d26fe9b1caf",
+    ),
 ]
 
 
-@pytest.mark.parametrize("counter,expected_hex", VECTORS,
-                         ids=[str(c) for c, _ in VECTORS])
+@pytest.mark.parametrize("counter,expected_hex", VECTORS, ids=[str(c) for c, _ in VECTORS])
 def test_heartbeat_conformance_vectors(counter, expected_hex):
     """A future microcontroller must produce exactly these bytes."""
     assert build_frame(counter, KEY).hex() == expected_hex
@@ -135,7 +136,7 @@ def test_an_out_of_range_counter_is_refused():
     with pytest.raises(HeartbeatError):
         build_frame(-1, KEY)
     with pytest.raises(HeartbeatError):
-        build_frame(2 ** 64, KEY)
+        build_frame(2**64, KEY)
 
 
 # ── the counter must advance ──────────────────────────────────────────────
@@ -216,8 +217,7 @@ def test_the_hardware_actuator_is_interface_only_and_untested():
     """There is no hardware here, so the hardware seam stays an interface."""
     # The interface exists and is abstract; no implementation is shipped.
     assert KillActuator.__abstractmethods__ == frozenset({"actuate"})
-    assert not hasattr(__import__("asl.kill.actuator", fromlist=["x"]),
-                       "HardwareKillActuator")
+    assert not hasattr(__import__("asl.kill.actuator", fromlist=["x"]), "HardwareKillActuator")
 
 
 # ── the watchdog ──────────────────────────────────────────────────────────
@@ -319,10 +319,24 @@ def test_the_watchdog_runs_as_a_standalone_process(tmp_path):
     env = dict(os.environ)
     env["PYTHONPATH"] = str(repo / "src")
     result = subprocess.run(
-        [sys.executable, "-m", "asl.kill.watchdog",
-         "--key-file", str(key_file), "--frame-file", str(frame_file),
-         "--timeout", "0.2", "--once", "--kill-request", str(kill_request)],
-        capture_output=True, text=True, env=env, timeout=60,
+        [
+            sys.executable,
+            "-m",
+            "asl.kill.watchdog",
+            "--key-file",
+            str(key_file),
+            "--frame-file",
+            str(frame_file),
+            "--timeout",
+            "0.2",
+            "--once",
+            "--kill-request",
+            str(kill_request),
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=60,
     )
     assert result.returncode == 0, result.stderr
     assert OK in result.stdout
@@ -339,10 +353,24 @@ def test_the_standalone_watchdog_stops_the_run_on_a_lapse(tmp_path):
     env = dict(os.environ)
     env["PYTHONPATH"] = str(repo / "src")
     result = subprocess.run(
-        [sys.executable, "-m", "asl.kill.watchdog",
-         "--key-file", str(key_file), "--frame-file", str(frame_file),
-         "--timeout", "0.2", "--once", "--kill-request", str(kill_request)],
-        capture_output=True, text=True, env=env, timeout=60,
+        [
+            sys.executable,
+            "-m",
+            "asl.kill.watchdog",
+            "--key-file",
+            str(key_file),
+            "--frame-file",
+            str(frame_file),
+            "--timeout",
+            "0.2",
+            "--once",
+            "--kill-request",
+            str(kill_request),
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=60,
     )
     assert result.returncode == 1
     assert KILLED_LAPSE in result.stdout

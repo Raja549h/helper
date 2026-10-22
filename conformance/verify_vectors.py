@@ -72,8 +72,9 @@ def _check(value, depth=0):
 
 def canonical_json(value) -> str:
     _check(value)
-    return json.dumps(value, sort_keys=True, separators=(",", ":"),
-                      ensure_ascii=False, allow_nan=False)
+    return json.dumps(
+        value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+    )
 
 
 def canonical_bytes(value) -> bytes:
@@ -98,8 +99,7 @@ def parse_strict(text):
     def reject_constant(name):
         raise VectorError(f"constant {name} is not allowed")
 
-    value = json.loads(text, object_pairs_hook=no_dupes,
-                       parse_constant=reject_constant)
+    value = json.loads(text, object_pairs_hook=no_dupes, parse_constant=reject_constant)
     _check(value)
     return value
 
@@ -157,8 +157,7 @@ def _token_body(wire):
     body_b64, signature = parts
     if len(signature) != 64:
         raise VectorError("signature must be 64 hex chars")
-    raw = base64.b64decode(body_b64 + "=" * (-len(body_b64) % 4),
-                           altchars=b"-_", validate=True)
+    raw = base64.b64decode(body_b64 + "=" * (-len(body_b64) % 4), altchars=b"-_", validate=True)
     payload = parse_strict(raw.decode("utf-8"))
     return payload, signature
 
@@ -169,8 +168,16 @@ def verify_token(case) -> None:
     payload, signature = _token_body(wire)
 
     required = {
-        "version", "algorithm_id", "key_id", "agent_id", "run_id", "action",
-        "args_hash", "issued_at", "expires_at", "nonce",
+        "version",
+        "algorithm_id",
+        "key_id",
+        "agent_id",
+        "run_id",
+        "action",
+        "args_hash",
+        "issued_at",
+        "expires_at",
+        "nonce",
     }
     if set(payload) != required:
         raise VectorError(f"token fields {set(payload)} != {required}")
@@ -204,8 +211,15 @@ def verify_token(case) -> None:
 
 def verify_audit_entry(entry, prev_hash, key) -> None:
     required = {
-        "seq", "timestamp", "event", "data", "prev_hash", "version",
-        "algorithm_id", "key_id", "hash",
+        "seq",
+        "timestamp",
+        "event",
+        "data",
+        "prev_hash",
+        "version",
+        "algorithm_id",
+        "key_id",
+        "hash",
     }
     if set(entry) != required:
         raise VectorError(f"audit entry fields {set(entry)} != {required}")
@@ -217,9 +231,19 @@ def verify_audit_entry(entry, prev_hash, key) -> None:
         raise VectorError("unsupported audit algorithm")
     if entry["key_id"] != EXPECTED_KEY_ID:
         raise VectorError("audit key id mismatch")
-    body = {k: entry[k] for k in
-            ("seq", "timestamp", "event", "data", "prev_hash", "version",
-             "algorithm_id", "key_id")}
+    body = {
+        k: entry[k]
+        for k in (
+            "seq",
+            "timestamp",
+            "event",
+            "data",
+            "prev_hash",
+            "version",
+            "algorithm_id",
+            "key_id",
+        )
+    }
     computed = hmac.new(key, canonical_bytes(body), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(computed, entry["hash"]):
         raise VectorError("audit entry hash does not verify")
@@ -232,12 +256,10 @@ def verify_audit(doc) -> None:
         verify_audit_entry(entry, prev, key)
         prev = entry["hash"]
     cp = doc["checkpoint"]
-    cp_payload = {k: cp[k] for k in
-                  ("count", "head_hash", "algorithm_id", "key_id")}
+    cp_payload = {k: cp[k] for k in ("count", "head_hash", "algorithm_id", "key_id")}
     if cp["head_hash"] != prev:
         raise VectorError("checkpoint head_hash does not match chain head")
-    expected_hmac = hmac.new(key, canonical_bytes(cp_payload),
-                             hashlib.sha256).hexdigest()
+    expected_hmac = hmac.new(key, canonical_bytes(cp_payload), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(expected_hmac, cp["hmac"]):
         raise VectorError("checkpoint hmac does not verify")
 

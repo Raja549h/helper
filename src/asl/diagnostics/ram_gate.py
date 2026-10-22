@@ -10,13 +10,12 @@ import json
 import os
 import subprocess
 import sys
-import threading
 import tempfile
+import threading
 import time
-from dataclasses import dataclass, asdict
-from datetime import datetime, timezone
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import List, Optional
 
 DEFAULT_GATE_MB = 450
 MB = 1024 * 1024
@@ -28,8 +27,9 @@ def gate_bytes(gate_mb: int = DEFAULT_GATE_MB) -> int:
     return gate_mb * MB
 
 
-def timestamped_log_path(directory, stem: str, *, suffix: str = ".log",
-                         now: Optional[float] = None) -> Path:
+def timestamped_log_path(
+    directory, stem: str, *, suffix: str = ".log", now: float | None = None
+) -> Path:
     """A fresh, timestamped path for one run's output.
 
     Every run gets its own UTC-stamped file and an existing file is never
@@ -37,7 +37,7 @@ def timestamped_log_path(directory, stem: str, *, suffix: str = ".log",
     run's log.
     """
     directory = Path(directory)
-    moment = datetime.fromtimestamp(time.time() if now is None else now, tz=timezone.utc)
+    moment = datetime.fromtimestamp(time.time() if now is None else now, tz=UTC)
     stamp = moment.strftime("%Y%m%dT%H%M%SZ")
     candidate = directory / f"{stem}_{stamp}{suffix}"
     counter = 2
@@ -71,7 +71,10 @@ def _windows_kernel32():
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel32.K32GetProcessMemoryInfo.restype = ctypes.c_bool
         kernel32.K32GetProcessMemoryInfo.argtypes = [
-            ctypes.c_void_p, ctypes.POINTER(_PM_COUNTERS), ctypes.c_uint32]
+            ctypes.c_void_p,
+            ctypes.POINTER(_PM_COUNTERS),
+            ctypes.c_uint32,
+        ]
         kernel32.OpenProcess.restype = ctypes.c_void_p
         kernel32.OpenProcess.argtypes = [ctypes.c_uint32, ctypes.c_bool, ctypes.c_uint32]
         kernel32.CloseHandle.restype = ctypes.c_bool
@@ -80,7 +83,7 @@ def _windows_kernel32():
     return _WIN_KERNEL32
 
 
-def _windows_peak_rss(pid: int) -> Optional[int]:
+def _windows_peak_rss(pid: int) -> int | None:
     PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
     kernel32 = _windows_kernel32()
     handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
@@ -96,9 +99,9 @@ def _windows_peak_rss(pid: int) -> Optional[int]:
         kernel32.CloseHandle(handle)
 
 
-def _proc_status_field(pid: int, field: str) -> Optional[int]:
+def _proc_status_field(pid: int, field: str) -> int | None:
     try:
-        with open(f"/proc/{pid}/status", "r", encoding="utf-8") as handle:
+        with open(f"/proc/{pid}/status", encoding="utf-8") as handle:
             for line in handle:
                 if line.startswith(field):
                     return int(line.split()[1]) * 1024
@@ -107,7 +110,7 @@ def _proc_status_field(pid: int, field: str) -> Optional[int]:
     return None
 
 
-def current_rss(pid: Optional[int] = None) -> Optional[int]:
+def current_rss(pid: int | None = None) -> int | None:
     """Resident set size right now, used by the sampler."""
     pid = pid or os.getpid()
     if os.name == "nt":
@@ -118,11 +121,11 @@ def current_rss(pid: Optional[int] = None) -> Optional[int]:
     return value
 
 
-def _bsd_rss(pid: int) -> Optional[int]:
+def _bsd_rss(pid: int) -> int | None:
     try:
         result = subprocess.run(
-            ["ps", "-o", "rss=", "-p", str(pid)],
-            capture_output=True, text=True, timeout=5)
+            ["ps", "-o", "rss=", "-p", str(pid)], capture_output=True, text=True, timeout=5
+        )
         if result.returncode == 0 and result.stdout.strip():
             return int(result.stdout.split()[0]) * 1024
     except (OSError, ValueError, subprocess.SubprocessError):
@@ -130,7 +133,7 @@ def _bsd_rss(pid: int) -> Optional[int]:
     return None
 
 
-def peak_rss(pid: Optional[int] = None) -> Optional[int]:
+def peak_rss(pid: int | None = None) -> int | None:
     """Peak RSS of one process since it started. None when the OS cannot say."""
     pid = pid or os.getpid()
     if os.name == "nt":
@@ -142,6 +145,7 @@ def peak_rss(pid: Optional[int] = None) -> Optional[int]:
     if pid != os.getpid():
         return None
     import resource
+
     unit = 1 if sys.platform == "darwin" else 1024
     return int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss) * unit
 
@@ -161,7 +165,7 @@ class _PROCESSENTRY32W(ctypes.Structure):
     ]
 
 
-def _windows_process_pairs() -> List[tuple]:
+def _windows_process_pairs() -> list[tuple]:
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     TH32CS_SNAPPROCESS = 0x2
     kernel32.CreateToolhelp32Snapshot.restype = ctypes.c_void_p
@@ -174,7 +178,10 @@ def _windows_process_pairs() -> List[tuple]:
     kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
 
     snapshot = kernel32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
-    if not snapshot or ctypes.cast(snapshot, ctypes.c_void_p).value in (None, ctypes.c_void_p(-1).value):
+    if not snapshot or ctypes.cast(snapshot, ctypes.c_void_p).value in (
+        None,
+        ctypes.c_void_p(-1).value,
+    ):
         return []
     entry = _PROCESSENTRY32W()
     entry.dwSize = ctypes.sizeof(entry)
@@ -191,7 +198,7 @@ def _windows_process_pairs() -> List[tuple]:
     return pairs
 
 
-def descendant_pids(pid: Optional[int] = None) -> Optional[List[int]]:
+def descendant_pids(pid: int | None = None) -> list[int] | None:
     """Every live process below pid. None when the platform cannot enumerate them.
 
     The gate must cover the helpers an agent forks, so an unknown child set is
@@ -212,16 +219,16 @@ def descendant_pids(pid: Optional[int] = None) -> Optional[List[int]]:
         if not entry.name.isdigit():
             continue
         try:
-            with open(entry / "stat", "r", encoding="utf-8", errors="replace") as handle:
+            with open(entry / "stat", encoding="utf-8", errors="replace") as handle:
                 stat = handle.read()
-            after_name = stat[stat.rindex(")") + 2:].split()
+            after_name = stat[stat.rindex(")") + 2 :].split()
             pairs.append((int(after_name[1]), int(entry.name)))
         except (OSError, ValueError):
             continue
     return _closure(pairs, pid)
 
 
-def _closure(pairs, root: int) -> List[int]:
+def _closure(pairs, root: int) -> list[int]:
     children = {}
     for parent, child in pairs:
         children.setdefault(parent, []).append(child)
@@ -235,7 +242,7 @@ def _closure(pairs, root: int) -> List[int]:
     return found
 
 
-def tree_rss(pid: Optional[int] = None) -> Optional[int]:
+def tree_rss(pid: int | None = None) -> int | None:
     """Sum of the process and its descendants' RSS. None when either is unknown."""
     pid = pid or os.getpid()
     total = current_rss(pid)
@@ -256,13 +263,13 @@ def tree_rss(pid: Optional[int] = None) -> Optional[int]:
 class RamGateReport:
     command: str
     gate_bytes: int
-    peak_bytes: Optional[int]
+    peak_bytes: int | None
     breached: bool
-    exit_code: Optional[int]
+    exit_code: int | None
     duration_seconds: float
     samples: int
     unsupported: bool
-    log_path: Optional[str] = None
+    log_path: str | None = None
 
     @property
     def measured(self) -> bool:
@@ -280,11 +287,11 @@ class RamMonitor:
     def __init__(self, pid: int, interval: float = 0.25):
         self.pid = pid
         self.interval = interval
-        self.peak: Optional[int] = None
+        self.peak: int | None = None
         self.samples = 0
         self.unsupported = False
         self._stop = threading.Event()
-        self._thread: Optional[threading.Thread] = None
+        self._thread: threading.Thread | None = None
 
     def _loop(self) -> None:
         while not self._stop.is_set():
@@ -307,11 +314,15 @@ class RamMonitor:
             self._thread.join(timeout=self.interval + 5)
 
 
-def run_with_gate(argv: List[str], *, gate_mb: int = DEFAULT_GATE_MB,
-                  report_path: Optional[Path] = None,
-                  output_path: Optional[Path] = None,
-                  interval: float = 0.25,
-                  env: Optional[dict] = None) -> RamGateReport:
+def run_with_gate(
+    argv: list[str],
+    *,
+    gate_mb: int = DEFAULT_GATE_MB,
+    report_path: Path | None = None,
+    output_path: Path | None = None,
+    interval: float = 0.25,
+    env: dict | None = None,
+) -> RamGateReport:
     """Run a command under the RAM gate, streaming its output to a fresh log.
 
     The log is always opened for writing, never for appending, and when no name
@@ -319,8 +330,11 @@ def run_with_gate(argv: List[str], *, gate_mb: int = DEFAULT_GATE_MB,
     this run's evidence.
     """
     gate = gate_bytes(gate_mb)
-    target = Path(output_path) if output_path else timestamped_log_path(
-        tempfile.gettempdir(), "asl-gate-output")
+    target = (
+        Path(output_path)
+        if output_path
+        else timestamped_log_path(tempfile.gettempdir(), "asl-gate-output")
+    )
     Path(target).parent.mkdir(parents=True, exist_ok=True)
     out_file = open(target, "wb", buffering=0)
     started = time.monotonic()
@@ -358,7 +372,7 @@ def run_with_gate(argv: List[str], *, gate_mb: int = DEFAULT_GATE_MB,
     return report
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="asl-ram-gate")
     parser.add_argument("--gate-mb", type=int, default=DEFAULT_GATE_MB)
     parser.add_argument("--report", type=Path, default=None)
@@ -371,12 +385,20 @@ def main(argv: Optional[List[str]] = None) -> int:
         command = command[1:]
     if not command:
         parser.error("no command given")
-    report = run_with_gate(command, gate_mb=args.gate_mb, report_path=args.report,
-                           output_path=args.output, interval=args.interval)
+    report = run_with_gate(
+        command,
+        gate_mb=args.gate_mb,
+        report_path=args.report,
+        output_path=args.output,
+        interval=args.interval,
+    )
     print(report.to_json())
     if report.unsupported or not report.measured:
-        print("RAM GATE FAILED: peak RSS could not be measured on this host; "
-              "refusing to certify an unmeasured command.", file=sys.stderr)
+        print(
+            "RAM GATE FAILED: peak RSS could not be measured on this host; "
+            "refusing to certify an unmeasured command.",
+            file=sys.stderr,
+        )
         return 4
     if report.breached:
         print(f"RAM GATE FAILED: peak {report.peak_bytes} > {report.gate_bytes}", file=sys.stderr)

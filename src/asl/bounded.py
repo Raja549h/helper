@@ -13,7 +13,8 @@ Standard library only.
 from __future__ import annotations
 
 import threading
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 
 class BoundedCallTimeout(Exception):
@@ -46,8 +47,7 @@ def call_with_timeout(
     thread.start()
     thread.join(timeout)
     if thread.is_alive():
-        raise BoundedCallTimeout(
-            f"the plug-in did not finish within {timeout} seconds")
+        raise BoundedCallTimeout(f"the plug-in did not finish within {timeout} seconds")
     if "error" in box:
         raise box["error"]
     return box.get("value", default)

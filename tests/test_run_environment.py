@@ -186,8 +186,9 @@ def test_model_weights_are_denied_when_the_backend_cannot_protect_them(tmp_path)
     weights = tmp_path / "weights"
     weights.mkdir()
     (weights / "model.bin").write_text("w", encoding="utf-8")
-    env = make_env(tmp_path, image, model_weight_paths=(weights,),
-                   backend_supports_readonly_weights=False)
+    env = make_env(
+        tmp_path, image, model_weight_paths=(weights,), backend_supports_readonly_weights=False
+    )
     with pytest.raises(PolicyDenied) as exc:
         env.start()
     assert "read-only" in str(exc.value)
@@ -198,17 +199,21 @@ def test_model_weights_are_allowed_when_the_backend_supports_them(tmp_path):
     weights = tmp_path / "weights"
     weights.mkdir()
     (weights / "model.bin").write_text("w", encoding="utf-8")
-    env = make_env(tmp_path, image, model_weight_paths=(weights,),
-                   backend_supports_readonly_weights=True)
+    env = make_env(
+        tmp_path, image, model_weight_paths=(weights,), backend_supports_readonly_weights=True
+    )
     env.start()
     env.finish()
 
 
 def test_a_missing_weight_path_is_denied(tmp_path):
     image = build_image(tmp_path)
-    env = make_env(tmp_path, image,
-                   model_weight_paths=(tmp_path / "missing",),
-                   backend_supports_readonly_weights=True)
+    env = make_env(
+        tmp_path,
+        image,
+        model_weight_paths=(tmp_path / "missing",),
+        backend_supports_readonly_weights=True,
+    )
     with pytest.raises(PolicyDenied):
         env.start()
 

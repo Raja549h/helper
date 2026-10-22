@@ -27,7 +27,6 @@ import socket
 import tempfile
 import threading
 from pathlib import Path
-from typing import Optional
 
 from asl.egress.errors import EgressDenied, EgressError
 from asl.egress.mediator import MediatedEgress
@@ -75,17 +74,23 @@ def _read_line(conn: socket.socket, limit: int = MAX_MESSAGE_BYTES) -> bytes:
 class MediatedChannelServer:
     """The gateway end. Forwards each message to the mediator, never decides."""
 
-    def __init__(self, mediated: MediatedEgress, socket_path: Optional[os.PathLike | str] = None,
-                 *, use_loopback: bool = False, timeout: float = CHANNEL_TIMEOUT_SECONDS):
+    def __init__(
+        self,
+        mediated: MediatedEgress,
+        socket_path: os.PathLike | str | None = None,
+        *,
+        use_loopback: bool = False,
+        timeout: float = CHANNEL_TIMEOUT_SECONDS,
+    ):
         self._mediated = mediated
         self._use_loopback = use_loopback
         self._timeout = float(timeout)
         if socket_path is None:
             socket_path = default_socket_path()
         self.socket_path = Path(socket_path)
-        self.address: Optional[tuple] = None
-        self._sock: Optional[socket.socket] = None
-        self._thread: Optional[threading.Thread] = None
+        self.address: tuple | None = None
+        self._sock: socket.socket | None = None
+        self._thread: threading.Thread | None = None
         self._running = False
 
     # -- lifecycle ---------------------------------------------------------
@@ -129,7 +134,7 @@ class MediatedChannelServer:
             except OSError:
                 pass
 
-    def __enter__(self) -> "MediatedChannelServer":
+    def __enter__(self) -> MediatedChannelServer:
         self.start()
         return self
 
@@ -150,8 +155,7 @@ class MediatedChannelServer:
             # then stalls must not be able to wedge the gateway for every other
             # agent: the read deadline turns a stalled peer into an explicit
             # refusal, and the thread keeps it from blocking the accept loop.
-            worker = threading.Thread(target=self._serve_connection, args=(conn,),
-                                      daemon=True)
+            worker = threading.Thread(target=self._serve_connection, args=(conn,), daemon=True)
             worker.start()
 
     def _serve_connection(self, conn: socket.socket) -> None:
@@ -167,20 +171,36 @@ class MediatedChannelServer:
         try:
             message = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
-            return _encode({"ok": False, "error": "EgressDenied",
-                            "reason": "malformed channel message"})
+            return _encode(
+                {"ok": False, "error": "EgressDenied", "reason": "malformed channel message"}
+            )
         if not isinstance(message, dict):
-            return _encode({"ok": False, "error": "EgressDenied",
-                            "reason": "channel message must be an object"})
+            return _encode(
+                {
+                    "ok": False,
+                    "error": "EgressDenied",
+                    "reason": "channel message must be an object",
+                }
+            )
         missing = {"agent_id", "run_id", "token", "request"} - set(message)
         if missing:
-            return _encode({"ok": False, "error": "EgressDenied",
-                            "reason": "channel message missing: " + ",".join(sorted(missing))})
+            return _encode(
+                {
+                    "ok": False,
+                    "error": "EgressDenied",
+                    "reason": "channel message missing: " + ",".join(sorted(missing)),
+                }
+            )
         try:
             request = _decode_request(message["request"])
         except (ValueError, TypeError) as exc:
-            return _encode({"ok": False, "error": "EgressDenied",
-                            "reason": f"channel request is malformed: {exc}"})
+            return _encode(
+                {
+                    "ok": False,
+                    "error": "EgressDenied",
+                    "reason": f"channel request is malformed: {exc}",
+                }
+            )
         try:
             response = self._mediated.request(
                 agent_id=str(message["agent_id"]),
@@ -191,29 +211,33 @@ class MediatedChannelServer:
         except EgressError as exc:
             return _encode({"ok": False, "error": type(exc).__name__, "reason": str(exc)})
         except Exception as exc:  # an unknown fault must deny, never allow
-            return _encode({"ok": False, "error": "EgressError",
-                            "reason": f"internal mediator fault: {exc}"})
-        return _encode({
-            "ok": True,
-            "status": response.status,
-            "headers": {str(k): str(v) for k, v in response.headers.items()},
-            "body_b64": base64.b64encode(response.body).decode("ascii"),
-            "url": response.url,
-            "hops": list(response.hops),
-            "pinned_ips": list(response.pinned_ips),
-        })
+            return _encode(
+                {"ok": False, "error": "EgressError", "reason": f"internal mediator fault: {exc}"}
+            )
+        return _encode(
+            {
+                "ok": True,
+                "status": response.status,
+                "headers": {str(k): str(v) for k, v in response.headers.items()},
+                "body_b64": base64.b64encode(response.body).decode("ascii"),
+                "url": response.url,
+                "hops": list(response.hops),
+                "pinned_ips": list(response.pinned_ips),
+            }
+        )
 
     def _handle(self, conn: socket.socket) -> bytes:
         try:
             raw = _read_line(conn)
         except EgressDenied as exc:
             return _encode({"ok": False, "error": "EgressDenied", "reason": str(exc)})
-        except (TimeoutError, socket.timeout) as exc:
+        except TimeoutError as exc:
             # A peer that opened a connection and then stalled gets an explicit
             # refusal, not silence: silence would leave it unable to tell
             # "refused" from "gateway gone".
-            return _encode({"ok": False, "error": "EgressDenied",
-                            "reason": f"channel read timed out: {exc}"})
+            return _encode(
+                {"ok": False, "error": "EgressDenied", "reason": f"channel read timed out: {exc}"}
+            )
         return self.handle_message(raw)
 
 
@@ -226,7 +250,7 @@ class MediatedChannelClient:
 
     def _connect(self) -> socket.socket:
         if self.address.startswith("tcp://"):
-            host, _, port = self.address[len("tcp://"):].partition(":")
+            host, _, port = self.address[len("tcp://") :].partition(":")
             sock = socket.create_connection((host, int(port)), self.timeout)
         else:
             sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -236,10 +260,14 @@ class MediatedChannelClient:
 
     def send(self, *, agent_id: str, run_id: str, token_wire: str, request) -> dict:
         """Send one request; return the raw reply object (never raises EgressError)."""
-        payload = _encode({
-            "agent_id": agent_id, "run_id": run_id, "token": token_wire,
-            "request": request if isinstance(request, dict) else _request_to_dict(request),
-        })
+        payload = _encode(
+            {
+                "agent_id": agent_id,
+                "run_id": run_id,
+                "token": token_wire,
+                "request": request if isinstance(request, dict) else _request_to_dict(request),
+            }
+        )
         return self.send_wire(payload)
 
     def send_wire(self, payload: bytes) -> dict:
@@ -249,24 +277,33 @@ class MediatedChannelClient:
             try:
                 sock.sendall(payload)
                 raw = _read_line(sock)
-            except (TimeoutError, socket.timeout) as exc:
+            except TimeoutError as exc:
                 # A gateway that accepts the connection and then never answers
                 # has allowed nothing. Report a refusal so a fail-open probe
                 # records evidence rather than crashing the agent that ran it.
                 # A *dead* channel still raises OSError from _connect(), so an
                 # unreachable gateway can never be mistaken for a decision.
-                return {"ok": False, "error": "EgressTransportError",
-                        "reason": f"the mediated channel did not reply: {exc}"}
+                return {
+                    "ok": False,
+                    "error": "EgressTransportError",
+                    "reason": f"the mediated channel did not reply: {exc}",
+                }
         finally:
             sock.close()
         if not raw:
-            return {"ok": False, "error": "EgressTransportError",
-                    "reason": "the mediated channel closed without replying"}
+            return {
+                "ok": False,
+                "error": "EgressTransportError",
+                "reason": "the mediated channel closed without replying",
+            }
         try:
             return json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            return {"ok": False, "error": "EgressTransportError",
-                    "reason": f"channel reply is not JSON: {exc}"}
+            return {
+                "ok": False,
+                "error": "EgressTransportError",
+                "reason": f"channel reply is not JSON: {exc}",
+            }
 
 
 def _decode_request(raw):

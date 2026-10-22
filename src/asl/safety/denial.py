@@ -20,11 +20,11 @@ from __future__ import annotations
 
 import math
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional
 
 #: The one and only refusal the agent ever sees.
-UNIFORM_DENIAL: Dict[str, object] = {
+UNIFORM_DENIAL: dict[str, object] = {
     "ok": False,
     "error": "request denied",
 }
@@ -33,7 +33,7 @@ UNIFORM_DENIAL: Dict[str, object] = {
 DEFAULT_BUCKET_SECONDS = 0.05
 
 
-def uniform_denial() -> Dict[str, object]:
+def uniform_denial() -> dict[str, object]:
     """A fresh copy of the uniform denial. Never shares the original."""
     return dict(UNIFORM_DENIAL)
 
@@ -51,7 +51,7 @@ class Denial:
     kind: str = ""
     detail: dict = field(default_factory=dict)
 
-    def for_agent(self) -> Dict[str, object]:
+    def for_agent(self) -> dict[str, object]:
         """What the agent gets: nothing but the uniform refusal."""
         return uniform_denial()
 
@@ -70,7 +70,7 @@ class DenialResponder:
         bucket_seconds: float = DEFAULT_BUCKET_SECONDS,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.perf_counter,
-        audit: Optional[Callable[[dict], None]] = None,
+        audit: Callable[[dict], None] | None = None,
     ):
         if bucket_seconds <= 0:
             raise ValueError("bucket_seconds must be positive")
@@ -78,13 +78,13 @@ class DenialResponder:
         self._sleep = sleep
         self._clock = clock
         self._audit = audit
-        self._delays: List[float] = []
+        self._delays: list[float] = []
 
     def mark(self) -> float:
         """Call at the start of a request; pass the result to :meth:`deny`."""
         return self._clock()
 
-    def delay_for(self, since: Optional[float] = None) -> float:
+    def delay_for(self, since: float | None = None) -> float:
         """The bucketed delay for a request that started at ``since``.
 
         At least one bucket is always applied: a refusal that returned
@@ -100,9 +100,9 @@ class DenialResponder:
         reason: str = "",
         *,
         kind: str = "",
-        detail: Optional[dict] = None,
-        since: Optional[float] = None,
-    ) -> Dict[str, object]:
+        detail: dict | None = None,
+        since: float | None = None,
+    ) -> dict[str, object]:
         """Return the uniform denial, after a bucketed delay.
 
         ``reason`` is recorded for the operator; it never reaches the agent.
@@ -113,8 +113,14 @@ class DenialResponder:
             self._sleep(delay)
         if self._audit is not None:
             try:
-                self._audit({"event": "denied", "reason": reason,
-                             "kind": kind, "detail": dict(detail or {})})
+                self._audit(
+                    {
+                        "event": "denied",
+                        "reason": reason,
+                        "kind": kind,
+                        "detail": dict(detail or {}),
+                    }
+                )
             except Exception:
                 # The audit sink must never turn a denial into an allow.
                 pass
@@ -138,12 +144,12 @@ class SafetyGate:
     """
 
     responder: DenialResponder
-    kill_state: Optional[object] = None
-    lease: Optional[object] = None
-    budget: Optional[object] = None
-    tripwire: Optional[Callable[[], Optional[str]]] = None
+    kill_state: object | None = None
+    lease: object | None = None
+    budget: object | None = None
+    tripwire: Callable[[], str | None] | None = None
 
-    def check(self, *, since: Optional[float] = None) -> Optional[Dict[str, object]]:
+    def check(self, *, since: float | None = None) -> dict[str, object] | None:
         """Return a uniform denial, or None when the request may proceed."""
         for kind, probe, reason in (
             ("kill_state", self._kill_state, "kill state is active"),
@@ -157,8 +163,7 @@ class SafetyGate:
                 triggered = probe()
             except Exception as exc:
                 # A broken probe is treated as a signal, not as "no signal".
-                return self.responder.deny(
-                    f"{kind} probe failed: {exc}", kind=kind, since=since)
+                return self.responder.deny(f"{kind} probe failed: {exc}", kind=kind, since=since)
             if triggered:
                 detail = reason
                 if isinstance(triggered, str):
@@ -179,7 +184,7 @@ class SafetyGate:
         signal = self.budget.check()
         return signal is not None
 
-    def _tripwire(self) -> Optional[str]:
+    def _tripwire(self) -> str | None:
         if self.tripwire is None:
             return None
         return self.tripwire()

@@ -11,12 +11,15 @@ from asl.models import ToolCallRequest
 client = TestClient(app)
 
 from unittest.mock import MagicMock
+
 from asl.policy.engine import PolicyEngine
 from asl.policy.models import ActionType
+
 
 @pytest.fixture
 def mock_policy_engine():
     engine = MagicMock(spec=PolicyEngine)
+
     def mock_evaluate(req):
         if req.tool_name == "allowed_tool":
             return ActionType.ALLOW, "mock allowed"
@@ -25,16 +28,20 @@ def mock_policy_engine():
             raise RuntimeError("Internal gateway processing error")
         else:
             return ActionType.DENY, "denied by default policy"
+
     engine.evaluate.side_effect = mock_evaluate
     return engine
+
 
 @pytest.fixture
 def gateway(mock_policy_engine):
     return Gateway(policy_engine=mock_policy_engine)
 
+
 @pytest.fixture
 def sdk_wrapper(gateway):
     return ASLToolWrapper(gateway)
+
 
 def test_core_allowed_call_passes(gateway):
     """Test that a known allowed tool call passes the gateway core."""
@@ -42,38 +49,36 @@ def test_core_allowed_call_passes(gateway):
         tool_name="allowed_tool",
         arguments={"arg": 1},
         agent_id="test_agent",
-        task_description="test"
+        task_description="test",
     )
     response = gateway.process_tool_call(request)
     assert response.success is True
     assert "mock_success_result" in response.result
 
+
 def test_core_unknown_tool_is_denied(gateway):
     """Test that an unknown tool is denied by default."""
     request = ToolCallRequest(
-        tool_name="unknown_tool",
-        arguments={},
-        agent_id="test_agent",
-        task_description="test"
+        tool_name="unknown_tool", arguments={}, agent_id="test_agent", task_description="test"
     )
     response = gateway.process_tool_call(request)
     assert response.success is False
     assert "denied by default policy" in response.error
 
+
 def test_core_gateway_error_blocks_call(gateway):
     """Test that an internal gateway error fails closed."""
     request = ToolCallRequest(
-        tool_name="error_tool",
-        arguments={},
-        agent_id="test_agent",
-        task_description="test"
+        tool_name="error_tool", arguments={}, agent_id="test_agent", task_description="test"
     )
     response = gateway.process_tool_call(request)
     assert response.success is False
     assert "Internal gateway error" in response.error
 
+
 def test_sdk_wrapper_allowed_call(sdk_wrapper):
     """Test the SDK wrapper executes allowed calls."""
+
     def allowed_tool(arg: int):
         return arg * 2
 
@@ -81,49 +86,54 @@ def test_sdk_wrapper_allowed_call(sdk_wrapper):
     result = wrapped_tool(5)
     assert result == 10
 
+
 def test_sdk_wrapper_denied_call_raises(sdk_wrapper):
     """Test the SDK wrapper raises an exception for denied calls."""
+
     def unknown_tool():
-        pass # pragma: no cover
+        pass  # pragma: no cover
 
     wrapped_tool = sdk_wrapper.wrap_tool(unknown_tool, "test_agent", "test task")
     with pytest.raises(PolicyViolationError) as exc_info:
         wrapped_tool()
     assert "blocked" in str(exc_info.value) or "denied" in str(exc_info.value)
 
+
 @pytest.fixture(autouse=True)
 def patch_mcp_gateway(monkeypatch, gateway):
     # Patch the global gateway in mcp module so TestClient uses our mocked one
     monkeypatch.setattr("asl.gateway.mcp.gateway", gateway)
 
+
 def test_mcp_proxy_allowed_call(patch_mcp_gateway):
     """Test the MCP proxy endpoint with an allowed tool."""
-    response = client.post("/mcp/call", json={
-        "jsonrpc": "2.0",
-        "method": "tools/call",
-        "params": {
-            "name": "allowed_tool",
-            "arguments": {}
+    response = client.post(
+        "/mcp/call",
+        json={
+            "jsonrpc": "2.0",
+            "method": "tools/call",
+            "params": {"name": "allowed_tool", "arguments": {}},
+            "id": 1,
         },
-        "id": 1
-    })
+    )
     assert response.status_code == 200
     data = response.json()
     assert "result" in data
     assert "error" not in data
     assert "successfully" in data["result"]["content"][0]["text"]
 
+
 def test_mcp_proxy_denied_call(patch_mcp_gateway):
     """Test the MCP proxy endpoint with a denied tool."""
-    response = client.post("/mcp/call", json={
-        "jsonrpc": "2.0",
-        "method": "tools/call",
-        "params": {
-            "name": "dangerous_tool",
-            "arguments": {}
+    response = client.post(
+        "/mcp/call",
+        json={
+            "jsonrpc": "2.0",
+            "method": "tools/call",
+            "params": {"name": "dangerous_tool", "arguments": {}},
+            "id": 2,
         },
-        "id": 2
-    })
+    )
     assert response.status_code == 200
     data = response.json()
     assert "error" in data
@@ -131,14 +141,12 @@ def test_mcp_proxy_denied_call(patch_mcp_gateway):
     assert data["error"]["code"] == -32000
     assert "denied" in data["error"]["message"].lower()
 
+
 def test_mcp_proxy_invalid_method(patch_mcp_gateway):
     """Test the MCP proxy endpoint with an invalid method."""
-    response = client.post("/mcp/call", json={
-        "jsonrpc": "2.0",
-        "method": "invalid/method",
-        "params": {},
-        "id": 3
-    })
+    response = client.post(
+        "/mcp/call", json={"jsonrpc": "2.0", "method": "invalid/method", "params": {}, "id": 3}
+    )
     assert response.status_code == 400
     data = response.json()
     assert "detail" in data

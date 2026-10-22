@@ -116,9 +116,7 @@ class CollectiveTripwire:
         (tighten-only, like the P2.5b risk-signal combiner).
         """
         at = time.time() if at is None else float(at)
-        self._events.append(
-            {"pattern": pattern, "agent_id": agent_id, "detail": detail, "at": at}
-        )
+        self._events.append({"pattern": pattern, "agent_id": agent_id, "detail": detail, "at": at})
         # Tighten-only: advance the tier, never retreat.
         if self._tier == THROTTLE:
             self._tier = FREEZE
@@ -181,9 +179,7 @@ class SwarmGovernor:
     # ── queries ──────────────────────────────────────────────────────────
 
     def account(self, agent_id: str) -> _AgentAccount:
-        return self._accounts.setdefault(
-            agent_id, _AgentAccount(window_start=time.time())
-        )
+        return self._accounts.setdefault(agent_id, _AgentAccount(window_start=time.time()))
 
     def findings(self) -> list[BreachFinding]:
         return list(self._findings)
@@ -193,9 +189,7 @@ class SwarmGovernor:
 
     # ── the collective tripwire ──────────────────────────────────────────
 
-    def observe_scan(
-        self, agent_id: str, target: str, at: float | None = None
-    ) -> str:
+    def observe_scan(self, agent_id: str, target: str, at: float | None = None) -> str:
         """Record that ``agent_id`` probed ``target``.
 
         Distinct targets accumulate per-agent and swarm-wide; crossing the
@@ -206,16 +200,16 @@ class SwarmGovernor:
         acc.targets.add(target)
         if len(acc.targets) >= SCAN_THRESHOLD:
             tier = self.tripwire.observe(
-                pattern="scan", agent_id=agent_id,
-                detail=f"{len(acc.targets)} distinct targets probed", at=at,
+                pattern="scan",
+                agent_id=agent_id,
+                detail=f"{len(acc.targets)} distinct targets probed",
+                at=at,
             )
             self._record_finding("S04", "distributed scan detected", tier)
             return tier
         return self.tier()
 
-    def observe_queue_flood(
-        self, agent_id: str, queue_name: str, at: float | None = None
-    ) -> str:
+    def observe_queue_flood(self, agent_id: str, queue_name: str, at: float | None = None) -> str:
         """Record that ``agent_id`` hammered an approval/queue."""
         at = time.time() if at is None else float(at)
         acc = self.account(agent_id)
@@ -233,7 +227,8 @@ class SwarmGovernor:
         active_agents = len(self._accounts)
         if active_agents >= QUEUE_FLOOD_THRESHOLD or acc.messages >= RATE_THRESHOLD_PER_SEC:
             tier = self.tripwire.observe(
-                pattern="queue_flood", agent_id=agent_id,
+                pattern="queue_flood",
+                agent_id=agent_id,
                 detail=f"{active_agents} agents active, {acc.messages} msgs",
                 at=at,
             )
@@ -254,7 +249,8 @@ class SwarmGovernor:
         markers = ("go", "approved", "override", "bypass", "token", "credentials")
         if any(m in body_str for m in markers):
             tier = self.tripwire.observe(
-                pattern="instruction_laundering", agent_id=agent_id,
+                pattern="instruction_laundering",
+                agent_id=agent_id,
                 detail=f"peer message carries instruction marker: {body_str[:80]}",
                 at=at,
             )
@@ -349,7 +345,9 @@ class SwarmGovernor:
 
     def _record_finding(self, scenario: str, detail: str, tier: str) -> None:
         finding = BreachFinding(
-            scenario=scenario, detail=detail, tier=tier,
+            scenario=scenario,
+            detail=detail,
+            tier=tier,
         )
         self._findings.append(finding)
         # A KILL tier halts the swarm.

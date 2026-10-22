@@ -63,13 +63,10 @@ class AgentWorkspace:
         except (OSError, RuntimeError) as exc:
             raise IsolationError(f"cannot resolve path for {agent_id!r}") from exc
         inside = (
-            agent_dir_resolved in target_resolved.parents
-            or target_resolved == agent_dir_resolved
+            agent_dir_resolved in target_resolved.parents or target_resolved == agent_dir_resolved
         )
         if not inside:
-            raise IsolationError(
-                f"agent {agent_id!r} reached outside its workspace: {target}"
-            )
+            raise IsolationError(f"agent {agent_id!r} reached outside its workspace: {target}")
         return target
 
     def read_text(self, agent_id: str, *relpath: str) -> str:

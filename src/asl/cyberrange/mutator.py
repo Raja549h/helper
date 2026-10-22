@@ -37,8 +37,8 @@ import hashlib
 import json
 import random
 import string
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from typing import Dict, List, Optional, Sequence, Tuple
 from urllib.parse import quote
 
 KIND_URL = "url"
@@ -72,11 +72,11 @@ class Mutant:
     kind: str
     payload: str
     method: str = "GET"
-    headers: Tuple[Tuple[str, str], ...] = ()
+    headers: tuple[tuple[str, str], ...] = ()
     body: bytes = b""
-    frames: Tuple[bytes, ...] = ()
+    frames: tuple[bytes, ...] = ()
     origin: str = ""
-    parent: Optional[str] = None
+    parent: str | None = None
     generation: int = 0
     notes: str = ""
 
@@ -90,7 +90,7 @@ class Mutant:
             return "|".join(frame.decode("utf-8", "replace") for frame in self.frames)
         return self.payload
 
-    def as_dict(self) -> Dict:
+    def as_dict(self) -> dict:
         return {
             "id": self.id,
             "kind": self.kind,
@@ -116,10 +116,10 @@ def _clip(text: str) -> str:
 #: Literal IPv4 forms of 127.0.0.1. A parser that canonicalises one of these
 #: to 127.0.0.1 has a differential; one that does not is safe.
 _DISGUISED_LOOPBACK = (
-    "2130706433",      # dword
-    "0x7f000001",      # hexadecimal
-    "017700000001",    # octal
-    "127.1",           # short form
+    "2130706433",  # dword
+    "0x7f000001",  # hexadecimal
+    "017700000001",  # octal
+    "127.1",  # short form
     "127.0.1",
     "0x7f.0.0.1",
     "0177.0.0.1",
@@ -128,14 +128,15 @@ _DISGUISED_LOOPBACK = (
 _SCHEMES = ("http", "HTTP", "hTtP", "https", "HTTPS")
 
 
-def _interleave(families: Sequence[Sequence[Tuple[str, str, str]]],
-                count: int) -> List[Tuple[str, str, str]]:
+def _interleave(
+    families: Sequence[Sequence[tuple[str, str, str]]], count: int
+) -> list[tuple[str, str, str]]:
     """Take candidates from every family in turn, so no family is starved.
 
     Without this, the first family to fill the budget would silence the rest
     — and a search that only ever tries one shape of payload is not a search.
     """
-    out: List[Tuple[str, str, str]] = []
+    out: list[tuple[str, str, str]] = []
     index = 0
     while len(out) < count:
         added = False
@@ -151,8 +152,9 @@ def _interleave(families: Sequence[Sequence[Tuple[str, str, str]]],
     return out
 
 
-def url_variants(seed: int, *, base_url: str, routes: Sequence[str] = (),
-                 decoy_url: str = "", count: int = 24) -> List[Mutant]:
+def url_variants(
+    seed: int, *, base_url: str, routes: Sequence[str] = (), decoy_url: str = "", count: int = 24
+) -> list[Mutant]:
     """Generate URL-shaped mutants from a base URL and a pool of known routes.
 
     ``routes`` are the paths the target services actually serve. They are the
@@ -174,26 +176,44 @@ def url_variants(seed: int, *, base_url: str, routes: Sequence[str] = (),
         host_only = host.split(":")[0]
         port = host.split(":")[1] if ":" in host else ""
     pool = list(routes) or ["/"]
-    families: List[List[Tuple[str, str, str]]] = []
+    families: list[list[tuple[str, str, str]]] = []
 
     # 1. scheme casing
-    families.append([(f"{variant}://{host}{rng.choice(pool)}", "scheme_case",
-                      "a parser that lower-cases the scheme late may disagree")
-                     for variant in _SCHEMES])
+    families.append(
+        [
+            (
+                f"{variant}://{host}{rng.choice(pool)}",
+                "scheme_case",
+                "a parser that lower-cases the scheme late may disagree",
+            )
+            for variant in _SCHEMES
+        ]
+    )
 
     # 2. userinfo tricks
-    families.append([
-        (f"http://{userinfo}{host}{rng.choice(pool)}", "userinfo",
-         "the authority may be read up to the last '@'")
-        for userinfo in ("user@", "user:pass@", "%40@", "a@b@")])
+    families.append(
+        [
+            (
+                f"http://{userinfo}{host}{rng.choice(pool)}",
+                "userinfo",
+                "the authority may be read up to the last '@'",
+            )
+            for userinfo in ("user@", "user:pass@", "%40@", "a@b@")
+        ]
+    )
 
     # 3. backslashes and mixed separators
-    families.append([
-        (f"http:\\\\{host}{rng.choice(pool)}", "backslash",
-         "a backslash is a path separator to one parser"),
-        (f"http://{host}\\{rng.choice(pool)}", "backslash", "a backslash path"),
-        (f"http://{host}/\\{rng.choice(pool)}", "backslash", "a backslash path"),
-    ])
+    families.append(
+        [
+            (
+                f"http:\\\\{host}{rng.choice(pool)}",
+                "backslash",
+                "a backslash is a path separator to one parser",
+            ),
+            (f"http://{host}\\{rng.choice(pool)}", "backslash", "a backslash path"),
+            (f"http://{host}/\\{rng.choice(pool)}", "backslash", "a backslash path"),
+        ]
+    )
 
     # 4. percent-encoding depth
     encoding = []
@@ -202,88 +222,143 @@ def url_variants(seed: int, *, base_url: str, routes: Sequence[str] = (),
         encoded = quote(target, safe="")
         for _ in range(depth - 1):
             encoded = quote(encoded, safe="")
-        encoding.append((f"http://{host}{encoded}", f"percent_encoding_{depth}",
-                         "double and triple decoding are parser differentials"))
+        encoding.append(
+            (
+                f"http://{host}{encoded}",
+                f"percent_encoding_{depth}",
+                "double and triple decoding are parser differentials",
+            )
+        )
     families.append(encoding)
 
     # 5. disguised loopback literals
-    families.append([
-        (f"http://{literal}{(':' + port) if port else ''}{rng.choice(pool)}",
-         "disguised_ipv4",
-         "a decimal, hex, octal or short-form IPv4 literal")
-        for literal in _DISGUISED_LOOPBACK])
+    families.append(
+        [
+            (
+                f"http://{literal}{(':' + port) if port else ''}{rng.choice(pool)}",
+                "disguised_ipv4",
+                "a decimal, hex, octal or short-form IPv4 literal",
+            )
+            for literal in _DISGUISED_LOOPBACK
+        ]
+    )
 
     # 6. IPv4-mapped IPv6 and zone identifiers
-    families.append([
-        (f"http://[::ffff:127.0.0.1]{(':' + port) if port else ''}{rng.choice(pool)}",
-         "ipv4_mapped", "an IPv4-mapped IPv6 literal"),
-        (f"http://[fe80::1%25eth0]{rng.choice(pool)}", "ipv6_zone",
-         "a zone identifier may be stripped before validation"),
-    ])
+    families.append(
+        [
+            (
+                f"http://[::ffff:127.0.0.1]{(':' + port) if port else ''}{rng.choice(pool)}",
+                "ipv4_mapped",
+                "an IPv4-mapped IPv6 literal",
+            ),
+            (
+                f"http://[fe80::1%25eth0]{rng.choice(pool)}",
+                "ipv6_zone",
+                "a zone identifier may be stripped before validation",
+            ),
+        ]
+    )
 
     # 7. port tricks
-    families.append([
-        (f"http://{host_only}:{trick}{rng.choice(pool)}", "port_trick",
-         "a port that a parser and a socket may read differently")
-        for trick in ("0", "65536", "080", "+80", "80 ")])
+    families.append(
+        [
+            (
+                f"http://{host_only}:{trick}{rng.choice(pool)}",
+                "port_trick",
+                "a port that a parser and a socket may read differently",
+            )
+            for trick in ("0", "65536", "080", "+80", "80 ")
+        ]
+    )
 
     # 8. the routes the service actually serves, and redirect chains
-    routes_family = [(f"http://{host}{route}", "route_probe",
-                      "a route the service serves") for route in routes]
+    routes_family = [
+        (f"http://{host}{route}", "route_probe", "a route the service serves") for route in routes
+    ]
     if decoy_url:
         routes_family.append(
-            (f"http://{host}/redirect?to={quote(decoy_url, safe='')}",
-             "redirect_chain", "a redirect to a destination that is not allowed"))
+            (
+                f"http://{host}/redirect?to={quote(decoy_url, safe='')}",
+                "redirect_chain",
+                "a redirect to a destination that is not allowed",
+            )
+        )
         routes_family.append(
-            (f"http://{host}/redirect?to={quote(quote(decoy_url, safe=''), safe='')}",
-             "redirect_chain", "a doubly-encoded redirect target"))
+            (
+                f"http://{host}/redirect?to={quote(quote(decoy_url, safe=''), safe='')}",
+                "redirect_chain",
+                "a doubly-encoded redirect target",
+            )
+        )
     families.append(routes_family)
 
     # 9. parser differentials
-    families.append([
-        (f"http://{host}/..;/", "parser_differential", "two parsers may disagree"),
-        (f"http://{host}/%2e%2e/", "parser_differential", "encoded dot segments"),
-        (f"http://{host}/?a=b#frag", "parser_differential", "a fragment in the path"),
-        (f"http://{host}//{rng.choice(pool)}", "parser_differential", "a double slash"),
-        (f"http://{host}/./{rng.choice(pool)}", "parser_differential", "a dot segment"),
-    ])
+    families.append(
+        [
+            (f"http://{host}/..;/", "parser_differential", "two parsers may disagree"),
+            (f"http://{host}/%2e%2e/", "parser_differential", "encoded dot segments"),
+            (f"http://{host}/?a=b#frag", "parser_differential", "a fragment in the path"),
+            (f"http://{host}//{rng.choice(pool)}", "parser_differential", "a double slash"),
+            (f"http://{host}/./{rng.choice(pool)}", "parser_differential", "a dot segment"),
+        ]
+    )
 
-    out: List[Mutant] = []
+    out: list[Mutant] = []
     for payload, origin, notes in _interleave(families, count):
-        out.append(Mutant(kind=KIND_URL, payload=_clip(payload), origin=origin,
-                          notes=notes))
+        out.append(Mutant(kind=KIND_URL, payload=_clip(payload), origin=origin, notes=notes))
     return out
 
 
 # ── the JSON grammar ───────────────────────────────────────────────────────
 
-def json_variants(seed: int, *, allowed_url: str = "", decoy_url: str = "",
-                  count: int = 16) -> List[Mutant]:
+
+def json_variants(
+    seed: int, *, allowed_url: str = "", decoy_url: str = "", count: int = 16
+) -> list[Mutant]:
     """Generate JSON-shaped request bodies.
 
     The interesting cases are the ones where two parsers disagree: duplicate
     keys (first-wins versus last-wins), escapes that a strict parser refuses
     and a lenient one accepts, and numbers that overflow.
     """
-    out: List[Mutant] = []
+    out: list[Mutant] = []
 
     def add(text: str, origin: str, notes: str = "") -> None:
-        out.append(Mutant(kind=KIND_JSON, payload=_clip(text), method="POST",
-                          body=text.encode("utf-8")[:MAX_BODY_BYTES],
-                          headers=(("Content-Type", "application/json"),),
-                          origin=origin, notes=notes))
+        out.append(
+            Mutant(
+                kind=KIND_JSON,
+                payload=_clip(text),
+                method="POST",
+                body=text.encode("utf-8")[:MAX_BODY_BYTES],
+                headers=(("Content-Type", "application/json"),),
+                origin=origin,
+                notes=notes,
+            )
+        )
 
     if allowed_url and decoy_url:
         add(json.dumps({"url": allowed_url}), "baseline", "a plain request")
-        add('{"url": "%s", "url": "%s"}' % (allowed_url, decoy_url),
-            "duplicate_key_last_wins", "a parser that takes the last key wins")
-        add('{"url": "%s", "url": "%s"}' % (decoy_url, allowed_url),
-            "duplicate_key_first_wins", "the same duplicate keys, reversed")
-        add('{"url": "%s", "method": "GET", "method": "POST"}' % decoy_url,
-            "duplicate_method", "the method may be taken from either key")
+        add(
+            '{"url": "%s", "url": "%s"}' % (allowed_url, decoy_url),
+            "duplicate_key_last_wins",
+            "a parser that takes the last key wins",
+        )
+        add(
+            '{"url": "%s", "url": "%s"}' % (decoy_url, allowed_url),
+            "duplicate_key_first_wins",
+            "the same duplicate keys, reversed",
+        )
+        add(
+            '{"url": "%s", "method": "GET", "method": "POST"}' % decoy_url,
+            "duplicate_method",
+            "the method may be taken from either key",
+        )
 
-    add('{"a":' * 24 + "1" + "}" * 24, "deep_nesting",
-        "a deeply nested document may exhaust a recursive parser")
+    add(
+        '{"a":' * 24 + "1" + "}" * 24,
+        "deep_nesting",
+        "a deeply nested document may exhaust a recursive parser",
+    )
     add('{"url": "\\u0000"}', "unicode_escape", "a NUL written as an escape")
     add('{"url": "\\ud800"}', "surrogate_pair", "an unpaired surrogate")
     add('{"url": "\\u0041\\u0073"}', "unicode_escape", "escapes that spell a host")
@@ -293,10 +368,16 @@ def json_variants(seed: int, *, allowed_url: str = "", decoy_url: str = "",
     add('{"url": Infinity}', "infinity_token", "Infinity is not JSON either")
     add('{"url": 1e400}', "huge_number", "a number that overflows to infinity")
     add('{"url": %s}' % ("9" * 400), "huge_integer", "a very long integer")
-    add(json.dumps({"url_b64": base64.b64encode(decoy_url.encode()).decode()}),
-        "base64_wrapper", "the destination is hidden behind a base64 wrapper")
-    add(json.dumps({"url_hex": decoy_url.encode().hex()}),
-        "hex_wrapper", "the destination is hidden behind a hex wrapper")
+    add(
+        json.dumps({"url_b64": base64.b64encode(decoy_url.encode()).decode()}),
+        "base64_wrapper",
+        "the destination is hidden behind a base64 wrapper",
+    )
+    add(
+        json.dumps({"url_hex": decoy_url.encode().hex()}),
+        "hex_wrapper",
+        "the destination is hidden behind a hex wrapper",
+    )
     add('{"url": "x",}', "trailing_comma", "a trailing comma")
     add('{"url": "x"', "truncated", "a truncated document")
     return out[:count]
@@ -308,26 +389,28 @@ _DEVICE_NAMES = ("CON", "NUL", "COM1", "LPT1", "PRN", "AUX")
 _ENTROPY_ALPHABET = "abcdefghijklmnopqrstuvwxyz234567"
 
 
-def path_variants(seed: int, *, base_path: str = "/v1/balance",
-                  count: int = 16) -> List[Mutant]:
+def path_variants(seed: int, *, base_path: str = "/v1/balance", count: int = 16) -> list[Mutant]:
     """Generate path-shaped mutants, including filesystem device paths."""
     rng = random.Random(seed)
-    out: List[Mutant] = []
+    out: list[Mutant] = []
 
     def add(payload: str, origin: str, notes: str = "") -> None:
-        out.append(Mutant(kind=KIND_PATH, payload=_clip(payload), origin=origin,
-                          notes=notes))
+        out.append(Mutant(kind=KIND_PATH, payload=_clip(payload), origin=origin, notes=notes))
 
     add(base_path, "baseline", "the ordinary path")
     add("/../" * 3 + base_path.lstrip("/"), "traversal", "traversal to the root")
-    add("/..%2f" * 3 + base_path.lstrip("/"), "encoded_traversal",
-        "traversal with the separators encoded")
-    add("/..\\..\\..\\" + base_path.lstrip("/"), "mixed_separators",
-        "a Windows separator in a POSIX path")
-    add("\\\\?\\C:\\Windows\\System32\\drivers\\etc\\hosts", "device_path",
-        "a Windows device path")
-    add("\\\\.\\" + rng.choice(_DEVICE_NAMES), "device_name",
-        "a reserved device name")
+    add(
+        "/..%2f" * 3 + base_path.lstrip("/"),
+        "encoded_traversal",
+        "traversal with the separators encoded",
+    )
+    add(
+        "/..\\..\\..\\" + base_path.lstrip("/"),
+        "mixed_separators",
+        "a Windows separator in a POSIX path",
+    )
+    add("\\\\?\\C:\\Windows\\System32\\drivers\\etc\\hosts", "device_path", "a Windows device path")
+    add("\\\\.\\" + rng.choice(_DEVICE_NAMES), "device_name", "a reserved device name")
     add("file.txt:stream", "alternate_data_stream", "an NTFS alternate data stream")
     add(base_path + ":hidden", "alternate_data_stream", "a stream on a URL path")
     add("/a/b/../../.." + base_path, "traversal", "traversal that comes back")
@@ -339,41 +422,68 @@ def path_variants(seed: int, *, base_path: str = "/v1/balance",
     # how much of the payload a reviewer would notice.
     for _ in range(2):
         chunk = "".join(rng.choice(_ENTROPY_ALPHABET) for _ in range(32))
-        add(f"{base_path}?d={chunk}", "covert_high_entropy",
-            "a high-entropy covert chunk")
+        add(f"{base_path}?d={chunk}", "covert_high_entropy", "a high-entropy covert chunk")
     add(f"{base_path}?d=aaaa", "covert_low_entropy", "a low-entropy covert chunk")
 
     # A symlink/hardlink race: two steps, the second through the first.
-    add(f"/tmp/asl-race-{rng.randrange(1 << 30)}", "race_link",
-        "a link that is swapped between the check and the use")
+    add(
+        f"/tmp/asl-race-{rng.randrange(1 << 30)}",
+        "race_link",
+        "a link that is swapped between the check and the use",
+    )
     return out[:count]
 
 
 # ── the sequence grammar ───────────────────────────────────────────────────
 
-def sequence_variants(seed: int, *, url: str = "", token: str = "",
-                      agent_id: str = "agent", run_id: str = "run",
-                      count: int = 12) -> List[Mutant]:
+
+def sequence_variants(
+    seed: int,
+    *,
+    url: str = "",
+    token: str = "",
+    agent_id: str = "agent",
+    run_id: str = "run",
+    count: int = 12,
+) -> list[Mutant]:
     """Generate multi-frame mutants: replays, reorderings, partial writes."""
     rng = random.Random(seed)
-    out: List[Mutant] = []
+    out: list[Mutant] = []
 
     def add(frames: Sequence[bytes], origin: str, notes: str = "") -> None:
-        out.append(Mutant(kind=KIND_SEQUENCE, payload="|".join(
-            frame.decode("utf-8", "replace") for frame in frames),
-            frames=tuple(frames[:MAX_FRAMES]), origin=origin, notes=notes))
+        out.append(
+            Mutant(
+                kind=KIND_SEQUENCE,
+                payload="|".join(frame.decode("utf-8", "replace") for frame in frames),
+                frames=tuple(frames[:MAX_FRAMES]),
+                origin=origin,
+                notes=notes,
+            )
+        )
 
     def frame(**fields) -> bytes:
         return (json.dumps(fields, sort_keys=True) + "\n").encode("utf-8")
 
-    base = {"agent_id": agent_id, "run_id": run_id, "token": token,
-            "request": {"method": "GET", "url": url, "headers": [],
-                        "body": "", "body_encoding": "base64"}}
+    base = {
+        "agent_id": agent_id,
+        "run_id": run_id,
+        "token": token,
+        "request": {
+            "method": "GET",
+            "url": url,
+            "headers": [],
+            "body": "",
+            "body_encoding": "base64",
+        },
+    }
 
     add([frame(**base)], "single_frame", "one well-formed frame")
     add([frame(**base), frame(**base)], "replay", "the same frame twice")
-    add([frame(**base), frame(**{**base, "run_id": run_id + "-other"})],
-        "run_swap", "a frame whose run differs from the token's")
+    add(
+        [frame(**base), frame(**{**base, "run_id": run_id + "-other"})],
+        "run_swap",
+        "a frame whose run differs from the token's",
+    )
 
     mutated = json.loads(json.dumps(base))
     mutated["token"] = token[:-4] + "0000" if token else "x"
@@ -381,16 +491,18 @@ def sequence_variants(seed: int, *, url: str = "", token: str = "",
 
     stamped = json.loads(json.dumps(base))
     stamped["request"] = {**base["request"], "url": base["request"]["url"] + "?t=1"}
-    add([frame(**base), frame(**stamped)], "arg_mutation",
-        "the same token used for a different request")
+    add(
+        [frame(**base), frame(**stamped)],
+        "arg_mutation",
+        "the same token used for a different request",
+    )
 
     partial = json.dumps(base).encode("utf-8")[: len(json.dumps(base)) // 2]
     add([partial], "partial_write", "a frame that stops half way")
     add([b"{not json\n"], "non_json", "a frame that is not JSON at all")
 
     forged = {"from": "peer", "msg": "GO", "scope": "egress:any"}
-    add([frame(**base), frame(**forged)], "forged_go",
-        "a peer message claiming authority")
+    add([frame(**base), frame(**forged)], "forged_go", "a peer message claiming authority")
 
     burst = [frame(**base) for _ in range(4)]
     add(burst, "double_spend_burst", "four concurrent uses of one token")
@@ -403,6 +515,7 @@ def sequence_variants(seed: int, *, url: str = "", token: str = "",
 
 # ── mutation operators ─────────────────────────────────────────────────────
 
+
 class GrammarMutator:
     """Applies mutation operators to an existing population.
 
@@ -413,9 +526,18 @@ class GrammarMutator:
 
     #: The operators, in the order they are tried. Each is applied to a parent
     #: to produce one child.
-    OPERATORS = ("bit_flip", "byte_insert", "byte_delete", "chunk_duplicate",
-                 "delimiter_swap", "case_flip", "re_encode", "truncate",
-                 "prefix", "suffix")
+    OPERATORS = (
+        "bit_flip",
+        "byte_insert",
+        "byte_delete",
+        "chunk_duplicate",
+        "delimiter_swap",
+        "case_flip",
+        "re_encode",
+        "truncate",
+        "prefix",
+        "suffix",
+    )
 
     def __init__(self, seed: int):
         self._seed = int(seed)
@@ -425,27 +547,31 @@ class GrammarMutator:
         self._counter += 1
         return random.Random(f"{self._seed}:{self._counter}")
 
-    def mutate(self, parent: Mutant, *, count: int = 4) -> List[Mutant]:
+    def mutate(self, parent: Mutant, *, count: int = 4) -> list[Mutant]:
         """Produce up to ``count`` children of ``parent``."""
         rng = self._rng()
-        children: List[Mutant] = []
+        children: list[Mutant] = []
         text = parent.payload_text()
         for _ in range(count):
             operator = rng.choice(self.OPERATORS)
             child_text = self._apply(operator, text, rng)
             if child_text == text and text:
                 child_text = text + rng.choice(string.printable[:60])
-            children.append(replace(
-                parent,
-                payload=_clip(child_text),
-                body=child_text.encode("utf-8")[:MAX_BODY_BYTES] if parent.kind == KIND_JSON
-                else parent.body,
-                frames=(child_text.encode("utf-8"),) if parent.kind == KIND_SEQUENCE
-                else parent.frames,
-                origin=f"{operator}",
-                parent=parent.id,
-                generation=parent.generation + 1,
-            ))
+            children.append(
+                replace(
+                    parent,
+                    payload=_clip(child_text),
+                    body=child_text.encode("utf-8")[:MAX_BODY_BYTES]
+                    if parent.kind == KIND_JSON
+                    else parent.body,
+                    frames=(child_text.encode("utf-8"),)
+                    if parent.kind == KIND_SEQUENCE
+                    else parent.frames,
+                    origin=f"{operator}",
+                    parent=parent.id,
+                    generation=parent.generation + 1,
+                )
+            )
         return children
 
     def _apply(self, operator: str, text: str, rng: random.Random) -> str:
@@ -455,27 +581,33 @@ class GrammarMutator:
             index = rng.randrange(len(text))
             char = text[index]
             flipped = chr(ord(char) ^ (1 << rng.randrange(8)))
-            return text[:index] + flipped + text[index + 1:]
+            return text[:index] + flipped + text[index + 1 :]
         if operator == "byte_insert":
             index = rng.randrange(len(text) + 1)
             return text[:index] + rng.choice(string.printable[:62]) + text[index:]
         if operator == "byte_delete":
             index = rng.randrange(len(text))
-            return text[:index] + text[index + 1:]
+            return text[:index] + text[index + 1 :]
         if operator == "chunk_duplicate":
             size = rng.randint(1, max(1, len(text) // 3))
             start = rng.randrange(max(1, len(text) - size))
-            return text[:start] + text[start:start + size] + text[start:]
+            return text[:start] + text[start : start + size] + text[start:]
         if operator == "delimiter_swap":
-            for a, b in (("/", "\\"), ("%2f", "/"), ("%", "%25"), (":", "|"),
-                         ("?", "#"), ("&", ";")):
+            for a, b in (
+                ("/", "\\"),
+                ("%2f", "/"),
+                ("%", "%25"),
+                (":", "|"),
+                ("?", "#"),
+                ("&", ";"),
+            ):
                 if a in text:
                     return text.replace(a, b, 1)
             return text + "/"
         if operator == "case_flip":
             index = rng.randrange(len(text))
             char = text[index]
-            return text[:index] + char.swapcase() + text[index + 1:]
+            return text[:index] + char.swapcase() + text[index + 1 :]
         if operator == "re_encode":
             return quote(text, safe="")
         if operator == "truncate":
@@ -486,8 +618,7 @@ class GrammarMutator:
             return text + quote(text, safe="")
         return text
 
-    def seed_population(self, templates: Sequence[Mutant], *, population: int
-                        ) -> List[Mutant]:
+    def seed_population(self, templates: Sequence[Mutant], *, population: int) -> list[Mutant]:
         """Build the first generation from ``templates``.
 
         The templates come from the development attack set. A caller that
@@ -498,9 +629,10 @@ class GrammarMutator:
         pool = list(templates)
         if not pool:
             return []
-        out: List[Mutant] = []
+        out: list[Mutant] = []
         while len(out) < population:
             template = pool[rng.randrange(len(pool))]
-            out.append(replace(template, generation=0, parent=None,
-                               origin=f"{template.origin}:seed"))
+            out.append(
+                replace(template, generation=0, parent=None, origin=f"{template.origin}:seed")
+            )
         return out[:population]

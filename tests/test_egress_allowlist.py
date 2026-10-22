@@ -3,6 +3,7 @@
 I8 in ``docs/invariants.md``: a destination is reachable only if the run's
 allowlist names it exactly, and only the entry itself may opt into loopback.
 """
+
 import pytest
 
 from asl.egress.allowlist import (
@@ -14,13 +15,16 @@ from asl.egress.allowlist import (
 
 
 class TestNormalizeHost:
-    @pytest.mark.parametrize("raw,expected", [
-        ("Example.COM", "example.com"),
-        ("  example.com  ", "example.com"),
-        ("[::1]", "::1"),
-        ("example.com.", "example.com"),
-        ("example.com...", "example.com"),
-    ])
+    @pytest.mark.parametrize(
+        "raw,expected",
+        [
+            ("Example.COM", "example.com"),
+            ("  example.com  ", "example.com"),
+            ("[::1]", "::1"),
+            ("example.com.", "example.com"),
+            ("example.com...", "example.com"),
+        ],
+    )
     def test_hosts_are_canonicalised(self, raw, expected):
         assert normalize_host(raw) == expected
 
@@ -66,8 +70,7 @@ class TestAllowlist:
         assert rules.allows("pypi.example.", 443)
 
     def test_tuples_entries_and_dicts_are_all_accepted(self):
-        rules = Allowlist([("a.example", 80), ["b.example", 81],
-                           AllowEntry("c.example", 82, True)])
+        rules = Allowlist([("a.example", 80), ["b.example", 81], AllowEntry("c.example", 82, True)])
         assert len(rules) == 3
         assert rules.match("c.example", 82).allow_loopback is True
 

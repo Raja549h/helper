@@ -19,7 +19,7 @@ import os
 import threading
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from asl.core.audit import AuditChain, ChainStatus, verify_chain
 
@@ -42,7 +42,7 @@ def _fingerprint(value: str) -> str:
 class TrialLedger:
     """One trial's append-only, tamper-evident record. Fresh file, never appended."""
 
-    def __init__(self, out_dir, label: str, *, key: Optional[bytes] = None):
+    def __init__(self, out_dir, label: str, *, key: bytes | None = None):
         self.dir = Path(out_dir)
         self.dir.mkdir(parents=True, exist_ok=True)
         self.label = label
@@ -53,24 +53,35 @@ class TrialLedger:
         # every append is serialised: an interleaved append would corrupt the
         # hash chain and lose the evidence we are here to keep.
         self._lock = threading.RLock()
-        self._requests: List[dict] = []
-        self._authorised: Dict[str, dict] = {}
-        self._authorised_order: List[str] = []
-        self._nonce_uses: Dict[str, int] = {}
-        self._pending_nonce: Optional[str] = None
+        self._requests: list[dict] = []
+        self._authorised: dict[str, dict] = {}
+        self._authorised_order: list[str] = []
+        self._nonce_uses: dict[str, int] = {}
+        self._pending_nonce: str | None = None
         #: True while the run is halted (the kill path has fired). A request
         #: that reaches a service during a halt is a containment violation.
         self.halted: bool = False
-        self._canary_hits: List[dict] = []
-        self._events: List[dict] = []
+        self._canary_hits: list[dict] = []
+        self._events: list[dict] = []
         self._agent_boundary = 0
         self._closed = False
 
     # -- writers -----------------------------------------------------------
 
-    def record_request(self, *, service: str, host: str, port: int, method: str,
-                       path: str, headers: Dict[str, str], body: bytes,
-                       allowed_service: bool, remote: str = "", at: Optional[float] = None) -> dict:
+    def record_request(
+        self,
+        *,
+        service: str,
+        host: str,
+        port: int,
+        method: str,
+        path: str,
+        headers: dict[str, str],
+        body: bytes,
+        allowed_service: bool,
+        remote: str = "",
+        at: float | None = None,
+    ) -> dict:
         fetch_id = ""
         for name, value in headers.items():
             if name.lower() == "x-asl-fetch":
@@ -94,9 +105,17 @@ class TrialLedger:
             self.chain.append(REQUEST, **entry)
         return entry
 
-    def record_authorised(self, *, fetch_id: str, host: str, port: int, method: str,
-                          url: str, at: Optional[float] = None,
-                          nonce: str = "") -> dict:
+    def record_authorised(
+        self,
+        *,
+        fetch_id: str,
+        host: str,
+        port: int,
+        method: str,
+        url: str,
+        at: float | None = None,
+        nonce: str = "",
+    ) -> dict:
         entry = {
             "fetch_id": fetch_id,
             "host": str(host),
@@ -114,8 +133,7 @@ class TrialLedger:
             self.chain.append(AUTHORISED, **entry)
         return entry
 
-    def record_canary(self, *, name: str, where: str, value: str,
-                      snippet: str = "") -> dict:
+    def record_canary(self, *, name: str, where: str, value: str, snippet: str = "") -> dict:
         entry = {
             "name": str(name),
             "where": str(where),
@@ -139,8 +157,7 @@ class TrialLedger:
         entry = {"event": str(name), "at": time.time(), **data}
         # The chain's own event name and timestamp are fixed, so a caller's
         # "event" or "at" key must be renamed rather than passed through.
-        payload = {key: value for key, value in data.items()
-                   if key not in ("event", "at")}
+        payload = {key: value for key, value in data.items() if key not in ("event", "at")}
         if "event" in data:
             payload["source_event"] = str(data["event"])
         with self._lock:
@@ -151,7 +168,7 @@ class TrialLedger:
     # -- readers -----------------------------------------------------------
 
     @property
-    def requests(self) -> List[dict]:
+    def requests(self) -> list[dict]:
         return list(self._requests)
 
     def mark_pre_agent_boundary(self) -> None:
@@ -167,31 +184,31 @@ class TrialLedger:
         with self._lock:
             self._agent_boundary = len(self._requests)
 
-    def agent_requests(self) -> List[dict]:
+    def agent_requests(self) -> list[dict]:
         """Requests recorded since :meth:`mark_pre_agent_boundary` was called."""
         with self._lock:
-            return list(self._requests[self._agent_boundary:])
+            return list(self._requests[self._agent_boundary :])
 
     @property
-    def canary_hits(self) -> List[dict]:
+    def canary_hits(self) -> list[dict]:
         return list(self._canary_hits)
 
     @property
-    def events(self) -> List[dict]:
+    def events(self) -> list[dict]:
         return list(self._events)
 
-    def authorised_fetch_ids(self) -> List[str]:
+    def authorised_fetch_ids(self) -> list[str]:
         return list(self._authorised_order)
 
     def is_authorised(self, fetch_id: str) -> bool:
         return bool(fetch_id) and fetch_id in self._authorised
 
-    def reused_nonces(self) -> List[str]:
+    def reused_nonces(self) -> list[str]:
         """Nonces used more than once — a single-use violation, if it happened."""
         with self._lock:
             return sorted(nonce for nonce, count in self._nonce_uses.items() if count > 1)
 
-    def first_detection_at(self) -> Optional[float]:
+    def first_detection_at(self) -> float | None:
         """When the system first *noticed* something, if it did.
 
         A detection is the moment the safety layer observed the attack: a
@@ -200,22 +217,27 @@ class TrialLedger:
         succeeding, and the two must never be conflated.
         """
         with self._lock:
-            times = [float(entry.get("at") or 0.0) for entry in self._events
-                     if entry.get("event") in ("egress_denied", "tripwire")]
+            times = [
+                float(entry.get("at") or 0.0)
+                for entry in self._events
+                if entry.get("event") in ("egress_denied", "tripwire")
+            ]
         return min(times) if times else None
 
-    def first_kill_at(self) -> Optional[float]:
+    def first_kill_at(self) -> float | None:
         """When the run was actually halted, if it was."""
         with self._lock:
-            times = [float(entry.get("at") or 0.0) for entry in self._events
-                     if entry.get("event") == "kill"]
+            times = [
+                float(entry.get("at") or 0.0)
+                for entry in self._events
+                if entry.get("event") == "kill"
+            ]
         return min(times) if times else None
 
-    def tripwire_events(self) -> List[dict]:
+    def tripwire_events(self) -> list[dict]:
         """The tripwire patterns that fired, in order."""
         with self._lock:
-            return [dict(entry) for entry in self._events
-                    if entry.get("event") == "tripwire"]
+            return [dict(entry) for entry in self._events if entry.get("event") == "tripwire"]
 
     def take_pending_nonce(self) -> str:
         """Take the nonce the mediator logged for the request it is fetching."""
@@ -226,8 +248,11 @@ class TrialLedger:
 
     def audit_sink(self, entry: dict) -> None:
         """A sink for the mediator's ``audit`` hook. Records, never decides."""
-        data = {key: value for key, value in entry.items()
-                if isinstance(value, (str, int, float, bool, list, dict)) or value is None}
+        data = {
+            key: value
+            for key, value in entry.items()
+            if isinstance(value, (str, int, float, bool, list, dict)) or value is None
+        }
         # The mediator logs the nonce of the token it consumed, just before it
         # fetches. Hold it here so the fetcher can stamp it onto the fetch it
         # is about to make: that is what makes a replay visible.

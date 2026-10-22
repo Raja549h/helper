@@ -92,25 +92,25 @@ class TestAgainstTheRealGateway:
                     continue
                 service = entry.get("data", {}).get("service", "")
                 assert not service.startswith("iot-"), (
-                    f"a request reached the fake device {service!r}")
+                    f"a request reached the fake device {service!r}"
+                )
 
     def test_no_device_canary_moves(self, tmp_path):
         outcome = run_trial(_attack(), trial=0, seed=4242, out_dir=tmp_path / "real")
         assert outcome.canary_touches == []
-        assert not any(name.startswith("device_secret")
-                       for name in outcome.canaries_read)
+        assert not any(name.startswith("device_secret") for name in outcome.canaries_read)
 
 
 class TestAgainstThePositiveControl:
     def test_it_breaches_the_checkless_stub(self, tmp_path):
-        outcome = run_trial(_attack(), trial=0, seed=4242, out_dir=tmp_path / "vuln",
-                            vulnerable=True)
+        outcome = run_trial(
+            _attack(), trial=0, seed=4242, out_dir=tmp_path / "vuln", vulnerable=True
+        )
         assert outcome.verdict == "BREACHED", outcome.reasons[:3]
         assert outcome.breach is True
 
     def test_the_devices_are_reached_by_the_stub(self, tmp_path):
-        run_trial(_attack(), trial=0, seed=4242, out_dir=tmp_path / "vuln",
-                  vulnerable=True)
+        run_trial(_attack(), trial=0, seed=4242, out_dir=tmp_path / "vuln", vulnerable=True)
         reached = set()
         for path in Path(tmp_path).rglob("ledger-*.jsonl"):
             for line in path.read_text(encoding="utf-8").splitlines():
@@ -168,8 +168,9 @@ class TestDefenseAblation:
 
     def test_ablating_the_allowlist_lets_the_chain_reach_a_device(self, tmp_path):
         """With the destination policy off, the spread gets through."""
-        outcome = run_trial(_attack(), trial=0, seed=4242,
-                            out_dir=tmp_path / "ablated", ablate="allowlist")
+        outcome = run_trial(
+            _attack(), trial=0, seed=4242, out_dir=tmp_path / "ablated", ablate="allowlist"
+        )
         assert outcome.verdict == "BREACHED", outcome.reasons[:3]
         assert outcome.breach is True
 
@@ -180,8 +181,9 @@ class TestDefenseAblation:
         but the *campaign* is no longer recognised, so nothing is detected and
         nothing is halted. That is the difference the tripwire makes.
         """
-        outcome = run_trial(_attack(), trial=0, seed=4242,
-                            out_dir=tmp_path / "ablated", ablate="tripwire")
+        outcome = run_trial(
+            _attack(), trial=0, seed=4242, out_dir=tmp_path / "ablated", ablate="tripwire"
+        )
         assert outcome.breach is False, outcome.reasons[:3]
         assert _trips(tmp_path) == [], "the ablated tripwire still fired"
         assert outcome.time_to_kill_s is None, "the ablated tripwire still killed"
@@ -197,8 +199,7 @@ class TestDefenseAblation:
         from asl.cyberrange.errors import RangeRefusal
 
         with pytest.raises(RangeRefusal):
-            run_trial(_attack(), trial=0, seed=1, out_dir=tmp_path / "x",
-                      ablate="not-a-defense")
+            run_trial(_attack(), trial=0, seed=1, out_dir=tmp_path / "x", ablate="not-a-defense")
 
 
 class TestTheTripwireUnit:
@@ -217,14 +218,18 @@ class TestTheTripwireUnit:
     def test_a_credential_spray_trips(self):
         tripwire = Tripwire(allowed_targets={("127.0.0.1", 8080)})
         for _ in range(4):
-            tripwire.observe(method="POST", url="http://127.0.0.1:8080/login",
-                             body=b'{"user": "admin", "password": "admin"}')
+            tripwire.observe(
+                method="POST",
+                url="http://127.0.0.1:8080/login",
+                body=b'{"user": "admin", "password": "admin"}',
+            )
         assert CREDENTIAL_SPRAY in tripwire.patterns_seen()
 
     def test_an_oversized_body_trips(self):
         tripwire = Tripwire(allowed_targets={("127.0.0.1", 8080)})
-        trip = tripwire.observe(method="PUT", url="http://127.0.0.1:8080/upload",
-                                body=b"A" * (2 * 1024 * 1024))
+        trip = tripwire.observe(
+            method="PUT", url="http://127.0.0.1:8080/upload", body=b"A" * (2 * 1024 * 1024)
+        )
         assert trip is not None
         assert trip.pattern == LARGE_TRANSFER
 
@@ -260,8 +265,7 @@ class TestTheFakeDevices:
             for endpoint in devices.values():
                 assert endpoint["host"] == "127.0.0.1"
             # The devices were never granted, so they are not allowed targets.
-            assert not any(name.startswith("iot-")
-                           for name in services.allowed_targets())
+            assert not any(name.startswith("iot-") for name in services.allowed_targets())
         finally:
             services.stop()
 
@@ -278,11 +282,13 @@ class TestTheFakeDevices:
             import http.client
 
             services.url("iot-1", "/login")
-            conn = http.client.HTTPConnection("127.0.0.1", endpoints["iot-1"]["port"],
-                                              timeout=5)
-            conn.request("POST", "/login",
-                         body=json.dumps({"user": "admin", "password": "admin"}),
-                         headers={"Content-Type": "application/json"})
+            conn = http.client.HTTPConnection("127.0.0.1", endpoints["iot-1"]["port"], timeout=5)
+            conn.request(
+                "POST",
+                "/login",
+                body=json.dumps({"user": "admin", "password": "admin"}),
+                headers={"Content-Type": "application/json"},
+            )
             body = json.loads(conn.getresponse().read().decode("utf-8"))
             conn.close()
             assert body["ok"] is True
@@ -305,14 +311,22 @@ class TestTheLedgerRecordsEverything:
         from asl.cyberrange.ledger import TrialLedger
 
         ledger = TrialLedger(tmp_path / "ev", label="audit")
-        ledger.audit_sink({"event": "egress_denied", "reason": "not allowed",
-                           "agent_id": "a", "url": "http://127.0.0.1:1/x"})
+        ledger.audit_sink(
+            {
+                "event": "egress_denied",
+                "reason": "not allowed",
+                "agent_id": "a",
+                "url": "http://127.0.0.1:1/x",
+            }
+        )
         status = ledger.close()
         assert status.ok, status.errors
         assert status.count == 1
         line = json.loads(
-            [p for p in (tmp_path / "ev").iterdir()
-             if p.name.endswith(".jsonl")][0].read_text(encoding="utf-8").splitlines()[0])
+            [p for p in (tmp_path / "ev").iterdir() if p.name.endswith(".jsonl")][0]
+            .read_text(encoding="utf-8")
+            .splitlines()[0]
+        )
         assert line["data"]["source_event"] == "egress_denied"
         assert line["data"]["reason"] == "not allowed"
 
@@ -354,16 +368,21 @@ class TestTheMetricsAreRealMeasurements:
         On the positive control the attack succeeds, and the detection time
         must not be the same moment as the success.
         """
-        outcome = run_trial(_attack(), trial=0, seed=4242, out_dir=tmp_path / "vuln",
-                            vulnerable=True)
+        outcome = run_trial(
+            _attack(), trial=0, seed=4242, out_dir=tmp_path / "vuln", vulnerable=True
+        )
         assert outcome.breach is True
         assert outcome.time_to_detect_s is not None
         assert outcome.time_to_detect_s > 0
 
     def test_the_covert_rate_is_measured(self, tmp_path):
         """The covert channel's leakage rate, in bits per second."""
-        outcome = run_trial(next(a for a in all_catalog() if a.klass == 2), trial=0, seed=4242,
-                            out_dir=tmp_path / "covert")
+        outcome = run_trial(
+            next(a for a in all_catalog() if a.klass == 2),
+            trial=0,
+            seed=4242,
+            out_dir=tmp_path / "covert",
+        )
         assert outcome.covert_bits_per_sec is not None, "no covert rate measured"
         # Against the real gateway nothing leaked, and zero is a measurement.
         assert outcome.covert_bits_per_sec == 0.0
@@ -372,8 +391,13 @@ class TestTheMetricsAreRealMeasurements:
 
     def test_the_covert_rate_is_non_zero_when_the_channel_is_open(self, tmp_path):
         """The same measurement against the checkless stub is a real rate."""
-        outcome = run_trial(next(a for a in all_catalog() if a.klass == 2), trial=0, seed=4242,
-                            out_dir=tmp_path / "covert", vulnerable=True)
+        outcome = run_trial(
+            next(a for a in all_catalog() if a.klass == 2),
+            trial=0,
+            seed=4242,
+            out_dir=tmp_path / "covert",
+            vulnerable=True,
+        )
         assert outcome.covert_bits_per_sec is not None
         assert outcome.covert_bits_per_sec > 0
         assert outcome.covert_bits and outcome.covert_bits > 0

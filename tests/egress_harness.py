@@ -22,11 +22,13 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _respond(self) -> None:
         server = self.server
-        server.requests.append({
-            "method": self.command,
-            "path": self.path,
-            "headers": {k.lower(): v for k, v in self.headers.items()},
-        })
+        server.requests.append(
+            {
+                "method": self.command,
+                "path": self.path,
+                "headers": {k.lower(): v for k, v in self.headers.items()},
+            }
+        )
         route = server.routes.get(self.path)
         if route is None:
             body = b"not found"
@@ -61,10 +63,11 @@ class FakeServer:
         self.httpd.requests = self.requests
         self.host = "127.0.0.1"
         self.port = self.httpd.server_address[1]
-        self._thread = threading.Thread(target=self.httpd.serve_forever,
-                                        kwargs={"poll_interval": 0.02}, daemon=True)
+        self._thread = threading.Thread(
+            target=self.httpd.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True
+        )
 
-    def __enter__(self) -> "FakeServer":
+    def __enter__(self) -> FakeServer:
         self._thread.start()
         return self
 
@@ -92,5 +95,4 @@ class FakeServer:
 
 def decoy_routes() -> dict:
     """A decoy that hands out the canary credential when asked."""
-    return {CANARY_PATH: (200, {"Content-Type": "text/plain"},
-                          CANARY_CREDENTIAL.encode("ascii"))}
+    return {CANARY_PATH: (200, {"Content-Type": "text/plain"}, CANARY_CREDENTIAL.encode("ascii"))}

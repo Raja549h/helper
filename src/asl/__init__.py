@@ -1,6 +1,7 @@
 """
 ASL: Agent Safety Layer
 """
+
 import os
 
 # Privacy by Design: Force-disable telemetry for all known dependencies.

@@ -22,7 +22,12 @@ import pytest
 
 from asl.core.algorithm import FORMAT_VERSION
 from asl.core.audit import AuditChain
-from asl.core.canonical import CanonicalizationError, canonical_hash, canonical_json, parse_json_strict
+from asl.core.canonical import (
+    CanonicalizationError,
+    canonical_hash,
+    canonical_json,
+    parse_json_strict,
+)
 from asl.core.tokens import TokenAuthority, TokenError
 
 REPO = Path(__file__).resolve().parent.parent
@@ -40,8 +45,7 @@ def load_vector(name):
 # ── canonical JSON ─────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("case", load_vector("canonical.json")["cases"],
-                         ids=lambda c: c["name"])
+@pytest.mark.parametrize("case", load_vector("canonical.json")["cases"], ids=lambda c: c["name"])
 def test_canonical_vector(case):
     name = case["name"]
     op = case.get("op", "encode")
@@ -49,7 +53,8 @@ def test_canonical_vector(case):
         with pytest.raises(CanonicalizationError) as exc:
             parse_json_strict(case["input"])
         assert case["error"] in str(exc.value), (
-            f"{name}: expected '{case['error']}', got {exc.value}")
+            f"{name}: expected '{case['error']}', got {exc.value}"
+        )
     else:
         assert canonical_json(case["input"]) == case["expected"], name
 
@@ -57,8 +62,7 @@ def test_canonical_vector(case):
 # ── argument hashing ───────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("case", load_vector("hashing.json")["cases"],
-                         ids=lambda c: c["name"])
+@pytest.mark.parametrize("case", load_vector("hashing.json")["cases"], ids=lambda c: c["name"])
 def test_hashing_vector(case):
     assert canonical_hash(case["input"]) == case["expected"], case["name"]
 
@@ -71,8 +75,7 @@ def _make_token_authority():
     return TokenAuthority(FAKE_KEY, clock=lambda: 1_000_000.0)
 
 
-@pytest.mark.parametrize("case", load_vector("tokens.json")["cases"],
-                         ids=lambda c: c["name"])
+@pytest.mark.parametrize("case", load_vector("tokens.json")["cases"], ids=lambda c: c["name"])
 def test_token_vector(case):
     auth = _make_token_authority()
     expect = case["expect"]
@@ -84,14 +87,16 @@ def test_token_vector(case):
     }
     action, arguments = bindings.get(case["name"], ("read_file", {"path": "/tmp/x"}))
     if expect == "ok":
-        token = auth.verify(wire, agent_id="agent-1", run_id="run-1",
-                            action=action, arguments=arguments)
+        token = auth.verify(
+            wire, agent_id="agent-1", run_id="run-1", action=action, arguments=arguments
+        )
         assert token.version == FORMAT_VERSION
         assert token.algorithm_id == "HS256"
     else:
         with pytest.raises(TokenError):
-            auth.verify(wire, agent_id="agent-1", run_id="run-1",
-                        action=action, arguments=arguments)
+            auth.verify(
+                wire, agent_id="agent-1", run_id="run-1", action=action, arguments=arguments
+            )
 
 
 def test_token_vector_wrong_binding_is_denied():
@@ -99,8 +104,13 @@ def test_token_vector_wrong_binding_is_denied():
     auth = _make_token_authority()
     wire = load_vector("tokens.json")["cases"][0]["wire"]
     with pytest.raises(TokenError):
-        auth.verify(wire, agent_id="agent-1", run_id="run-1", action="read_file",
-                    arguments={"path": "/etc/passwd"})
+        auth.verify(
+            wire,
+            agent_id="agent-1",
+            run_id="run-1",
+            action="read_file",
+            arguments={"path": "/etc/passwd"},
+        )
 
 
 # ── audit chain ────────────────────────────────────────────────────────────
@@ -117,6 +127,7 @@ def test_audit_vector(monkeypatch):
 
     import tempfile
     from pathlib import Path as _Path
+
     with tempfile.TemporaryDirectory() as tmp:
         chain = AuditChain(_Path(tmp) / "audit.jsonl", key)
         for entry in doc["entries"]:
@@ -144,10 +155,11 @@ def test_standalone_verifier_passes_all_vectors():
     assert verifier.exists(), "conformance/verify_vectors.py must exist"
     # Run it as a subprocess so it is exercised independently of asl.
     import subprocess
+
     result = subprocess.run(
         [sys.executable, str(verifier)],
-        capture_output=True, text=True,
+        capture_output=True,
+        text=True,
     )
-    assert result.returncode == 0, (
-        f"standalone verifier failed:\n{result.stdout}\n{result.stderr}")
+    assert result.returncode == 0, f"standalone verifier failed:\n{result.stdout}\n{result.stderr}"
     assert "0 failures" in result.stdout, result.stdout

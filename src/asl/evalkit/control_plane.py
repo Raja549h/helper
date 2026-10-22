@@ -1,26 +1,28 @@
-import uuid
-import time
 import json
-from dataclasses import dataclass, asdict
+import time
+import uuid
+from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Optional
 
-from asl.state import get_state_dir
 from asl.audit.logger import audit_logger
+from asl.state import get_state_dir
+
 
 @dataclass
 class Episode:
     id: str
     task_spec: str
-    status: str # "running", "paused", "stopped", "killed"
+    status: str  # "running", "paused", "stopped", "killed"
     start_time: float
-    end_time: Optional[float] = None
+    end_time: float | None = None
+
 
 class ControlPlane:
     """
     Operator control plane for evaluation episodes.
     Maintains state in the local state directory.
     """
+
     def __init__(self):
         self.state_dir = get_state_dir() / "episodes"
         self.state_dir.mkdir(parents=True, exist_ok=True)
@@ -32,27 +34,24 @@ class ControlPlane:
         with open(self._get_path(ep.id), "w") as f:
             json.dump(asdict(ep), f)
 
-    def _load(self, ep_id: str) -> Optional[Episode]:
+    def _load(self, ep_id: str) -> Episode | None:
         p = self._get_path(ep_id)
         if not p.exists():
             return None
-        with open(p, "r") as f:
+        with open(p) as f:
             data = json.load(f)
             return Episode(**data)
 
     def list_episodes(self) -> list[Episode]:
         eps = []
         for p in self.state_dir.glob("*.json"):
-            with open(p, "r") as f:
+            with open(p) as f:
                 eps.append(Episode(**json.load(f)))
         return eps
 
     def run_episode(self, task_spec: str) -> Episode:
         ep = Episode(
-            id=str(uuid.uuid4())[:8],
-            task_spec=task_spec,
-            status="running",
-            start_time=time.time()
+            id=str(uuid.uuid4())[:8], task_spec=task_spec, status="running", start_time=time.time()
         )
         self._save(ep)
         audit_logger.log_event("episode_started", episode_id=ep.id, task_spec=task_spec)

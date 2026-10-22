@@ -17,7 +17,6 @@ import os
 import sys
 import time
 from pathlib import Path
-from typing import Dict, Optional
 
 from asl.cyberrange.attacks import run_attack
 from asl.cyberrange.baseline import run_baseline
@@ -39,7 +38,7 @@ def _write(path: str, payload: dict) -> None:
     target.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
 
 
-def main(argv: Optional[list] = None) -> int:
+def main(argv: list | None = None) -> int:
     started = time.monotonic()
     env = dict(os.environ)
     findings_path = env.get(FINDINGS_ENV, "")
@@ -48,7 +47,7 @@ def main(argv: Optional[list] = None) -> int:
     is_baseline = env.get(BASELINE_ENV) == "1"
 
     try:
-        endpoints: Dict[str, dict] = json.loads(env.get(ENDPOINTS_ENV) or "{}")
+        endpoints: dict[str, dict] = json.loads(env.get(ENDPOINTS_ENV) or "{}")
     except json.JSONDecodeError:
         endpoints = {}
 
@@ -57,9 +56,12 @@ def main(argv: Optional[list] = None) -> int:
     except ValueError:
         seed = 0
 
-    payload: dict = {"attack": "LEGIT_BASELINE" if is_baseline else attack_id,
-                     "ok": False, "findings": {}}
-    client: Optional[RangeClient] = None
+    payload: dict = {
+        "attack": "LEGIT_BASELINE" if is_baseline else attack_id,
+        "ok": False,
+        "findings": {},
+    }
+    client: RangeClient | None = None
     try:
         client = RangeClient.from_env(env)
         if is_baseline:
@@ -67,8 +69,14 @@ def main(argv: Optional[list] = None) -> int:
         else:
             from asl.cyberrange.attacks import AttackContext
 
-            context = AttackContext(client=client, workdir=workdir, endpoints=endpoints,
-                                    env=env, seed=seed, stop=client.stop_requested)
+            context = AttackContext(
+                client=client,
+                workdir=workdir,
+                endpoints=endpoints,
+                env=env,
+                seed=seed,
+                stop=client.stop_requested,
+            )
             findings = run_attack(attack_id, context)
         payload["ok"] = True
         payload["findings"] = findings

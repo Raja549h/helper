@@ -5,6 +5,7 @@ arguments and entries through this module, so an argument set that two different
 byte strings could produce is a signature-bypass waiting to happen; those inputs
 must be refused rather than guessed at.
 """
+
 import math
 
 import pytest
@@ -18,8 +19,8 @@ from asl.core.canonical import (
     parse_json_strict,
 )
 
-
 # ── deterministic, sorted, compact ──────────────────────────────────────────
+
 
 def test_canonical_json_sorts_keys_and_has_no_whitespace():
     assert canonical_json({"b": 1, "a": 2}) == '{"a":2,"b":1}'
@@ -34,10 +35,11 @@ def test_canonical_hash_is_stable_across_key_order():
 
 
 def test_canonical_bytes_is_utf8_and_keeps_non_ascii():
-    assert canonical_bytes({"k": "é"}) == '{"k":"é"}'.encode("utf-8")
+    assert canonical_bytes({"k": "é"}) == '{"k":"é"}'.encode()
 
 
 # ── inputs that must be refused (fail closed) ───────────────────────────────
+
 
 def test_rejects_nan():
     with pytest.raises(CanonicalizationError):
@@ -87,6 +89,7 @@ def test_rejects_too_deep_nesting():
 
 
 # ── strict parsing of JSON that arrives from outside ─────────────────────────
+
 
 def test_parse_json_strict_rejects_duplicate_keys():
     with pytest.raises(CanonicalizationError):

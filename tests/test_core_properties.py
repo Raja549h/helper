@@ -4,6 +4,7 @@ Guards invariants I1-I5 (see docs/invariants.md). Hypothesis searches for a
 counterexample to each claim; the assertions only ever check that a failure is
 denied, which is exactly the fail-closed property the core must hold.
 """
+
 import atexit
 import shutil
 import string
@@ -38,7 +39,7 @@ _IDENT = st.text(alphabet=string.ascii_letters + string.digits + "-_.", min_size
 _SCALARS = st.one_of(
     st.none(),
     st.booleans(),
-    st.integers(min_value=-(10 ** 9), max_value=10 ** 9),
+    st.integers(min_value=-(10**9), max_value=10**9),
     st.floats(allow_nan=False, allow_infinity=False, width=32),
     st.text(max_size=16),
 )
@@ -65,6 +66,7 @@ def _mint(auth, agent, run, action, args, **kw):
 
 
 # ── I1: a token is bound to exactly one (agent, run, action, args) ───────────
+
 
 @SETTINGS
 @given(agent=_IDENT, run=_IDENT, action=_IDENT, args=_JSON)
@@ -106,6 +108,7 @@ def test_token_never_verifies_for_different_arguments(agent, run, action, args, 
 
 # ── I2: a token is single-use ───────────────────────────────────────────────
 
+
 @SETTINGS
 @given(agent=_IDENT, run=_IDENT, action=_IDENT, args=_JSON)
 def test_a_consumed_token_never_verifies_again(agent, run, action, args):
@@ -113,25 +116,37 @@ def test_a_consumed_token_never_verifies_again(agent, run, action, args):
     wire = _mint(auth, agent, run, action, args).to_wire()
     auth.verify_and_consume(wire, agent_id=agent, run_id=run, action=action, arguments=args)
     with pytest.raises(ReplayError):
-        auth.verify_and_consume(wire, agent_id=agent, run_id=run,
-                                action=action, arguments=args)
+        auth.verify_and_consume(wire, agent_id=agent, run_id=run, action=action, arguments=args)
 
 
 # ── I3: an expired token never verifies ─────────────────────────────────────
 
+
 @SETTINGS
-@given(agent=_IDENT, run=_IDENT, action=_IDENT, args=_JSON,
-       ttl=st.floats(min_value=0.001, max_value=1_000, allow_nan=False, allow_infinity=False),
-       extra=st.floats(min_value=0.0, max_value=1_000, allow_nan=False, allow_infinity=False))
+@given(
+    agent=_IDENT,
+    run=_IDENT,
+    action=_IDENT,
+    args=_JSON,
+    ttl=st.floats(min_value=0.001, max_value=1_000, allow_nan=False, allow_infinity=False),
+    extra=st.floats(min_value=0.0, max_value=1_000, allow_nan=False, allow_infinity=False),
+)
 def test_an_expired_token_never_verifies(agent, run, action, args, ttl, extra):
     auth = _authority()
     token = _mint(auth, agent, run, action, args, ttl_seconds=ttl)
     with pytest.raises(ExpiredError):
-        auth.verify(token.to_wire(), agent_id=agent, run_id=run, action=action,
-                    arguments=args, now=token.expires_at + extra)
+        auth.verify(
+            token.to_wire(),
+            agent_id=agent,
+            run_id=run,
+            action=action,
+            arguments=args,
+            now=token.expires_at + extra,
+        )
 
 
 # ── I1/I5: any single-byte change is detected ───────────────────────────────
+
 
 @SETTINGS
 @given(agent=_IDENT, run=_IDENT, action=_IDENT, args=_JSON, data=st.data())
@@ -142,7 +157,7 @@ def test_any_single_byte_change_to_a_token_is_detected(agent, run, action, args,
     # (per-run) token length or Hypothesis cannot replay the example.
     index = data.draw(st.integers(min_value=0, max_value=1_000_000)) % len(wire)
     replacement = "A" if wire[index] != "A" else "B"
-    mutated = wire[:index] + replacement + wire[index + 1:]
+    mutated = wire[:index] + replacement + wire[index + 1 :]
     assert mutated != wire
     with pytest.raises(TokenError):
         auth.verify(mutated, agent_id=agent, run_id=run, action=action, arguments=args)

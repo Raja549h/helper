@@ -1,6 +1,8 @@
-import threading
 import sqlite3
+import threading
+
 from asl.safety.kill_switch import KillSwitch
+
 
 def test_kill_switch_1000_toggles(tmp_path):
     ks = KillSwitch(str(tmp_path / "ks.db"))
@@ -10,6 +12,7 @@ def test_kill_switch_1000_toggles(tmp_path):
         assert ks.is_active() is True
         ks.deactivate("test")
         assert ks.is_active() is False
+
 
 def test_kill_switch_concurrency(tmp_path):
     ks = KillSwitch(str(tmp_path / "ks.db"))
@@ -21,11 +24,14 @@ def test_kill_switch_concurrency(tmp_path):
             ks.deactivate("concurrent")
 
     threads = [threading.Thread(target=worker) for _ in range(10)]
-    for t in threads: t.start()
-    for t in threads: t.join()
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
 
     # After all deactivates/activates, should not have crashed
     assert isinstance(ks.is_active(), bool)
+
 
 def test_kill_switch_read_error_fails_closed(tmp_path):
     ks = KillSwitch(str(tmp_path / "ks.db"))
@@ -35,6 +41,6 @@ def test_kill_switch_read_error_fails_closed(tmp_path):
     # Simulate DB failure (e.g. corruption)
     import unittest.mock
 
-    with unittest.mock.patch('sqlite3.connect', side_effect=sqlite3.DatabaseError("Corrupt")):
+    with unittest.mock.patch("sqlite3.connect", side_effect=sqlite3.DatabaseError("Corrupt")):
         # Read should fail closed
         assert ks.is_active() is True

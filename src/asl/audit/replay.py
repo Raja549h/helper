@@ -1,10 +1,11 @@
-import os
 import json
-from pathlib import Path
+import os
 from datetime import datetime
+from pathlib import Path
 
-from asl.config import get_config
 from asl.approval.display import TerminalSanitizer
+from asl.config import get_config
+
 
 def replay_session(agent_id: str, log_path: str = None):
     """
@@ -12,7 +13,7 @@ def replay_session(agent_id: str, log_path: str = None):
     """
     if not log_path:
         config = get_config()
-        log_path = getattr(config, 'audit_log_path', os.path.join(os.getcwd(), 'asl_audit.jsonl'))
+        log_path = getattr(config, "audit_log_path", os.path.join(os.getcwd(), "asl_audit.jsonl"))
 
     path = Path(log_path)
     if not path.exists():
@@ -21,7 +22,7 @@ def replay_session(agent_id: str, log_path: str = None):
 
     print(f"--- Replay for Agent: {agent_id} ---")
 
-    with open(path, 'r', encoding='utf-8') as f:
+    with open(path, encoding="utf-8") as f:
         for line in f:
             if not line.strip():
                 continue
@@ -35,7 +36,7 @@ def replay_session(agent_id: str, log_path: str = None):
                 if details.get("agent") != agent_id and details.get("agent_id") != agent_id:
                     continue
 
-                ts = datetime.fromtimestamp(data.get("timestamp", 0)).strftime('%Y-%m-%d %H:%M:%S')
+                ts = datetime.fromtimestamp(data.get("timestamp", 0)).strftime("%Y-%m-%d %H:%M:%S")
                 event = data.get("event")
 
                 print(f"[{ts}] EVENT: {event}")
@@ -44,7 +45,9 @@ def replay_session(agent_id: str, log_path: str = None):
                 if "reason" in details:
                     print(f"  Reason: {TerminalSanitizer.sanitize(str(details['reason']))}")
                 if "new_status" in details:
-                    print(f"  New Status: {details['new_status']} (by {details.get('approver', 'unknown')})")
+                    print(
+                        f"  New Status: {details['new_status']} (by {details.get('approver', 'unknown')})"
+                    )
 
             except Exception as e:
                 print(f"Error parsing line: {e}")

@@ -1,13 +1,16 @@
 import os
 import re
-import urllib.parse
 import unicodedata
+import urllib.parse
 from pathlib import Path
 
 _DRIVE_PREFIX = re.compile(r"^[A-Za-z]:")
 
 WINDOWS_RESERVED_NAMES = {
-    "CON", "PRN", "AUX", "NUL",
+    "CON",
+    "PRN",
+    "AUX",
+    "NUL",
     *(f"COM{i}" for i in range(1, 10)),
     *(f"LPT{i}" for i in range(1, 10)),
 }
@@ -31,7 +34,7 @@ class SecuritySanitizer:
         """
         if not isinstance(text, str):
             return text
-        return unicodedata.normalize('NFKC', text)
+        return unicodedata.normalize("NFKC", text)
 
     @staticmethod
     def decode_url(text: str) -> str:
@@ -51,11 +54,7 @@ class SecuritySanitizer:
     @staticmethod
     def _is_windows_shaped(path_str: str) -> bool:
         """True when a POSIX parser would disagree with a Windows parser about this path."""
-        return bool(
-            _DRIVE_PREFIX.match(path_str)
-            or "\\" in path_str
-            or path_str.startswith("//")
-        )
+        return bool(_DRIVE_PREFIX.match(path_str) or "\\" in path_str or path_str.startswith("//"))
 
     @staticmethod
     def reject_ambiguous_path(path_str: str) -> None:
@@ -73,15 +72,15 @@ class SecuritySanitizer:
         if not _is_windows_host() and not SecuritySanitizer._is_windows_shaped(path_str):
             return
 
-        if path_str.endswith(' ') or path_str.endswith('.') or path_str.endswith(':'):
+        if path_str.endswith(" ") or path_str.endswith(".") or path_str.endswith(":"):
             raise ValueError("REJECTED: Path ends with space, dot, or colon.")
 
         # A drive spec is the only legal single colon, and it must lead the path.
-        if path_str.count(':') > 1 or path_str.find(':') > 1:
+        if path_str.count(":") > 1 or path_str.find(":") > 1:
             raise ValueError("REJECTED: NTFS Alternate Data Stream or invalid colon position.")
 
-        for part in path_str.replace('/', '\\').split('\\'):
-            base_name = part.split('.')[0].upper()
+        for part in path_str.replace("/", "\\").split("\\"):
+            base_name = part.split(".")[0].upper()
             if base_name in WINDOWS_RESERVED_NAMES:
                 raise ValueError(f"REJECTED: Reserved Windows device name detected: {base_name}")
 
@@ -95,7 +94,7 @@ class SecuritySanitizer:
             return str(path_str)
 
         # Reject null bytes immediately
-        if '\0' in path_str:
+        if "\0" in path_str:
             raise ValueError("Null byte detected in path")
 
         # 1. Normalize unicode and URL encoding
@@ -121,7 +120,7 @@ class SecuritySanitizer:
             else:
                 res = abs_path
 
-            if os.name == 'nt':
+            if os.name == "nt":
                 res = res.lower()
 
             return res
@@ -146,13 +145,14 @@ class SecuritySanitizer:
                 sanitized[k] = SecuritySanitizer.sanitize_arguments(v)
             elif isinstance(v, list):
                 sanitized[k] = [
-                    SecuritySanitizer.normalize_string(SecuritySanitizer.decode_url(i)) if isinstance(i, str) else i
+                    SecuritySanitizer.normalize_string(SecuritySanitizer.decode_url(i))
+                    if isinstance(i, str)
+                    else i
                     for i in v
                 ]
             else:
                 sanitized[k] = v
         return sanitized
-
 
     @staticmethod
     def verify_file_handle(file_obj, expected_canonical_path: str) -> bool:
@@ -168,15 +168,20 @@ class SecuritySanitizer:
             return False
 
         try:
-            if os.name == 'nt':
-                import msvcrt
+            if os.name == "nt":
                 import ctypes
+                import msvcrt
                 from ctypes import wintypes
 
                 handle = msvcrt.get_osfhandle(fd)
-                kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+                kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
                 GetFinalPathNameByHandleW = kernel32.GetFinalPathNameByHandleW
-                GetFinalPathNameByHandleW.argtypes = [wintypes.HANDLE, wintypes.LPWSTR, wintypes.DWORD, wintypes.DWORD]
+                GetFinalPathNameByHandleW.argtypes = [
+                    wintypes.HANDLE,
+                    wintypes.LPWSTR,
+                    wintypes.DWORD,
+                    wintypes.DWORD,
+                ]
                 GetFinalPathNameByHandleW.restype = wintypes.DWORD
 
                 # FILE_NAME_NORMALIZED (0x0)
@@ -202,7 +207,6 @@ class SecuritySanitizer:
                 except OSError:
                     return False
 
-                return (fd_stat.st_ino == path_stat.st_ino and
-                        fd_stat.st_dev == path_stat.st_dev)
+                return fd_stat.st_ino == path_stat.st_ino and fd_stat.st_dev == path_stat.st_dev
         except Exception:
             return False

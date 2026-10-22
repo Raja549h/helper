@@ -1,6 +1,10 @@
 import os
-from hypothesis import given, strategies as st
+
+from hypothesis import given
+from hypothesis import strategies as st
+
 from asl.policy.sanitize import SecuritySanitizer
+
 
 @given(st.text())
 def test_normalize_string_properties(s):
@@ -9,22 +13,25 @@ def test_normalize_string_properties(s):
     normalized = SecuritySanitizer.normalize_string(s)
     assert SecuritySanitizer.normalize_string(normalized) == normalized
 
-@given(st.text(alphabet=st.characters(blacklist_categories=('Cs',))))
+
+@given(st.text(alphabet=st.characters(blacklist_categories=("Cs",))))
 def test_decode_url_properties(s):
     # Property 1: Shouldn't crash
     # Property 2: Idempotence (double decoding doesn't change it)
     decoded = SecuritySanitizer.decode_url(s)
     assert SecuritySanitizer.decode_url(decoded) == decoded
 
+
 # Basic path fragments for Windows
-path_chars = st.characters(whitelist_categories=('Lu', 'Ll', 'Nd'), whitelist_characters='_-.:\\')
+path_chars = st.characters(whitelist_categories=("Lu", "Ll", "Nd"), whitelist_characters="_-.:\\")
+
 
 @given(st.lists(st.text(alphabet=path_chars, min_size=1), min_size=1))
 def test_canonicalize_path_properties(parts):
     # Construct a path
     raw_path = "\\".join(parts)
     # Reject null bytes for the test
-    if '\0' in raw_path:
+    if "\0" in raw_path:
         return
 
     try:

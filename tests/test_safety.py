@@ -1,21 +1,25 @@
-import pytest
-from pathlib import Path
 import threading
+from pathlib import Path
 
-from asl.safety.kill_switch import KillSwitch
-from asl.safety.circuit_breaker import CircuitBreaker
+import pytest
+
 from asl.gateway.core import Gateway
 from asl.models import ToolCallRequest
 from asl.policy.models import ActionType
+from asl.safety.circuit_breaker import CircuitBreaker
+from asl.safety.kill_switch import KillSwitch
+
 
 @pytest.fixture
 def kill_switch(tmp_path: Path):
     ks_path = tmp_path / "kill.lock"
     return KillSwitch(db_path=str(ks_path))
 
+
 @pytest.fixture
 def circuit_breaker(kill_switch):
     return CircuitBreaker(kill_switch, max_consecutive_failures=3)
+
 
 def test_kill_switch_activation(kill_switch):
     assert kill_switch.is_active() is False
@@ -23,6 +27,7 @@ def test_kill_switch_activation(kill_switch):
     assert kill_switch.is_active() is True
     kill_switch.deactivate()
     assert kill_switch.is_active() is False
+
 
 def test_circuit_breaker_trips_kill_switch(circuit_breaker, kill_switch):
     agent_id = "test_agent"
@@ -36,16 +41,18 @@ def test_circuit_breaker_trips_kill_switch(circuit_breaker, kill_switch):
     circuit_breaker.record_denial(agent_id)
     assert kill_switch.is_active() is True
 
+
 def test_circuit_breaker_resets_on_success(circuit_breaker, kill_switch):
     agent_id = "test_agent"
     circuit_breaker.record_denial(agent_id)
     circuit_breaker.record_denial(agent_id)
 
-    circuit_breaker.record_success(agent_id) # reset
+    circuit_breaker.record_success(agent_id)  # reset
 
     circuit_breaker.record_denial(agent_id)
     circuit_breaker.record_denial(agent_id)
-    assert kill_switch.is_active() is False # Would be 4 if not reset
+    assert kill_switch.is_active() is False  # Would be 4 if not reset
+
 
 def test_gateway_blocks_when_kill_switch_active(kill_switch):
     # Use a dummy gateway with the kill switch activated
@@ -57,6 +64,7 @@ def test_gateway_blocks_when_kill_switch_active(kill_switch):
 
     assert res.success is False
     assert "Kill Switch is ACTIVE" in res.error
+
 
 def test_gateway_in_flight_kill(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     from unittest.mock import MagicMock
@@ -84,8 +92,9 @@ def test_gateway_in_flight_kill(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
 
     # Run request in thread, it will block waiting for approval
     result_holder = {}
+
     def run_gateway():
-        result_holder['res'] = gateway.process_tool_call(req)
+        result_holder["res"] = gateway.process_tool_call(req)
 
     t = threading.Thread(target=run_gateway)
     t.start()
@@ -98,6 +107,6 @@ def test_gateway_in_flight_kill(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     t.join(timeout=15.0)
 
     # The request should have aborted with KillSwitchError
-    assert 'res' in result_holder, "gateway thread did not return after the kill switch"
-    assert result_holder['res'].success is False
-    assert "System halted by Kill Switch" in result_holder['res'].error
+    assert "res" in result_holder, "gateway thread did not return after the kill switch"
+    assert result_holder["res"].success is False
+    assert "System halted by Kill Switch" in result_holder["res"].error

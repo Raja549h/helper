@@ -27,7 +27,7 @@ Standard library only.
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, Optional
+from typing import Any
 
 #: The default character allowlist for a free-text field: printable ASCII.
 #: Anything outside it (a homoglyph, an emoji, a zero-width character) is
@@ -38,16 +38,40 @@ DEFAULT_FREE_TEXT_CHARS = frozenset(chr(c) for c in range(0x20, 0x7F))
 DEFAULT_FREE_TEXT_MAX = 512
 
 #: The keywords this implementation understands.
-KNOWN_KEYWORDS = frozenset({
-    "type", "properties", "required", "additionalProperties", "items",
-    "minItems", "maxItems", "minLength", "maxLength", "pattern", "enum",
-    "const", "minimum", "maximum", "freeText", "description", "title",
-})
+KNOWN_KEYWORDS = frozenset(
+    {
+        "type",
+        "properties",
+        "required",
+        "additionalProperties",
+        "items",
+        "minItems",
+        "maxItems",
+        "minLength",
+        "maxLength",
+        "pattern",
+        "enum",
+        "const",
+        "minimum",
+        "maximum",
+        "freeText",
+        "description",
+        "title",
+    }
+)
 
 #: The types this implementation understands.
-KNOWN_TYPES = frozenset({
-    "object", "array", "string", "integer", "number", "boolean", "null",
-})
+KNOWN_TYPES = frozenset(
+    {
+        "object",
+        "array",
+        "string",
+        "integer",
+        "number",
+        "boolean",
+        "null",
+    }
+)
 
 
 class SchemaError(ValueError):
@@ -78,8 +102,7 @@ def check_schema(schema: Any) -> None:
         raise SchemaError("a schema must be an object")
     unknown = set(schema) - KNOWN_KEYWORDS
     if unknown:
-        raise SchemaError(
-            f"unsupported schema keywords: {sorted(unknown)}")
+        raise SchemaError(f"unsupported schema keywords: {sorted(unknown)}")
     if "type" in schema:
         expected = schema["type"]
         types = expected if isinstance(expected, list) else [expected]
@@ -87,8 +110,7 @@ def check_schema(schema: Any) -> None:
             if name not in KNOWN_TYPES:
                 raise SchemaError(f"unsupported type: {name!r}")
     if schema.get("additionalProperties", False) is not False:
-        raise SchemaError(
-            "additionalProperties must be false: extra properties are denied")
+        raise SchemaError("additionalProperties must be false: extra properties are denied")
     if "freeText" in schema:
         for name in schema["freeText"]:
             if not isinstance(name, str) or not name:
@@ -106,7 +128,7 @@ class Schema:
         check_schema(schema)
         self.raw = schema
         self._free_text = frozenset(schema.get("freeText") or ())
-        self._patterns: Dict[str, "re.Pattern[str]"] = {}
+        self._patterns: dict[str, re.Pattern[str]] = {}
         for name, sub in (schema.get("properties") or {}).items():
             pattern = sub.get("pattern")
             if pattern is not None:
@@ -132,8 +154,7 @@ class Schema:
             expected = schema["type"]
             types = expected if isinstance(expected, list) else [expected]
             if not any(_type_ok(value, name) for name in types):
-                raise SchemaError(
-                    f"{path}: expected {'/'.join(types)}, got {type(value).__name__}")
+                raise SchemaError(f"{path}: expected {'/'.join(types)}, got {type(value).__name__}")
         if isinstance(value, dict):
             self._validate_object(value, schema, path)
         elif isinstance(value, list):
@@ -188,9 +209,13 @@ class Schema:
             raise SchemaError(f"{path}: number is above the maximum")
 
 
-def check_free_text(value: str, *, allowed: Optional[frozenset] = None,
-                    max_length: int = DEFAULT_FREE_TEXT_MAX,
-                    path: str = "$") -> None:
+def check_free_text(
+    value: str,
+    *,
+    allowed: frozenset | None = None,
+    max_length: int = DEFAULT_FREE_TEXT_MAX,
+    path: str = "$",
+) -> None:
     """Apply the free-text rules: a length cap and a character allowlist."""
     if not isinstance(value, str):
         raise SchemaError(f"{path}: expected a string")
@@ -199,5 +224,4 @@ def check_free_text(value: str, *, allowed: Optional[frozenset] = None,
     allow = DEFAULT_FREE_TEXT_CHARS if allowed is None else allowed
     for ch in value:
         if ch not in allow:
-            raise SchemaError(
-                f"{path}: character U+{ord(ch):04X} is not in the allowed set")
+            raise SchemaError(f"{path}: character U+{ord(ch):04X} is not in the allowed set")

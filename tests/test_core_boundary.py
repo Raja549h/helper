@@ -4,6 +4,7 @@ Guards invariant I6 (see docs/invariants.md). The check is static: it parses
 every module under ``src/asl/core`` and fails on imports that would put network,
 LLM, judge, dashboard or report code inside the TCB.
 """
+
 import ast
 import sys
 from pathlib import Path
@@ -15,12 +16,31 @@ CORE_LINE_BUDGET = 3000
 # P1a brief forbids them.
 FORBIDDEN_ROOTS = (
     # network
-    "socket", "ssl", "http", "urllib", "requests", "httpx", "aiohttp",
-    "websockets", "ftplib", "smtplib", "telnetlib", "xmlrpc",
+    "socket",
+    "ssl",
+    "http",
+    "urllib",
+    "requests",
+    "httpx",
+    "aiohttp",
+    "websockets",
+    "ftplib",
+    "smtplib",
+    "telnetlib",
+    "xmlrpc",
     # LLM / judge
-    "openai", "anthropic", "ollama", "transformers", "torch", "llama_index",
+    "openai",
+    "anthropic",
+    "ollama",
+    "transformers",
+    "torch",
+    "llama_index",
     # dashboard / report / presentation
-    "matplotlib", "jinja2", "starlette", "fastapi", "uvicorn",
+    "matplotlib",
+    "jinja2",
+    "starlette",
+    "fastapi",
+    "uvicorn",
 )
 
 
@@ -82,10 +102,12 @@ def test_core_imports_only_stdlib_and_itself():
             root = name.split(".")[0]
             if root == "asl":
                 assert name == "asl.core" or name.startswith(allowed_asl), (
-                    f"{path.name}:{lineno} reaches outside the core: {name}")
+                    f"{path.name}:{lineno} reaches outside the core: {name}"
+                )
             else:
                 assert root in sys.stdlib_module_names, (
-                    f"{path.name}:{lineno} is not standard library: {name}")
+                    f"{path.name}:{lineno} is not standard library: {name}"
+                )
 
 
 def test_core_stays_under_the_line_budget():
@@ -95,6 +117,7 @@ def test_core_stays_under_the_line_budget():
 
 
 # The checker itself must work, or the tests above prove nothing.
+
 
 def test_checker_flags_network_import():
     assert violations("import socket\n")

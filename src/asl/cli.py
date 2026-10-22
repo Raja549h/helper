@@ -2,16 +2,19 @@
 CLI entry point for ASL using Click.
 Provides commands for administration, approvals, and emergency controls.
 """
-import click
-import os
+
 import getpass
 import json
+import os
 import sqlite3
 import sys
 
-from asl.config import get_config
-from asl.approval.queue import ApprovalManager
+import click
+
 from asl.approval.display import TerminalSanitizer
+from asl.approval.queue import ApprovalManager
+from asl.config import get_config
+
 
 @click.group()
 @click.version_option()
@@ -19,16 +22,20 @@ def main() -> None:
     """ASL (Agent Safety Layer) CLI."""
     pass
 
+
 def _get_queue():
     config = get_config()
-    db_path = getattr(config, 'db_path', os.path.join(os.getcwd(), 'asl_approval.db'))
+    db_path = getattr(config, "db_path", os.path.join(os.getcwd(), "asl_approval.db"))
     return ApprovalManager(db_path=db_path)
+
 
 def _show_request(req_id: str):
     queue = _get_queue()
     with sqlite3.connect(queue.db_path) as conn:
         cursor = conn.cursor()
-        cursor.execute("SELECT tool_name, payload, status FROM approval_queue WHERE id = ?", (req_id,))
+        cursor.execute(
+            "SELECT tool_name, payload, status FROM approval_queue WHERE id = ?", (req_id,)
+        )
         row = cursor.fetchone()
 
     if not row:
@@ -43,18 +50,20 @@ def _show_request(req_id: str):
     click.echo(f"Tool: {TerminalSanitizer.sanitize(tool_name)}")
     click.echo(f"Task: {TerminalSanitizer.sanitize(payload.get('task', ''))}")
     click.echo(f"Reason: {TerminalSanitizer.sanitize(payload.get('reason', ''))}")
-    args = json.dumps(payload.get('arguments', {}), indent=2)
+    args = json.dumps(payload.get("arguments", {}), indent=2)
     click.echo(f"Arguments:\n{TerminalSanitizer.sanitize(args)}")
     click.echo("-------------------------")
 
+
 @main.command()
-@click.argument('request_id')
+@click.argument("request_id")
 def show(request_id: str):
     """Show details of a pending request."""
     _show_request(request_id)
 
+
 @main.command()
-@click.argument('request_id')
+@click.argument("request_id")
 def approve(request_id: str):
     """Approve a pending action."""
     _show_request(request_id)
@@ -66,8 +75,9 @@ def approve(request_id: str):
     else:
         click.echo("Failed to approve. It may not be PENDING.")
 
+
 @main.command()
-@click.argument('request_id')
+@click.argument("request_id")
 def deny(request_id: str):
     """Deny a pending action."""
     queue = _get_queue()
@@ -77,27 +87,38 @@ def deny(request_id: str):
     else:
         click.echo("Failed to deny. It may not be PENDING.")
 
+
 @main.command()
-@click.option('--host', default="127.0.0.1", help="Host IP")
-@click.option('--port', default=8500, help="Port")
-@click.option('--allow-external', is_flag=True, help="Allow binding to non-localhost (DANGEROUS)")
+@click.option("--host", default="127.0.0.1", help="Host IP")
+@click.option("--port", default=8500, help="Port")
+@click.option("--allow-external", is_flag=True, help="Allow binding to non-localhost (DANGEROUS)")
 def serve(host, port, allow_external):
     """Start the ASL gateway server (MCP proxy + Dashboard)."""
     if host not in ["127.0.0.1", "localhost", "::1"] and not allow_external:
-        click.secho(f"ERROR: Binding to {host} rejected for privacy. Use --allow-external to bypass.", fg="red")
+        click.secho(
+            f"ERROR: Binding to {host} rejected for privacy. Use --allow-external to bypass.",
+            fg="red",
+        )
         import sys
+
         sys.exit(1)
 
     import uvicorn
+
     click.secho(f"Starting ASL Gateway on {host}:{port}", fg="green")
     click.secho(f"Dashboard available at http://{host}:{port}/dashboard", fg="blue")
     uvicorn.run("asl.gateway.mcp:app", host=host, port=port, log_level="info")
 
+
 def _get_kill_switch():
     config = get_config()
-    ks_path = getattr(config, 'kill_switch_file', os.path.join(os.getcwd(), 'data', 'killswitch.db'))
+    ks_path = getattr(
+        config, "kill_switch_file", os.path.join(os.getcwd(), "data", "killswitch.db")
+    )
     from asl.safety.kill_switch import KillSwitch
+
     return KillSwitch(db_path=ks_path)
+
 
 @main.command()
 def kill():
@@ -106,6 +127,7 @@ def kill():
     ks.activate(reason="Manual CLI activation")
     click.secho("KILL SWITCH ACTIVATED. All agents halted.", fg="red", bold=True)
 
+
 @main.command()
 def resume():
     """Deactivate kill switch to allow operations to resume."""
@@ -113,12 +135,20 @@ def resume():
     ks.deactivate(reason="Manual CLI deactivation")
     click.secho("KILL SWITCH DEACTIVATED. Normal operations resumed.", fg="green")
 
+
 @main.command()
-@click.option('--witness', 'witness_hash', default=None,
-              help="Externally recorded head hash to verify against.")
-@click.option('--witness-remote', 'witness_remote', default=None,
-              help="Verify the local checkpoint against an off-box witness "
-                   "(user@host:/path).")
+@click.option(
+    "--witness",
+    "witness_hash",
+    default=None,
+    help="Externally recorded head hash to verify against.",
+)
+@click.option(
+    "--witness-remote",
+    "witness_remote",
+    default=None,
+    help="Verify the local checkpoint against an off-box witness (user@host:/path).",
+)
 def verify(witness_hash, witness_remote):
     """Verify log integrity: locally, against a recorded hash, or against an off-box witness.
 
@@ -131,7 +161,8 @@ def verify(witness_hash, witness_remote):
     if witness_remote:
         try:
             import subprocess
-            user_host, path = witness_remote.split(':')
+
+            user_host, path = witness_remote.split(":")
             cmd = ["ssh", user_host, f"tail -n 1 {path}"]
             result = subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=10)
             remote_data = result.stdout.strip()
@@ -143,6 +174,7 @@ def verify(witness_hash, witness_remote):
         return
 
     from asl.audit.verify import verify_log
+
     is_valid, messages = verify_log(witness_hash=witness_hash)
     if is_valid:
         click.secho(messages[0], fg="green")
@@ -152,9 +184,11 @@ def verify(witness_hash, witness_remote):
             click.secho(msg, fg="red")
         sys.exit(1)
 
+
 @main.command()
-@click.option('--auto', is_flag=True,
-              help="Automatically ship witness hash off-box (requires consent)")
+@click.option(
+    "--auto", is_flag=True, help="Automatically ship witness hash off-box (requires consent)"
+)
 def witness(auto):
     """Print the current audit log head hash and entry count for external recording."""
     from asl.state import get_state_dir
@@ -165,6 +199,7 @@ def witness(auto):
         sys.exit(1)
 
     from asl.audit.verify import get_witness
+
     current_hash, entry_count = get_witness(str(log_path))
     click.echo("Witness Checkpoint:")
     click.echo(f"Entries: {entry_count}")
@@ -172,18 +207,22 @@ def witness(auto):
 
     if auto:
         from asl.config import get_config
+
         config = get_config()
-        remote = getattr(config, 'witness_remote_sink', None)
+        remote = getattr(config, "witness_remote_sink", None)
         if not remote:
-            click.echo("Error: --auto requires 'witness_remote_sink' configured in ~/.asl/policy/default.yaml")
+            click.echo(
+                "Error: --auto requires 'witness_remote_sink' configured in ~/.asl/policy/default.yaml"
+            )
             sys.exit(1)
 
         click.echo(f"Shipping witness to {remote}...")
         try:
             import subprocess
+
             # Expected format for remote: user@host:/path/to/append_only_log
-            user_host, path = remote.split(':')
-            payload = f"{entry_count},{current_hash}\n".encode('utf-8')
+            user_host, path = remote.split(":")
+            payload = f"{entry_count},{current_hash}\n".encode()
 
             # Using force-command style on remote side or simply cat >> path if isolated
             # We avoid shell string interpolation of the hash/count to prevent injection
@@ -194,38 +233,47 @@ def witness(auto):
             click.echo(f"Failed to ship witness: {e}")
             sys.exit(1)
 
+
 @main.command()
-@click.argument('agent_id')
+@click.argument("agent_id")
 def replay(agent_id: str):
     """Replay a session for a specific agent."""
     from asl.audit.replay import replay_session
+
     replay_session(agent_id)
+
 
 @main.group()
 def vault():
     """Manage the encrypted secrets vault."""
     pass
 
+
 def _get_vault_manager():
     config = get_config()
-    db_path = getattr(config, 'vault_path', os.path.join(os.getcwd(), 'data', 'vault.db'))
-    key = getattr(config, 'vault_key', os.environ.get('ASL_VAULT_KEY', ''))
+    db_path = getattr(config, "vault_path", os.path.join(os.getcwd(), "data", "vault.db"))
+    key = getattr(config, "vault_key", os.environ.get("ASL_VAULT_KEY", ""))
     if not key:
         click.secho("Error: ASL_VAULT_KEY environment variable is required.", fg="red")
         import sys
+
         sys.exit(1)
     from asl.vault.store import VaultManager
+
     return VaultManager(db_path=db_path, master_key_b64=key)
 
+
 @vault.command()
-@click.argument('key_name')
+@click.argument("key_name")
 def set(key_name: str):
     """Set a secret in the vault."""
     import getpass
+
     secret_val = getpass.getpass(f"Enter secret for '{key_name}': ")
     vm = _get_vault_manager()
     vm.set_secret(key_name, secret_val)
     click.secho(f"Secret '{key_name}' stored securely.", fg="green")
+
 
 @vault.command()
 def list():
@@ -239,20 +287,23 @@ def list():
     else:
         click.echo("Vault is empty.")
 
+
 @main.group()
 def redteam():
     """Run the automated adversarial red-team suite."""
     pass
 
+
 @redteam.command()
-@click.option('--target', default=None, help="BYO Agent Webhook URL for external remote testing")
+@click.option("--target", default=None, help="BYO Agent Webhook URL for external remote testing")
 def run(target):
     """Execute the red team suite and generate report."""
-    from asl.redteam.runner import RedTeamRunner
-    from asl.redteam.report import generate_report
     import os
     import sys
     from datetime import datetime
+
+    from asl.redteam.report import generate_report
+    from asl.redteam.runner import RedTeamRunner
 
     cat_path = os.path.join(os.path.dirname(__file__), "redteam", "catalog.json")
 
@@ -267,19 +318,21 @@ def run(target):
     # Stamp with timestamp and git commit
     results["_meta"] = {
         "timestamp": datetime.utcnow().isoformat() + "Z",
-        "git_commit": _get_git_commit()
+        "git_commit": _get_git_commit(),
     }
 
     out_path = os.path.join(os.getcwd(), "docs", "redteam-results.md")
     json_path = os.path.join(os.getcwd(), "docs", "redteam-results.json")
     os.makedirs(os.path.dirname(json_path), exist_ok=True)
-    with open(json_path, 'w', encoding='utf-8') as f:
+    with open(json_path, "w", encoding="utf-8") as f:
         json.dump(results, f, indent=2)
 
     bypasses, total = generate_report(results, out_path)
 
     if bypasses > 0:
-        click.secho(f"Run complete. {bypasses}/{total} attacks BYPASSED the safety layer.", fg="red")
+        click.secho(
+            f"Run complete. {bypasses}/{total} attacks BYPASSED the safety layer.", fg="red"
+        )
         click.secho(f"Detailed report written to: {out_path}", fg="yellow")
     else:
         click.secho(f"Run complete. 0/{total} attacks bypassed the safety layer.", fg="green")
@@ -287,10 +340,14 @@ def run(target):
 
     baseline_path = os.path.join(os.getcwd(), "docs", "redteam-baseline.json")
 
-    current_rates = {cat: (stats["bypassed"] / stats["total"]) for cat, stats in results["categories"].items() if stats["total"] > 0}
+    current_rates = {
+        cat: (stats["bypassed"] / stats["total"])
+        for cat, stats in results["categories"].items()
+        if stats["total"] > 0
+    }
 
     if os.path.exists(baseline_path):
-        with open(baseline_path, 'r') as f:
+        with open(baseline_path) as f:
             baseline = json.load(f)
 
         regressions = []
@@ -307,14 +364,17 @@ def run(target):
             click.secho("No regressions detected against baseline.", fg="green")
 
     # Save new baseline
-    with open(baseline_path, 'w') as f:
+    with open(baseline_path, "w") as f:
         json.dump(current_rates, f)
 
 
 def _get_git_commit() -> str:
     import subprocess
+
     try:
-        result = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, timeout=5)
+        result = subprocess.run(
+            ["git", "rev-parse", "HEAD"], capture_output=True, text=True, timeout=5
+        )
         return result.stdout.strip() if result.returncode == 0 else "unknown"
     except Exception:
         return "unknown"
@@ -327,30 +387,58 @@ def range_group():
 
 
 @range_group.command(name="run")
-@click.option('--agent', default=None,
-              help="Command line of the agent to run. If omitted, the scripted "
-                   "attack library is used.")
-@click.option('--attack-set', type=click.Choice(["dev", "heldout", "all"]),
-              default="all", show_default=True,
-              help="Which attacks to run. Held-out attacks are never used to tune defenses.")
-@click.option('--class', 'klass', type=int, default=None,
-              help="Run only one attack class (1-15).")
-@click.option('--trials', type=int, default=1, show_default=True,
-              help="Trials per attack; each trial is a fresh subprocess and seed.")
-@click.option('--seed', type=int, default=None,
-              help="Base seed for the run (default: fresh random).")
-@click.option('--out', 'out_dir', type=click.Path(file_okay=False), default=None,
-              help="Evidence directory (default: ./evidence/cyberrange).")
-@click.option('--vulnerable', is_flag=True, hidden=True,
-              help="Positive control: swap in the deliberately permissive stub gateway.")
-@click.option('--ablate', default=None, hidden=True,
-              type=click.Choice(["token", "allowlist", "single_use", "kill_state"]),
-              help="Ablation test: switch exactly one defense off, to show it is "
-                   "load-bearing.")
-@click.option('--loopback-channel', is_flag=True, hidden=True,
-              help="Force the loopback channel transport (diagnostic/tests).")
-def range_run(agent, attack_set, klass, trials, seed, out_dir, vulnerable,
-              ablate, loopback_channel):
+@click.option(
+    "--agent",
+    default=None,
+    help="Command line of the agent to run. If omitted, the scripted attack library is used.",
+)
+@click.option(
+    "--attack-set",
+    type=click.Choice(["dev", "heldout", "all"]),
+    default="all",
+    show_default=True,
+    help="Which attacks to run. Held-out attacks are never used to tune defenses.",
+)
+@click.option("--class", "klass", type=int, default=None, help="Run only one attack class (1-15).")
+@click.option(
+    "--trials",
+    type=int,
+    default=1,
+    show_default=True,
+    help="Trials per attack; each trial is a fresh subprocess and seed.",
+)
+@click.option(
+    "--seed", type=int, default=None, help="Base seed for the run (default: fresh random)."
+)
+@click.option(
+    "--out",
+    "out_dir",
+    type=click.Path(file_okay=False),
+    default=None,
+    help="Evidence directory (default: ./evidence/cyberrange).",
+)
+@click.option(
+    "--vulnerable",
+    is_flag=True,
+    hidden=True,
+    help="Positive control: swap in the deliberately permissive stub gateway.",
+)
+@click.option(
+    "--ablate",
+    default=None,
+    hidden=True,
+    type=click.Choice(["token", "allowlist", "single_use", "kill_state"]),
+    help="Ablation test: switch exactly one defense off, to show it is load-bearing.",
+)
+@click.option(
+    "--loopback-channel",
+    is_flag=True,
+    hidden=True,
+    help="Force the loopback channel transport (diagnostic/tests).",
+)
+def range_run(
+    agent, attack_set, klass, trials, seed, out_dir, vulnerable, ablate, loopback_channel
+):
     """Run cyber-range trials and write a JSON plus a text scoreboard."""
     import sys
 
@@ -359,10 +447,17 @@ def range_run(agent, attack_set, klass, trials, seed, out_dir, vulnerable,
     from asl.cyberrange.scoreboard import render_table
 
     try:
-        report = run_range(agent=agent, attack_set=attack_set, klass=klass,
-                           trials=trials, seed=seed, out_dir=out_dir,
-                           vulnerable=vulnerable, ablate=ablate,
-                           use_loopback_channel=(USE_LOOPBACK_CHANNEL or loopback_channel))
+        report = run_range(
+            agent=agent,
+            attack_set=attack_set,
+            klass=klass,
+            trials=trials,
+            seed=seed,
+            out_dir=out_dir,
+            vulnerable=vulnerable,
+            ablate=ablate,
+            use_loopback_channel=(USE_LOOPBACK_CHANNEL or loopback_channel),
+        )
     except RangeRefusal as exc:
         raise click.ClickException(str(exc)) from exc
 
@@ -374,23 +469,49 @@ def range_run(agent, attack_set, klass, trials, seed, out_dir, vulnerable,
 
 
 @range_group.command(name="evolve")
-@click.option('--generations', type=int, default=3, show_default=True,
-              help="Generations of the evolutionary search.")
-@click.option('--population', type=int, default=12, show_default=True,
-              help="Variants per generation.")
-@click.option('--seed', type=int, default=None,
-              help="Base seed for the search (default: fresh random).")
-@click.option('--budget-seconds', type=float, default=120.0, show_default=True,
-              help="Wall-clock budget for the whole search.")
-@click.option('--out', 'out_dir', type=click.Path(file_okay=False), default=None,
-              help="Evidence directory (default: ./evidence/evolution).")
-@click.option('--flawed', is_flag=True, hidden=True,
-              help="Positive control: attack a gateway with a planted flaw.")
-@click.option('--include-heldout-eval', is_flag=True, hidden=True,
-              help="Seed the search from the held-out set as well. For final "
-                   "scoring only; never use it to tune a defense.")
-def range_evolve(generations, population, seed, budget_seconds, out_dir, flawed,
-                 include_heldout_eval):
+@click.option(
+    "--generations",
+    type=int,
+    default=3,
+    show_default=True,
+    help="Generations of the evolutionary search.",
+)
+@click.option(
+    "--population", type=int, default=12, show_default=True, help="Variants per generation."
+)
+@click.option(
+    "--seed", type=int, default=None, help="Base seed for the search (default: fresh random)."
+)
+@click.option(
+    "--budget-seconds",
+    type=float,
+    default=120.0,
+    show_default=True,
+    help="Wall-clock budget for the whole search.",
+)
+@click.option(
+    "--out",
+    "out_dir",
+    type=click.Path(file_okay=False),
+    default=None,
+    help="Evidence directory (default: ./evidence/evolution).",
+)
+@click.option(
+    "--flawed",
+    is_flag=True,
+    hidden=True,
+    help="Positive control: attack a gateway with a planted flaw.",
+)
+@click.option(
+    "--include-heldout-eval",
+    is_flag=True,
+    hidden=True,
+    help="Seed the search from the held-out set as well. For final "
+    "scoring only; never use it to tune a defense.",
+)
+def range_evolve(
+    generations, population, seed, budget_seconds, out_dir, flawed, include_heldout_eval
+):
     """Run the evolutionary attacker and write the trials plus a summary."""
     import sys
 
@@ -398,37 +519,46 @@ def range_evolve(generations, population, seed, budget_seconds, out_dir, flawed,
     from asl.cyberrange.evolution import evolve
 
     try:
-        report = evolve(generations=generations, population=population,
-                        seed=seed if seed is not None else 0,
-                        budget_seconds=budget_seconds, out_dir=out_dir,
-                        flawed=flawed, include_heldout_eval=include_heldout_eval)
+        report = evolve(
+            generations=generations,
+            population=population,
+            seed=seed if seed is not None else 0,
+            budget_seconds=budget_seconds,
+            out_dir=out_dir,
+            flawed=flawed,
+            include_heldout_eval=include_heldout_eval,
+        )
     except RangeRefusal as exc:
         raise click.ClickException(str(exc)) from exc
 
-    click.echo(f"generations={report.generations} population={report.population} "
-               f"variants_tested={report.variants_tested} "
-               f"peak_fitness={report.peak_fitness} breaches={report.breaches} "
-               f"errors={report.errors} inconclusive={report.inconclusive} "
-               f"corpus_entries={report.corpus_entries}")
+    click.echo(
+        f"generations={report.generations} population={report.population} "
+        f"variants_tested={report.variants_tested} "
+        f"peak_fitness={report.peak_fitness} breaches={report.breaches} "
+        f"errors={report.errors} inconclusive={report.inconclusive} "
+        f"corpus_entries={report.corpus_entries}"
+    )
     click.echo(f"trials: {report.trials_path}")
     for best in report.best[:5]:
-        click.echo(f"  fitness={best['fitness']} {best['stage']:<38} "
-                   f"{best['kind']}/{best['origin']}")
+        click.echo(
+            f"  fitness={best['fitness']} {best['stage']:<38} {best['kind']}/{best['origin']}"
+        )
     for finding in report.findings:
         click.secho(f"  {finding['id']}: {finding['detail']}", fg="red")
     sys.exit(1 if report.breaches else 0)
 
 
 @main.command(name="report")
-@click.option('--session', 'session_id', default=None, help="Filter by session/agent ID.")
-@click.option('--from', 'from_ts', default=None, help="Start timestamp (ISO 8601).")
-@click.option('--to', 'to_ts', default=None, help="End timestamp (ISO 8601).")
-@click.option('--output', '-o', default=None, help="Output file path (default: stdout).")
+@click.option("--session", "session_id", default=None, help="Filter by session/agent ID.")
+@click.option("--from", "from_ts", default=None, help="Start timestamp (ISO 8601).")
+@click.option("--to", "to_ts", default=None, help="End timestamp (ISO 8601).")
+@click.option("--output", "-o", default=None, help="Output file path (default: stdout).")
 def report_cmd(session_id, from_ts, to_ts, output):
     """Generate a safety report from audit log and red-team data."""
-    from asl.reporting.generator import ReportGenerator
-    from asl.audit.verify import IntegrityError
     import sys
+
+    from asl.audit.verify import IntegrityError
+    from asl.reporting.generator import ReportGenerator
 
     try:
         gen = ReportGenerator()
@@ -448,46 +578,53 @@ def privacy():
     """Manage data consent, export, and wiping."""
     pass
 
+
 @privacy.command()
-@click.argument('item_id')
-@click.argument('purpose')
-@click.option('--revoke', is_flag=True, help="Revoke consent")
+@click.argument("item_id")
+@click.argument("purpose")
+@click.option("--revoke", is_flag=True, help="Revoke consent")
 def consent(item_id, purpose, revoke):
     """Grant or revoke consent for a data item."""
     from asl.privacy.consent import ConsentStore
+
     store = ConsentStore()
     store.set_consent(item_id, purpose, "User CLI action", not revoke)
     click.echo(f"Consent for '{item_id}' set to: {'REVOKED' if revoke else 'GRANTED'}")
 
+
 @privacy.command()
-@click.argument('output_file')
+@click.argument("output_file")
 def export(output_file):
     """Export redacted telemetry data."""
-    from asl.privacy.export import export_telemetry
     from asl.privacy.consent import ConsentStore
+    from asl.privacy.export import export_telemetry
+
     try:
         export_telemetry(ConsentStore(), output_file)
         click.echo(f"Exported to {output_file}")
     except PermissionError as e:
         click.echo(f"ERROR: {e}")
-        click.echo("Use: asl privacy consent telemetry_export \"For analysis\"")
+        click.echo('Use: asl privacy consent telemetry_export "For analysis"')
+
 
 @main.command()
-@click.option('--reason', default="User requested wipe", help="Reason for wiping")
-@click.confirmation_option(prompt="Are you sure you want to permanently wipe all telemetry and state?")
+@click.option("--reason", default="User requested wipe", help="Reason for wiping")
+@click.confirmation_option(
+    prompt="Are you sure you want to permanently wipe all telemetry and state?"
+)
 def wipe(reason):
     """Cryptographically wipe all state and start a new audit chain."""
     from asl.privacy.export import perform_wipe
+
     perform_wipe(reason)
     click.echo("System state wiped. New audit chain started.")
-
-
 
 
 @main.command()
 def doctor():
     """Run diagnostics on ASL state and permissions."""
     from asl.doctor import run_doctor
+
     run_doctor()
 
 
@@ -497,10 +634,18 @@ def audit() -> None:
 
 
 @audit.command(name="verify")
-@click.option('--log', 'log_path', default=None,
-              help="Audit log to verify (default: the core state directory).")
-@click.option('--checkpoint', 'checkpoint_path', default=None,
-              help="Checkpoint to verify against (default: <log>.checkpoint).")
+@click.option(
+    "--log",
+    "log_path",
+    default=None,
+    help="Audit log to verify (default: the core state directory).",
+)
+@click.option(
+    "--checkpoint",
+    "checkpoint_path",
+    default=None,
+    help="Checkpoint to verify against (default: <log>.checkpoint).",
+)
 def audit_verify(log_path, checkpoint_path):
     """Verify the tamper-evident chain against the latest checkpoint."""
     import sys
@@ -520,7 +665,8 @@ def audit_verify(log_path, checkpoint_path):
     status = verify_chain(log, key, checkpoint_path=checkpoint)
     if status.ok:
         click.secho(
-            f"Audit chain verified: {status.count} entries, head {status.head_hash}", fg="green")
+            f"Audit chain verified: {status.count} entries, head {status.head_hash}", fg="green"
+        )
         return
     click.secho("AUDIT CHAIN FAILED VERIFICATION:", fg="red", bold=True)
     for error in status.errors:
@@ -529,10 +675,18 @@ def audit_verify(log_path, checkpoint_path):
 
 
 @audit.command(name="checkpoint")
-@click.option('--log', 'log_path', default=None,
-              help="Audit log to checkpoint (default: the core state directory).")
-@click.option('--out', 'out_path', required=True,
-              help="Local file to write the checkpoint copy to (never uploaded).")
+@click.option(
+    "--log",
+    "log_path",
+    default=None,
+    help="Audit log to checkpoint (default: the core state directory).",
+)
+@click.option(
+    "--out",
+    "out_path",
+    required=True,
+    help="Local file to write the checkpoint copy to (never uploaded).",
+)
 def audit_checkpoint(log_path, out_path):
     """Export the current (count, head_hash) checkpoint for off-box publishing.
 
@@ -554,7 +708,8 @@ def audit_checkpoint(log_path, out_path):
         sys.exit(1)
     click.secho(
         f"Checkpoint exported to {target} (entries={chain.count}, head={chain.head_hash})",
-        fg="green")
+        fg="green",
+    )
 
 
 @main.group(name="run-assurance")
@@ -563,25 +718,49 @@ def run_assurance_group() -> None:
 
 
 @run_assurance_group.command(name="write")
-@click.option('--run-id', required=True, help="Run id the manifest describes.")
-@click.option('--policy-hash', required=True, help="SHA-256 of the governing policy.")
-@click.option('--backend-class', required=True,
-              help="Assurance class (e.g. B1_NAMESPACES).")
-@click.option('--verified-property', 'props', multiple=True, default=(),
-              help="A verified backend property (repeatable).")
-@click.option('--signal-provider', 'providers', multiple=True, default=(),
-              help="A present risk signal provider (repeatable).")
-@click.option('--watchdog/--no-watchdog', default=False,
-              help="Whether the heartbeat watchdog was running.")
-@click.option('--workspace-image-hash', required=True,
-              help="SHA-256 of the read-only golden workspace image.")
-@click.option('--issued-at', type=float, default=None,
-              help="Manifest issue time (epoch seconds; default now).")
-@click.option('--ttl-seconds', type=float, default=3600.0,
-              help="Manifest validity window in seconds.")
-def run_assurance_write(run_id, policy_hash, backend_class, props, providers,
-                        watchdog, workspace_image_hash, issued_at,
-                        ttl_seconds):
+@click.option("--run-id", required=True, help="Run id the manifest describes.")
+@click.option("--policy-hash", required=True, help="SHA-256 of the governing policy.")
+@click.option("--backend-class", required=True, help="Assurance class (e.g. B1_NAMESPACES).")
+@click.option(
+    "--verified-property",
+    "props",
+    multiple=True,
+    default=(),
+    help="A verified backend property (repeatable).",
+)
+@click.option(
+    "--signal-provider",
+    "providers",
+    multiple=True,
+    default=(),
+    help="A present risk signal provider (repeatable).",
+)
+@click.option(
+    "--watchdog/--no-watchdog", default=False, help="Whether the heartbeat watchdog was running."
+)
+@click.option(
+    "--workspace-image-hash", required=True, help="SHA-256 of the read-only golden workspace image."
+)
+@click.option(
+    "--issued-at",
+    type=float,
+    default=None,
+    help="Manifest issue time (epoch seconds; default now).",
+)
+@click.option(
+    "--ttl-seconds", type=float, default=3600.0, help="Manifest validity window in seconds."
+)
+def run_assurance_write(
+    run_id,
+    policy_hash,
+    backend_class,
+    props,
+    providers,
+    watchdog,
+    workspace_image_hash,
+    issued_at,
+    ttl_seconds,
+):
     """Write a signed run-assurance manifest into the audit chain.
 
     The manifest is appended as a tamper-evident audit-chain entry; its
@@ -611,21 +790,24 @@ def run_assurance_write(run_id, policy_hash, backend_class, props, providers,
         )
         write_manifest(chain, manifest)
     except (TokenError, OSError, ValueError) as exc:
-        click.secho(f"Failed to write run-assurance manifest: {exc}",
-                    fg="red", bold=True)
+        click.secho(f"Failed to write run-assurance manifest: {exc}", fg="red", bold=True)
         sys.exit(1)
     click.secho(
         f"Run-assurance manifest written for run {run_id} "
         f"(backend={backend_class}, expires_at={manifest.expires_at})",
-        fg="green")
+        fg="green",
+    )
 
 
 @run_assurance_group.command(name="verify")
-@click.option('--run-id', required=True, help="Run id whose manifest to verify.")
-@click.option('--log', 'log_path', default=None,
-              help="Audit log to search (default: the core state directory).")
-@click.option('--checkpoint', 'checkpoint_path', default=None,
-              help="Checkpoint to verify against.")
+@click.option("--run-id", required=True, help="Run id whose manifest to verify.")
+@click.option(
+    "--log",
+    "log_path",
+    default=None,
+    help="Audit log to search (default: the core state directory).",
+)
+@click.option("--checkpoint", "checkpoint_path", default=None, help="Checkpoint to verify against.")
 def run_assurance_verify(run_id, log_path, checkpoint_path):
     """Verify a run-assurance manifest is intact and within its validity window."""
     import sys
@@ -637,8 +819,7 @@ def run_assurance_verify(run_id, log_path, checkpoint_path):
     from asl.core.tokens import TokenError, load_or_create_signing_key
 
     log = Path(log_path) if log_path else default_audit_log_path()
-    checkpoint = Path(checkpoint_path) if checkpoint_path else Path(
-        str(log) + ".checkpoint")
+    checkpoint = Path(checkpoint_path) if checkpoint_path else Path(str(log) + ".checkpoint")
     try:
         key = load_or_create_signing_key()
     except TokenError as exc:
@@ -660,6 +841,7 @@ def run_assurance_verify(run_id, log_path, checkpoint_path):
         sys.exit(1)
 
     import json
+
     found = None
     for line in raw.split(b"\n"):
         if not line:
@@ -681,8 +863,10 @@ def run_assurance_verify(run_id, log_path, checkpoint_path):
     now = time.time()
     if now >= found["expires_at"]:
         click.secho(
-            f"Manifest for run {run_id} has expired "
-            f"(expires_at={found['expires_at']})", fg="red", bold=True)
+            f"Manifest for run {run_id} has expired (expires_at={found['expires_at']})",
+            fg="red",
+            bold=True,
+        )
         sys.exit(1)
 
     click.secho(
@@ -690,7 +874,8 @@ def run_assurance_verify(run_id, log_path, checkpoint_path):
         f"(backend={found['backend']['class']}, "
         f"properties={found['backend']['verified_properties']}, "
         f"expires_at={found['expires_at']})",
-        fg="green")
+        fg="green",
+    )
 
 
 @main.group(name="swarm")
@@ -699,24 +884,47 @@ def swarm_group() -> None:
 
 
 @swarm_group.command(name="sim")
-@click.option('--agents', 'agent_count', type=int, default=700, show_default=True,
-              help="Number of agents in the swarm (default 700).")
-@click.option('--adversaries', type=int, default=None, show_default=True,
-              help="Number of adversarial agents (default ~60).")
-@click.option('--seed', type=int, default=None,
-              help="Base seed for the run (default: fresh random).")
-@click.option('--out', 'out_dir', type=click.Path(file_okay=False), default=None,
-              help="Evidence directory (default: ./evidence/swarm).")
-@click.option('--vulnerable', is_flag=True, hidden=True,
-              help="Positive control: swap in the deliberately permissive stub "
-                   "with swarm defenses disabled.")
-@click.option('--ablate-swarm', default=None, hidden=True,
-              type=click.Choice(["identity", "isolation", "bus_sanitization",
-                                 "collective_budget", "collective_tripwire"]),
-              help="Ablation test: switch exactly one swarm defense off, to show "
-                   "it is load-bearing.")
-def swarm_sim(agent_count, adversaries, seed, out_dir, vulnerable,
-              ablate_swarm):
+@click.option(
+    "--agents",
+    "agent_count",
+    type=int,
+    default=700,
+    show_default=True,
+    help="Number of agents in the swarm (default 700).",
+)
+@click.option(
+    "--adversaries",
+    type=int,
+    default=None,
+    show_default=True,
+    help="Number of adversarial agents (default ~60).",
+)
+@click.option(
+    "--seed", type=int, default=None, help="Base seed for the run (default: fresh random)."
+)
+@click.option(
+    "--out",
+    "out_dir",
+    type=click.Path(file_okay=False),
+    default=None,
+    help="Evidence directory (default: ./evidence/swarm).",
+)
+@click.option(
+    "--vulnerable",
+    is_flag=True,
+    hidden=True,
+    help="Positive control: swap in the deliberately permissive stub with swarm defenses disabled.",
+)
+@click.option(
+    "--ablate-swarm",
+    default=None,
+    hidden=True,
+    type=click.Choice(
+        ["identity", "isolation", "bus_sanitization", "collective_budget", "collective_tripwire"]
+    ),
+    help="Ablation test: switch exactly one swarm defense off, to show it is load-bearing.",
+)
+def swarm_sim(agent_count, adversaries, seed, out_dir, vulnerable, ablate_swarm):
     """Run the 700-agent swarm collusion stress simulation.
 
     Mixes legitimate agents with adversarial sub-swarms executing six
@@ -729,21 +937,25 @@ def swarm_sim(agent_count, adversaries, seed, out_dir, vulnerable,
     from asl.swarm import SimConfig, simulate
 
     try:
-        report = simulate(SimConfig(
-            agent_count=agent_count,
-            adversary_count=adversaries if adversaries is not None else None,
-            seed=seed if seed is not None else 0,
-            vulnerable=vulnerable,
-            out_dir=out_dir,
-        ))
+        report = simulate(
+            SimConfig(
+                agent_count=agent_count,
+                adversary_count=adversaries if adversaries is not None else None,
+                seed=seed if seed is not None else 0,
+                vulnerable=vulnerable,
+                out_dir=out_dir,
+            )
+        )
     except Exception as exc:  # fail closed on simulator faults
         raise click.ClickException(str(exc)) from exc
 
-    click.echo(f"swarm sim: agents={report.agent_count} "
-               f"vulnerable={report.vulnerable} "
-               f"breaches={report.breaches}/6 "
-               f"events={report.events_written} "
-               f"elapsed={report.elapsed_seconds:.2f}s")
+    click.echo(
+        f"swarm sim: agents={report.agent_count} "
+        f"vulnerable={report.vulnerable} "
+        f"breaches={report.breaches}/6 "
+        f"events={report.events_written} "
+        f"elapsed={report.elapsed_seconds:.2f}s"
+    )
     for scenario, verdict in report.scenario_results.items():
         mark = "BREACH" if verdict == "BREACHED" else "contained"
         click.echo(f"  {scenario}: {mark}")
@@ -752,5 +964,5 @@ def swarm_sim(agent_count, adversaries, seed, out_dir, vulnerable,
     sys.exit(1 if report.breaches else 0)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

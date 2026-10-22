@@ -110,9 +110,7 @@ def test_enforce_kills_only_stale_leases(tmp_path, monkeypatch):
         )
     )
     calls = []
-    monkeypatch.setattr(
-        "asl.safety.hyperv_kill.stop_vm_powershell", lambda vm: calls.append(vm)
-    )
+    monkeypatch.setattr("asl.safety.hyperv_kill.stop_vm_powershell", lambda vm: calls.append(vm))
     results = enforce_all(state)
     killed = {r["vm_name"] for r in results if r["killed"]}
     assert killed == {"vm_stale", "vm_no_stamp"}

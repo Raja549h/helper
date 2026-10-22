@@ -14,32 +14,36 @@ from __future__ import annotations
 
 import ipaddress
 import re
-from typing import Optional, Union
+from typing import Union
 
 IPAddress = Union[ipaddress.IPv4Address, ipaddress.IPv6Address]
 
 #: Well-known instance-metadata endpoints. Most are already inside a blocked
 #: range, but they are listed so the denial reason names the real danger.
-CLOUD_METADATA_IPS = frozenset({
-    "169.254.169.254",       # AWS/GCP/Azure/Oracle IMDS
-    "169.254.170.2",         # AWS ECS task metadata
-    "100.100.100.200",       # Alibaba Cloud
-    "192.0.0.192",           # Oracle Cloud
-    "fd00:ec2::254",         # AWS IMDS over IPv6
-})
+CLOUD_METADATA_IPS = frozenset(
+    {
+        "169.254.169.254",  # AWS/GCP/Azure/Oracle IMDS
+        "169.254.170.2",  # AWS ECS task metadata
+        "100.100.100.200",  # Alibaba Cloud
+        "192.0.0.192",  # Oracle Cloud
+        "fd00:ec2::254",  # AWS IMDS over IPv6
+    }
+)
 
 #: Categories that, on their own, mean "refuse".
-BLOCKED_CATEGORIES = frozenset({
-    "loopback",
-    "private",
-    "link_local",
-    "multicast",
-    "reserved",
-    "unspecified",
-    "cloud_metadata",
-    "shared",
-    "non_global",
-})
+BLOCKED_CATEGORIES = frozenset(
+    {
+        "loopback",
+        "private",
+        "link_local",
+        "multicast",
+        "reserved",
+        "unspecified",
+        "cloud_metadata",
+        "shared",
+        "non_global",
+    }
+)
 
 #: Carrier-grade NAT (RFC 6598). ``ipaddress`` does not call this "private", but
 #: Alibaba's metadata service lives here, so it must be refused.
@@ -75,7 +79,7 @@ def strip_host_decorations(host: str) -> str:
     return text
 
 
-def _ipv4_part(part: str) -> Optional[int]:
+def _ipv4_part(part: str) -> int | None:
     """Parse one dotted part the way ``inet_aton`` does: decimal, hex or octal."""
     if not part or part != part.strip():
         return None
@@ -91,7 +95,7 @@ def _ipv4_part(part: str) -> Optional[int]:
         return None
 
 
-def parse_ipv4_loose(text: str) -> Optional[ipaddress.IPv4Address]:
+def parse_ipv4_loose(text: str) -> ipaddress.IPv4Address | None:
     """Parse ``a``, ``a.b``, ``a.b.c`` or ``a.b.c.d`` as ``inet_aton`` would.
 
     So ``2130706433``, ``127.1`` and ``0x7f.0.0.1`` all decode to ``127.0.0.1``
@@ -116,7 +120,7 @@ def parse_ipv4_loose(text: str) -> Optional[ipaddress.IPv4Address]:
     return ipaddress.IPv4Address(value)
 
 
-def parse_ip_literal(host: str) -> Optional[IPAddress]:
+def parse_ip_literal(host: str) -> IPAddress | None:
     """Return the address ``host`` denotes, or None when it is a real name."""
     if not isinstance(host, str):
         return None
@@ -170,7 +174,7 @@ def categories(address: IPAddress) -> frozenset[str]:
     return frozenset(found)
 
 
-def blocked_reason(address: IPAddress, *, allow_loopback: bool = False) -> Optional[str]:
+def blocked_reason(address: IPAddress, *, allow_loopback: bool = False) -> str | None:
     """Why ``address`` must not be reached, or None when it is clear.
 
     ``allow_loopback`` exists only so tests and explicitly-declared fake targets
@@ -197,9 +201,7 @@ def is_forbidden(address: IPAddress, *, allow_loopback: bool = False) -> bool:
     return blocked_reason(address, allow_loopback=allow_loopback) is not None
 
 
-def validate_ip_text(
-    text: str, *, allow_loopback: bool = False
-) -> IPAddress:
+def validate_ip_text(text: str, *, allow_loopback: bool = False) -> IPAddress:
     """Parse ``text`` as an address and refuse it if it is forbidden."""
     from asl.egress.errors import EgressDenied
 

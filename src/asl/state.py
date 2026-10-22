@@ -4,12 +4,14 @@ All critical state files (kill switch DB, approval DB, HMAC key, checkpoint,
 audit log) are stored in a per-user app-data directory, outside the repo
 and outside any agent sandbox.
 """
+
+import logging
 import os
 import sys
-import logging
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
+
 
 def get_state_dir() -> Path:
     """
@@ -42,6 +44,7 @@ def get_hmac_key() -> bytes:
     Enterprise configurations should override this to use Vault/KMS.
     """
     from asl.adapters.secrets.dev_local import DevLocalSecretsBackend
+
     backend = DevLocalSecretsBackend()
 
     # We use a default 'global' tenant ID for the HMAC key in the current architecture.

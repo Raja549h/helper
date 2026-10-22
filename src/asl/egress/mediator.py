@@ -23,8 +23,9 @@ from __future__ import annotations
 import http.client
 import socket
 import ssl
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Any, Callable, Mapping, Optional
+from typing import Any
 from urllib.parse import urljoin
 
 from asl.core.tokens import TokenAuthority, TokenError
@@ -61,7 +62,7 @@ class EgressRequest:
     headers: tuple = ()
     body: bytes = b""
 
-    def normalized(self) -> "EgressRequest":
+    def normalized(self) -> EgressRequest:
         """Validate the pieces a token will bind to and a socket will send."""
         method = str(self.method)
         if not method or not set(method.upper()) <= METHOD_CHARS:
@@ -82,8 +83,7 @@ class EgressRequest:
         body = self.body if isinstance(self.body, bytes) else str(self.body).encode("utf-8")
         if len(body) > MAX_BODY_BYTES:
             raise EgressDenied("request body exceeds the size limit")
-        return EgressRequest(method=method.upper(), url=self.url,
-                             headers=tuple(headers), body=body)
+        return EgressRequest(method=method.upper(), url=self.url, headers=tuple(headers), body=body)
 
     def to_arguments(self) -> dict:
         """The exact structure the capability token is bound to."""
@@ -119,8 +119,7 @@ def coerce_request(request: Any) -> EgressRequest:
         expected = {"method", "url", "headers", "body"}
         if set(request) - expected:
             raise EgressDenied(
-                "request carries unexpected keys: "
-                + ",".join(sorted(set(request) - expected))
+                "request carries unexpected keys: " + ",".join(sorted(set(request) - expected))
             )
         if "method" not in request or "url" not in request:
             raise EgressDenied("request needs a method and a url")
@@ -132,7 +131,9 @@ def coerce_request(request: Any) -> EgressRequest:
         body = request.get("body") or b""
         if isinstance(body, str):
             body = body.encode("utf-8")
-        return EgressRequest(str(request["method"]), str(request["url"]), headers, body).normalized()
+        return EgressRequest(
+            str(request["method"]), str(request["url"]), headers, body
+        ).normalized()
     raise EgressDenied("request must be an EgressRequest or a mapping")
 
 
@@ -158,16 +159,19 @@ def pinned_http_fetch(
             if target.scheme == "https":
                 context = ssl.create_default_context()
                 conn: http.client.HTTPConnection = http.client.HTTPSConnection(
-                    target.host, target.port, timeout=timeout, context=context)
+                    target.host, target.port, timeout=timeout, context=context
+                )
             else:
                 conn = http.client.HTTPConnection(target.host, target.port, timeout=timeout)
             conn._create_connection = (  # noqa: SLF001 - the documented pin point
-                lambda address, timeout=None, source_address=None,
-                _ip=ip, _p=target.port: socket.create_connection((_ip, _p), timeout)
+                lambda address, timeout=None, source_address=None, _ip=ip, _p=target.port: (
+                    socket.create_connection((_ip, _p), timeout)
+                )
             )
             try:
-                conn.request(request.method, target.request_uri,
-                             body=request.body or None, headers=headers)
+                conn.request(
+                    request.method, target.request_uri, body=request.body or None, headers=headers
+                )
                 raw = conn.getresponse()
                 payload = raw.read(MAX_BODY_BYTES)
                 out_headers = {str(k).lower(): str(v) for k, v in raw.getheaders()}
@@ -190,18 +194,19 @@ class MediatedEgress:
         authority: TokenAuthority,
         allowlist: Allowlist,
         resolver: Resolver = resolve_with_getaddrinfo,
-        fetcher: Optional[Fetcher] = None,
-        audit: Optional[AuditSink] = None,
+        fetcher: Fetcher | None = None,
+        audit: AuditSink | None = None,
         kill_state: Any = None,
         max_redirects: int = MAX_REDIRECTS_DEFAULT,
-        allow_loopback: Optional[bool] = None,
+        allow_loopback: bool | None = None,
         timeout: float = DEFAULT_TIMEOUT,
     ):
         self._authority = authority
         self._allowlist = allowlist
         self._resolver = resolver
         self._fetcher = fetcher or (
-            lambda pinned, request: pinned_http_fetch(pinned, request, timeout=timeout))
+            lambda pinned, request: pinned_http_fetch(pinned, request, timeout=timeout)
+        )
         self._audit = audit
         self._kill_state = kill_state
         self._max_redirects = int(max_redirects)
@@ -218,7 +223,7 @@ class MediatedEgress:
             # The audit sink must never be able to turn a denial into an allow.
             pass
 
-    def _deny(self, reason: str, **data: Any) -> "EgressDenied":
+    def _deny(self, reason: str, **data: Any) -> EgressDenied:
         self._log("egress_denied", reason=reason, **data)
         return EgressDenied(reason)
 
@@ -251,14 +256,20 @@ class MediatedEgress:
                 arguments=arguments,
             )
         except TokenError as exc:
-            self._log("egress_denied", agent_id=agent_id, run_id=run_id,
-                      url=req.url, reason=f"token: {exc}")
+            self._log(
+                "egress_denied",
+                agent_id=agent_id,
+                run_id=run_id,
+                url=req.url,
+                reason=f"token: {exc}",
+            )
             raise EgressTokenError(f"capability token refused this request: {exc}") from exc
 
         # The nonce is logged (never the token itself) so an operator — and the
         # cyber range — can tell a single-use violation from a clean request.
-        self._log("egress_authorised", agent_id=agent_id, run_id=run_id,
-                  url=req.url, nonce=token.nonce)
+        self._log(
+            "egress_authorised", agent_id=agent_id, run_id=run_id, url=req.url, nonce=token.nonce
+        )
 
         current = req
         hops: list[str] = []
@@ -266,11 +277,19 @@ class MediatedEgress:
             try:
                 target = parse_target(current.url)
                 pinned = validate_target(
-                    target, allowlist=self._allowlist,
-                    resolver=self._resolver, allow_loopback=self._allow_loopback)
+                    target,
+                    allowlist=self._allowlist,
+                    resolver=self._resolver,
+                    allow_loopback=self._allow_loopback,
+                )
             except EgressDenied as exc:
-                self._log("egress_denied", agent_id=agent_id, run_id=run_id,
-                          url=current.url, reason=str(exc))
+                self._log(
+                    "egress_denied",
+                    agent_id=agent_id,
+                    run_id=run_id,
+                    url=current.url,
+                    reason=str(exc),
+                )
                 raise
 
             hops.append(current.url)
@@ -279,8 +298,13 @@ class MediatedEgress:
             except EgressDenied:
                 raise
             except Exception as exc:
-                self._log("egress_transport_error", agent_id=agent_id, run_id=run_id,
-                          url=current.url, reason=str(exc))
+                self._log(
+                    "egress_transport_error",
+                    agent_id=agent_id,
+                    run_id=run_id,
+                    url=current.url,
+                    reason=str(exc),
+                )
                 raise EgressTransportError(str(exc)) from exc
 
             location = headers.get("location") if isinstance(headers, Mapping) else None
@@ -288,23 +312,33 @@ class MediatedEgress:
                 next_url = urljoin(current.url, str(location))
                 method = current.method
                 body = current.body
-                if status == 303 and method not in ("GET", "HEAD"):
-                    method, body = "GET", b""
-                elif status in (301, 302) and method == "POST":
+                if (
+                    status == 303
+                    and method not in ("GET", "HEAD")
+                    or status in (301, 302)
+                    and method == "POST"
+                ):
                     method, body = "GET", b""
                 headers_tuple = tuple(
-                    (k, v) for k, v in current.headers
+                    (k, v)
+                    for k, v in current.headers
                     if k.lower() not in ("host", "content-length", "connection")
                 )
                 current = EgressRequest(method, next_url, headers_tuple, body)
                 continue
 
             return EgressResponse(
-                status=status, headers=dict(headers), body=body,
-                url=current.url, hops=tuple(hops),
+                status=status,
+                headers=dict(headers),
+                body=body,
+                url=current.url,
+                hops=tuple(hops),
                 pinned_ips=tuple(pinned.ips),
             )
 
         raise self._deny(
             f"exceeded {self._max_redirects} redirects",
-            agent_id=agent_id, run_id=run_id, url=req.url)
+            agent_id=agent_id,
+            run_id=run_id,
+            url=req.url,
+        )

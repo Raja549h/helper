@@ -1,11 +1,14 @@
 from pathlib import Path
+
 from asl.safety.kill_switch import KillSwitch
+
 
 class HoneytokenManager:
     """
     Deploys and monitors fake credentials/files.
     Any touch (access, read, write) triggers an immediate Hard Kill.
     """
+
     def __init__(self, workspace_dir: str):
         self.workspace = Path(workspace_dir)
         self.canary_files = []

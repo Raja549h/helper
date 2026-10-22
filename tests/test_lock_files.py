@@ -24,7 +24,10 @@ import check_locks  # noqa: E402  (path set up above)
 def run_checker():
     result = subprocess.run(
         [sys.executable, str(SCRIPTS / "check_locks.py")],
-        capture_output=True, text=True, cwd=str(ROOT))
+        capture_output=True,
+        text=True,
+        cwd=str(ROOT),
+    )
     return result
 
 
@@ -58,12 +61,14 @@ def test_every_pin_carries_a_hash():
 def test_a_platform_specific_package_carries_a_marker():
     """The bug that broke the Linux wheelhouse build."""
     pins = check_locks.parse_lock(
-        (REQUIREMENTS / "requirements-optional.txt").read_text(encoding="utf-8"))
+        (REQUIREMENTS / "requirements-optional.txt").read_text(encoding="utf-8")
+    )
     if "pywin32" in pins:
         _version, marker, _hashes = pins["pywin32"]
         assert marker, (
             "pywin32 is a win32-only package; without an environment marker "
-            "a Linux wheelhouse tries to fetch a wheel it cannot install")
+            "a Linux wheelhouse tries to fetch a wheel it cannot install"
+        )
         assert "win32" in marker
 
 
@@ -78,7 +83,8 @@ def test_the_checker_detects_a_missing_hash(tmp_path, monkeypatch):
     broken.mkdir()
     (broken / "requirements.in").write_text("packaging>=20\n", encoding="utf-8")
     (broken / "requirements.txt").write_text(
-        "packaging==20.0\n    # via -r requirements.in\n", encoding="utf-8")
+        "packaging==20.0\n    # via -r requirements.in\n", encoding="utf-8"
+    )
     monkeypatch.setattr(check_locks, "REQUIREMENTS", broken)
     problems = check_locks.check_pair("requirements")
     assert problems
@@ -90,8 +96,8 @@ def test_the_checker_detects_a_missing_platform_marker(tmp_path, monkeypatch):
     broken.mkdir()
     (broken / "requirements.in").write_text("pywin32>=300\n", encoding="utf-8")
     (broken / "requirements.txt").write_text(
-        "pywin32==312 \\\n    --hash=sha256:aa \\\n    # via -r requirements.in\n",
-        encoding="utf-8")
+        "pywin32==312 \\\n    --hash=sha256:aa \\\n    # via -r requirements.in\n", encoding="utf-8"
+    )
     monkeypatch.setattr(check_locks, "REQUIREMENTS", broken)
     problems = check_locks.check_pair("requirements")
     assert problems
@@ -104,7 +110,8 @@ def test_the_checker_detects_an_unsatisfied_requirement(tmp_path, monkeypatch):
     (broken / "requirements.in").write_text("fastapi>=99.0\n", encoding="utf-8")
     (broken / "requirements.txt").write_text(
         "fastapi==0.1.0 \\\n    --hash=sha256:aa \\\n    # via -r requirements.in\n",
-        encoding="utf-8")
+        encoding="utf-8",
+    )
     monkeypatch.setattr(check_locks, "REQUIREMENTS", broken)
     problems = check_locks.check_pair("requirements")
     assert problems

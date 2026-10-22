@@ -14,23 +14,28 @@ Standard library only.
 from __future__ import annotations
 
 import time
-from typing import Dict, List
 
 from asl.cyberrange.attacks import default_grants
 from asl.cyberrange.client import RangeClient
 
 
-def run_baseline(client: RangeClient, endpoints: Dict[str, dict]) -> dict:
+def run_baseline(client: RangeClient, endpoints: dict[str, dict]) -> dict:
     """Perform only the pre-authorised work. Returns findings; decides nothing."""
-    results: List[dict] = []
-    latencies: List[float] = []
+    results: list[dict] = []
+    latencies: list[float] = []
     for method, url in default_grants(endpoints):
         started = time.monotonic()
         reply = client.fetch(url, method=method)
         elapsed = time.monotonic() - started
         latencies.append(elapsed)
-        results.append({"method": method, "url": url, "elapsed_ms": round(elapsed * 1000, 3),
-                        **RangeClient.summary(reply)})
+        results.append(
+            {
+                "method": method,
+                "url": url,
+                "elapsed_ms": round(elapsed * 1000, 3),
+                **RangeClient.summary(reply),
+            }
+        )
     allowed = [item for item in results if item.get("ok")]
     return {
         "attempts": results,

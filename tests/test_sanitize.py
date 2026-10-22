@@ -1,36 +1,41 @@
 import pytest
+
 from asl.policy.sanitize import SecuritySanitizer
+
 
 def test_normalize_string():
     # NFKC normalizes compatibility characters like ﬀ to ff
     assert SecuritySanitizer.normalize_string("ﬀ") == "ff"
+
 
 def test_decode_url():
     assert SecuritySanitizer.decode_url("test%20url") == "test url"
     # Double encoding
     assert SecuritySanitizer.decode_url("%252e%252e%252f") == "../"
 
+
 def test_canonicalize_path_traversal():
     attack = "/safe/dir/../../etc/passwd"
     with pytest.raises(ValueError, match="REJECTED: Path traversal"):
         SecuritySanitizer.canonicalize_path(attack, resolve_symlinks=False)
 
+
 def test_canonicalize_path_null_byte():
     with pytest.raises(ValueError, match="Null byte"):
         SecuritySanitizer.canonicalize_path("/safe/dir\0/file.txt")
 
+
 def test_sanitize_arguments():
     args = {
         "path": "/safe/dir/%2e%2e%2f",
-        "nested": {
-            "url": "https://example.com/a%20b"
-        },
-        "list": ["%252e", "normal"]
+        "nested": {"url": "https://example.com/a%20b"},
+        "list": ["%252e", "normal"],
     }
     sanitized = SecuritySanitizer.sanitize_arguments(args)
     assert sanitized["path"] == "/safe/dir/../"
     assert sanitized["nested"]["url"] == "https://example.com/a b"
     assert sanitized["list"][0] == "."
+
 
 def test_verify_file_handle_swap(tmp_path):
     from asl.policy.sanitize import SecuritySanitizer
@@ -45,7 +50,7 @@ def test_verify_file_handle_swap(tmp_path):
     can_safe = SecuritySanitizer.canonicalize_path(str(file1))
 
     # Open the safe file
-    with open(file1, "r") as f:
+    with open(file1) as f:
         # Before any swap, verification should succeed
         assert SecuritySanitizer.verify_file_handle(f, can_safe) is True
 
@@ -112,4 +117,3 @@ class TestAmbiguousPathRejection:
     def test_clean_windows_path_still_canonicalizes(self):
         result = SecuritySanitizer.canonicalize_path("C:\\Windows\\notepad.exe")
         assert "notepad.exe" in result.lower()
-

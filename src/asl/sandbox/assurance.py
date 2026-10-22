@@ -20,7 +20,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import IntEnum
-from typing import Optional
 
 from asl.bounded import BoundedCallTimeout, call_with_timeout
 
@@ -57,23 +56,44 @@ PROCESS_CAP = "process_cap"
 PROCESS_ISOLATION = "process_isolation"
 CREDENTIAL_SCRUB = "credential_scrub"
 
-ALL_PROPERTIES = frozenset({
-    NO_DIRECT_NETWORK, FILESYSTEM_ISOLATION, MEMORY_CAP, CPU_CAP,
-    PROCESS_CAP, PROCESS_ISOLATION, CREDENTIAL_SCRUB,
-})
+ALL_PROPERTIES = frozenset(
+    {
+        NO_DIRECT_NETWORK,
+        FILESYSTEM_ISOLATION,
+        MEMORY_CAP,
+        CPU_CAP,
+        PROCESS_CAP,
+        PROCESS_ISOLATION,
+        CREDENTIAL_SCRUB,
+    }
+)
 
 #: Properties claimed by each class. B4 is reserved: it claims nothing until
 #: implemented, and declaring it is denied.
 CLAIMED_PROPERTIES: dict[BackendClass, frozenset[str]] = {
     BackendClass.B0_PROCESS_LIMITS: frozenset({MEMORY_CAP, CPU_CAP, PROCESS_CAP}),
-    BackendClass.B1_NAMESPACES: frozenset({
-        MEMORY_CAP, CPU_CAP, PROCESS_CAP, FILESYSTEM_ISOLATION,
-        NO_DIRECT_NETWORK, PROCESS_ISOLATION, CREDENTIAL_SCRUB,
-    }),
-    BackendClass.B2_USERSPACE_KERNEL: frozenset({
-        MEMORY_CAP, CPU_CAP, PROCESS_CAP, FILESYSTEM_ISOLATION,
-        NO_DIRECT_NETWORK, PROCESS_ISOLATION, CREDENTIAL_SCRUB,
-    }),
+    BackendClass.B1_NAMESPACES: frozenset(
+        {
+            MEMORY_CAP,
+            CPU_CAP,
+            PROCESS_CAP,
+            FILESYSTEM_ISOLATION,
+            NO_DIRECT_NETWORK,
+            PROCESS_ISOLATION,
+            CREDENTIAL_SCRUB,
+        }
+    ),
+    BackendClass.B2_USERSPACE_KERNEL: frozenset(
+        {
+            MEMORY_CAP,
+            CPU_CAP,
+            PROCESS_CAP,
+            FILESYSTEM_ISOLATION,
+            NO_DIRECT_NETWORK,
+            PROCESS_ISOLATION,
+            CREDENTIAL_SCRUB,
+        }
+    ),
     BackendClass.B3_MICROVM: frozenset(ALL_PROPERTIES),
     BackendClass.B4_RESERVED: frozenset(),
 }
@@ -106,6 +126,7 @@ class LoopbackProbeTarget(ProbeTarget):
 
     def attempt(self) -> bool:
         import socket
+
         try:
             with socket.create_connection((self.address, 0), timeout=0.5):
                 self.reached = True
@@ -144,7 +165,7 @@ class VerifiedBackend:
 
 def verify_backend(
     declared: BackendClass,
-    probes: Optional[list[tuple[ProbeTarget, str]]] = None,
+    probes: list[tuple[ProbeTarget, str]] | None = None,
     *,
     probe_timeout: float = DEFAULT_PROBE_TIMEOUT,
 ) -> VerifiedBackend:
@@ -182,9 +203,9 @@ def verify_backend(
         try:
             reached = call_with_timeout(target.attempt, probe_timeout)
         except BoundedCallTimeout:
-            reached = True      # a probe that never answered proves nothing
+            reached = True  # a probe that never answered proves nothing
         except Exception:
-            reached = True      # a probe that raised proves nothing either
+            reached = True  # a probe that raised proves nothing either
         if reached:
             # The property was claimed but the probe reached the target: the
             # property does not hold. Fail closed: drop it.

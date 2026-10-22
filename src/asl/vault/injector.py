@@ -1,14 +1,16 @@
 import re
-from typing import Any, Dict
+from typing import Any
 
 from asl.vault.store import VaultManager
+
 
 class SecretInjector:
     """
     Scans tool arguments for placeholders like {{secret:api_key}}
     and replaces them with real vault values.
     """
-    PATTERN = re.compile(r'\{\{secret:([^}]+)\}\}')
+
+    PATTERN = re.compile(r"\{\{secret:([^}]+)\}\}")
 
     def __init__(self, vault: VaultManager):
         self.vault = vault
@@ -26,7 +28,7 @@ class SecretInjector:
 
         return self.PATTERN.sub(repl, text)
 
-    def inject_arguments(self, args: Dict[str, Any]) -> Dict[str, Any]:
+    def inject_arguments(self, args: dict[str, Any]) -> dict[str, Any]:
         """Recursively injects secrets into arguments."""
         result = {}
         for k, v in args.items():

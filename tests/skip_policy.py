@@ -25,9 +25,9 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterable, List, Sequence
 
 #: Where the recorder writes the report. Overridable so CI can point it
 #: somewhere it can read back.
@@ -85,7 +85,7 @@ class SkipRecord:
         if not reason or reason == _UNREASONED:
             return False
         if reason.startswith(_UNREASONED + ":"):
-            return bool(reason[len(_UNREASONED) + 1:].strip())
+            return bool(reason[len(_UNREASONED) + 1 :].strip())
         return True
 
     def to_dict(self) -> dict:
@@ -113,20 +113,17 @@ def violations(
     records: Iterable[SkipRecord],
     *,
     must_run: Sequence[str] = MUST_RUN,
-) -> List[str]:
+) -> list[str]:
     """The policy violations in ``records``. Empty means the gate passes."""
-    problems: List[str] = []
+    problems: list[str] = []
     for record in records:
         if record.xfail:
             # A declared xfail is an asserted expectation, not a hole.
             continue
         if not record.reasoned:
-            problems.append(
-                f"{record.nodeid}: skipped without a reason "
-                f"(a skip must say why)")
+            problems.append(f"{record.nodeid}: skipped without a reason (a skip must say why)")
         elif is_must_run(record.nodeid, must_run):
-            problems.append(
-                f"{record.nodeid}: a must-run test was skipped ({record.reason})")
+            problems.append(f"{record.nodeid}: a must-run test was skipped ({record.reason})")
     return problems
 
 
@@ -134,7 +131,7 @@ def violations(
 class SkipReport:
     """The report the test run writes and the checker reads."""
 
-    skips: List[SkipRecord] = field(default_factory=list)
+    skips: list[SkipRecord] = field(default_factory=list)
     passed: int = 0
     failed: int = 0
     errors: int = 0
@@ -155,16 +152,15 @@ class SkipReport:
         target = Path(path)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(
-            json.dumps(self.to_dict(), indent=2, sort_keys=True) + "\n",
-            encoding="utf-8")
+            json.dumps(self.to_dict(), indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
         return target
 
     @classmethod
-    def load(cls, path) -> "SkipReport":
+    def load(cls, path) -> SkipReport:
         target = Path(path)
         if not target.exists():
-            raise FileNotFoundError(
-                f"no skip report at {target}: the test run did not record one")
+            raise FileNotFoundError(f"no skip report at {target}: the test run did not record one")
         doc = json.loads(target.read_text(encoding="utf-8"))
         return cls(
             skips=[SkipRecord(**item) for item in doc.get("skips", [])],
@@ -181,9 +177,9 @@ def report_path() -> Path:
     return Path(override) if override else DEFAULT_REPORT
 
 
-def check_report(report: SkipReport, *, must_run: Sequence[str] = MUST_RUN) -> List[str]:
+def check_report(report: SkipReport, *, must_run: Sequence[str] = MUST_RUN) -> list[str]:
     """Every way the gate can fail, as a list of human-readable problems."""
-    problems: List[str] = []
+    problems: list[str] = []
     if report.failed:
         problems.append(f"{report.failed} test(s) failed")
     if report.errors:

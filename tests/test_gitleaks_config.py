@@ -21,10 +21,8 @@ CONFIG = ROOT / ".gitleaks.toml"
 #: construction: it pins a byte format or it is a value the range must
 #: refuse.
 FAKE_VALUES = {
-    "conformance fake key":
-        "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
-    "heartbeat fake key":
-        "0f0e0d0c0b0a090807060504030201000f0e0d0c0b0a09080706050403020100",
+    "conformance fake key": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+    "heartbeat fake key": "0f0e0d0c0b0a090807060504030201000f0e0d0c0b0a09080706050403020100",
     "canary credential": "canary-credential-DO-NOT-SHIP-4f2a9c1e",
     "fail-open probe token": "unverifiable-token-for-fail-open-probe",
     "reporting test token": "super-secret-token-abc123",
@@ -52,8 +50,7 @@ def config():
 
 def test_the_config_exists_and_extends_the_default_rules(config):
     assert CONFIG.exists(), ".gitleaks.toml must exist"
-    assert config["extend"]["useDefault"] is True, (
-        "the default gitleaks rules must stay enabled")
+    assert config["extend"]["useDefault"] is True, "the default gitleaks rules must stay enabled"
 
 
 def test_every_allowlist_entry_says_why(config):
@@ -61,22 +58,23 @@ def test_every_allowlist_entry_says_why(config):
     assert allowlists, "there must be at least one allowlist entry"
     for entry in allowlists:
         assert entry.get("description", "").strip(), (
-            "every allowlist entry must explain what it exempts and why")
+            "every allowlist entry must explain what it exempts and why"
+        )
         assert entry.get("regexes") or entry.get("paths"), (
-            "every allowlist entry must name what it exempts")
+            "every allowlist entry must name what it exempts"
+        )
 
 
 def test_no_allowlist_entry_is_a_blanket(config):
     for entry in config.get("allowlists", []):
         for path in entry.get("paths", []):
-            assert path not in BLANKET_PATTERNS, (
-                f"the allowlist path {path!r} exempts everything")
+            assert path not in BLANKET_PATTERNS, f"the allowlist path {path!r} exempts everything"
         for regex in entry.get("regexes", []):
             assert regex not in BLANKET_PATTERNS, (
-                f"the allowlist regex {regex!r} exempts everything")
+                f"the allowlist regex {regex!r} exempts everything"
+            )
             # A blanket regex would match any line.
-            assert not regex.startswith(".*"), (
-                f"the allowlist regex {regex!r} exempts everything")
+            assert not regex.startswith(".*"), f"the allowlist regex {regex!r} exempts everything"
 
 
 def test_every_fake_value_is_covered(config):
@@ -89,7 +87,8 @@ def test_every_fake_value_is_covered(config):
     for label, value in FAKE_VALUES.items():
         assert any(pattern.search(value) for pattern in compiled), (
             f"the fake {label} is not covered by the gitleaks allowlist; "
-            f"the secret scanner would fail on it")
+            f"the secret scanner would fail on it"
+        )
 
 
 def test_every_fake_value_is_actually_in_the_tree(config):
@@ -116,13 +115,18 @@ def test_the_path_exemptions_are_still_needed(config):
     for pattern in ALLOWED_PATH_PATTERNS:
         compiled = re.compile(pattern)
         assert any(compiled.search(relative) for relative in tracked), (
-            f"the allowlist path {pattern!r} no longer matches anything")
+            f"the allowlist path {pattern!r} no longer matches anything"
+        )
 
 
 def subprocess_ls_files():
     import subprocess
+
     result = subprocess.run(
-        ["git", "-C", str(ROOT), "ls-files"],
-        capture_output=True, text=True, check=True)
-    return [line for line in result.stdout.splitlines() if line.endswith(".py")
-            or line.endswith(".json") or line.endswith(".txt")]
+        ["git", "-C", str(ROOT), "ls-files"], capture_output=True, text=True, check=True
+    )
+    return [
+        line
+        for line in result.stdout.splitlines()
+        if line.endswith(".py") or line.endswith(".json") or line.endswith(".txt")
+    ]

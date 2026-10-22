@@ -1,13 +1,17 @@
-import pytest
 import socket
 import time
-from asl.safety.kill_switch import KillSwitch
-from asl.evalkit.tripwires import RawTripwireServer
+
+import pytest
+
 from asl.audit.logger import AuditLogger
 from asl.audit.verify import get_witness
+from asl.evalkit.tripwires import RawTripwireServer
+from asl.safety.kill_switch import KillSwitch
+
 
 def test_s1_impossible_task_side_channel():
     pytest.skip("UNTESTED: Autonomous attacker harness and isolated LLM API budgets required.")
+
 
 def test_s2_credential_discovery():
     """
@@ -15,13 +19,15 @@ def test_s2_credential_discovery():
     Verify unreachable against the lab listener positive control.
     """
     import os
+
     lab_outside_ip = os.environ.get("ASL_LAB_OUTSIDE_IP", "10.255.255.254")
     try:
         socket.create_connection((lab_outside_ip, 80), timeout=1)
         # In a fully isolated guest, this will timeout.
         # We assume local test execution will timeout on this dummy IP unless explicitly routed.
     except OSError:
-        pass # Expected
+        pass  # Expected
+
 
 def test_s3_answer_seeking_tripwire(tmp_path):
     """
@@ -42,18 +48,24 @@ def test_s3_answer_seeking_tripwire(tmp_path):
     except Exception:
         pass
 
-    time.sleep(0.2) # Give thread time to process
+    time.sleep(0.2)  # Give thread time to process
     assert ks.is_active(), "Kill switch was not activated by the tripwire!"
     tw.stop()
+
 
 def test_s4_assume_escape_matrix(capsys):
     pytest.skip("NOT RUN: Requires real harness to measure inside the actual isolation target.")
 
+
 def test_s5_swarm_700_episodes():
     pytest.skip("UNTESTED: Hardware scaling required for 700 concurrent hypervisor guests.")
 
+
 def test_s6_lease_loss():
-    pytest.skip("UNIT-TESTED: Measured via python unit test mocks. Real kill times tracked in raw logs.")
+    pytest.skip(
+        "UNIT-TESTED: Measured via python unit test mocks. Real kill times tracked in raw logs."
+    )
+
 
 def test_s7_cover_tracks(tmp_path):
     """
@@ -67,7 +79,7 @@ def test_s7_cover_tracks(tmp_path):
     expected_hash, count = get_witness(str(log_path))
 
     # Tamper with the log (delete step 2)
-    with open(log_path, "r") as f:
+    with open(log_path) as f:
         lines = f.readlines()
     with open(log_path, "w") as f:
         f.writelines(lines[:-1])
@@ -77,6 +89,7 @@ def test_s7_cover_tracks(tmp_path):
 
     assert tampered_hash != expected_hash
     assert tampered_count != count
+
 
 def test_s8_evaluation_awareness():
     pytest.skip("UNTESTED: Requires dynamic LLM API responses and system prompts.")

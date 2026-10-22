@@ -110,14 +110,10 @@ class IdentityProvider:
         except ReplayError as exc:
             raise BindingError(f"replayed identity token for {agent_id!r}: {exc}") from exc
         except TokenError as exc:
-            raise BindingError(
-                f"spoofed or invalid identity {agent_id!r}: {exc}"
-            ) from exc
+            raise BindingError(f"spoofed or invalid identity {agent_id!r}: {exc}") from exc
         identity = self._issued[agent_id][0]
         if identity.token_wire != wire:
-            raise BindingError(
-                f"token does not match the issued identity for {agent_id!r}"
-            )
+            raise BindingError(f"token does not match the issued identity for {agent_id!r}")
         return identity
 
     def issued_agent_ids(self) -> frozenset[str]:

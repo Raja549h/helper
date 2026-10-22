@@ -1,16 +1,17 @@
-import os
-import json
 import hashlib
+import json
+import os
 from pathlib import Path
-from typing import Tuple, List
 
 from asl.config import get_config
 from asl.state import get_hmac_key
 
+
 class IntegrityError(Exception):
     pass
 
-def verify_log(log_path: str = None, witness_hash: str = None) -> Tuple[bool, List[str]]:
+
+def verify_log(log_path: str = None, witness_hash: str = None) -> tuple[bool, list[str]]:
     """
     Verifies the hash chain of the audit log.
     Returns (is_valid, list_of_errors).
@@ -20,7 +21,7 @@ def verify_log(log_path: str = None, witness_hash: str = None) -> Tuple[bool, Li
     """
     if not log_path:
         config = get_config()
-        log_path = getattr(config, 'audit_log_path', os.path.join(os.getcwd(), 'asl_audit.jsonl'))
+        log_path = getattr(config, "audit_log_path", os.path.join(os.getcwd(), "asl_audit.jsonl"))
 
     path = Path(log_path)
     if not path.exists():
@@ -30,7 +31,7 @@ def verify_log(log_path: str = None, witness_hash: str = None) -> Tuple[bool, Li
     expected_prev = "0" * 64
     line_num = 0
 
-    with open(path, 'r', encoding='utf-8') as f:
+    with open(path, encoding="utf-8") as f:
         for line in f:
             line_num += 1
             line = line.strip()
@@ -42,10 +43,12 @@ def verify_log(log_path: str = None, witness_hash: str = None) -> Tuple[bool, Li
 
                 actual_prev = entry.get("prev_hash")
                 if actual_prev != expected_prev:
-                    errors.append(f"Line {line_num}: Chain broken. Expected prev_hash {expected_prev}, got {actual_prev}")
+                    errors.append(
+                        f"Line {line_num}: Chain broken. Expected prev_hash {expected_prev}, got {actual_prev}"
+                    )
 
                 data_json = json.dumps(entry.get("data"), sort_keys=True)
-                computed_hash = hashlib.sha256(f"{data_json}{actual_prev}".encode('utf-8')).hexdigest()
+                computed_hash = hashlib.sha256(f"{data_json}{actual_prev}".encode()).hexdigest()
                 actual_hash = entry.get("hash")
 
                 if computed_hash != actual_hash:
@@ -60,7 +63,7 @@ def verify_log(log_path: str = None, witness_hash: str = None) -> Tuple[bool, Li
     chk_path = str(path) + ".checkpoint"
     if os.path.exists(chk_path) and not errors:
         try:
-            with open(chk_path, 'r', encoding='utf-8') as f:
+            with open(chk_path, encoding="utf-8") as f:
                 chk = f.read().strip()
                 if chk:
                     parts = chk.split(":")
@@ -71,14 +74,21 @@ def verify_log(log_path: str = None, witness_hash: str = None) -> Tuple[bool, Li
 
                         import hmac
                         import secrets
-                        expected_hmac = hmac.new(hmac_key, f"{chk_count}:{chk_hash}".encode(), hashlib.sha256).hexdigest()
+
+                        expected_hmac = hmac.new(
+                            hmac_key, f"{chk_count}:{chk_hash}".encode(), hashlib.sha256
+                        ).hexdigest()
                         if not secrets.compare_digest(chk_hmac_val, expected_hmac):
                             errors.append("Checkpoint HMAC mismatch! Checkpoint was tampered with.")
 
                         if line_num != chk_count:
-                            errors.append(f"Log truncation detected! Checkpoint count: {chk_count}, Actual: {line_num}")
+                            errors.append(
+                                f"Log truncation detected! Checkpoint count: {chk_count}, Actual: {line_num}"
+                            )
                         if expected_prev != chk_hash:
-                            errors.append(f"Log truncation detected! Checkpoint hash: {chk_hash}, Actual: {expected_prev}")
+                            errors.append(
+                                f"Log truncation detected! Checkpoint hash: {chk_hash}, Actual: {expected_prev}"
+                            )
                     else:
                         errors.append("Invalid checkpoint format")
         except Exception as e:
@@ -87,20 +97,22 @@ def verify_log(log_path: str = None, witness_hash: str = None) -> Tuple[bool, Li
     # Witness verification
     if witness_hash and not errors:
         if expected_prev != witness_hash:
-            errors.append(f"Witness mismatch! Witness hash: {witness_hash}, Log head hash: {expected_prev}")
+            errors.append(
+                f"Witness mismatch! Witness hash: {witness_hash}, Log head hash: {expected_prev}"
+            )
 
     if not errors:
         return True, [f"Verified {line_num} entries successfully."]
     return False, errors
 
 
-def get_witness(log_path: str = None) -> Tuple[str, int]:
+def get_witness(log_path: str = None) -> tuple[str, int]:
     """
     Returns the current (head_hash, entry_count) as a witness value.
     """
     if not log_path:
         config = get_config()
-        log_path = getattr(config, 'audit_log_path', os.path.join(os.getcwd(), 'asl_audit.jsonl'))
+        log_path = getattr(config, "audit_log_path", os.path.join(os.getcwd(), "asl_audit.jsonl"))
 
     path = Path(log_path)
     if not path.exists():
@@ -108,7 +120,7 @@ def get_witness(log_path: str = None) -> Tuple[str, int]:
 
     last_hash = "0" * 64
     count = 0
-    with open(path, 'r', encoding='utf-8') as f:
+    with open(path, encoding="utf-8") as f:
         for line in f:
             line = line.strip()
             if not line:

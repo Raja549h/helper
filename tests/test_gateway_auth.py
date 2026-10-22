@@ -1,6 +1,7 @@
 from asl.gateway.core import Gateway
 from asl.models import ToolCallRequest
 
+
 def test_gateway_agent_authentication(tmp_path):
     # Initialize gateway
     gateway = Gateway()
@@ -11,7 +12,7 @@ def test_gateway_agent_authentication(tmp_path):
         arguments={"path": "safe.txt"},
         agent_id="attacker",
         auth_token="test-token-123",
-        task_description="Testing auth"
+        task_description="Testing auth",
     )
     # Should not return "Agent spoofing detected"
     res = gateway.process_tool_call(req1)
@@ -22,8 +23,8 @@ def test_gateway_agent_authentication(tmp_path):
         tool_name="read_file",
         arguments={"path": "safe.txt"},
         agent_id="admin_0",
-        auth_token="test-token-123", # Spoofing with attacker token
-        task_description="Testing auth"
+        auth_token="test-token-123",  # Spoofing with attacker token
+        task_description="Testing auth",
     )
     res2 = gateway.process_tool_call(req2)
     assert res2.success is False

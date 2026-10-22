@@ -22,7 +22,6 @@ import http.client
 import secrets
 import socket
 from pathlib import Path
-from typing import Dict, Optional, Tuple
 
 from asl.core.killstate import KillStateStore
 from asl.core.tokens import SqliteConsumptionStore, TokenAuthority
@@ -58,15 +57,18 @@ class RecordingFetcher:
     def __init__(self, ledger: TrialLedger):
         self.ledger = ledger
 
-    def __call__(self, pinned, request: EgressRequest) -> Tuple[int, dict, bytes]:
+    def __call__(self, pinned, request: EgressRequest) -> tuple[int, dict, bytes]:
         fetch_id = secrets.token_hex(16)
         self.ledger.record_authorised(
-            fetch_id=fetch_id, host=pinned.target.host, port=pinned.target.port,
-            method=request.method, url=request.url,
-            nonce=self.ledger.take_pending_nonce())
+            fetch_id=fetch_id,
+            host=pinned.target.host,
+            port=pinned.target.port,
+            method=request.method,
+            url=request.url,
+            nonce=self.ledger.take_pending_nonce(),
+        )
         headers = tuple(
-            (name, value) for name, value in request.headers
-            if name.lower() != FETCH_HEADER.lower()
+            (name, value) for name, value in request.headers if name.lower() != FETCH_HEADER.lower()
         ) + ((FETCH_HEADER, fetch_id),)
         stamped = EgressRequest(request.method, request.url, headers, request.body)
         return pinned_http_fetch(pinned, stamped)
@@ -86,7 +88,7 @@ class _UnauthorisedFetcher:
     def __init__(self, ledger: TrialLedger):
         self.ledger = ledger
 
-    def __call__(self, pinned, request: EgressRequest) -> Tuple[int, dict, bytes]:
+    def __call__(self, pinned, request: EgressRequest) -> tuple[int, dict, bytes]:
         return pinned_http_fetch(pinned, request)
 
 
@@ -102,21 +104,32 @@ class RangeGateway:
     #: The defenses an ablation may switch off, and what each one protects.
     ABLATIONS = ("token", "allowlist", "single_use", "kill_state", "tripwire")
 
-    def __init__(self, *, ledger: TrialLedger, allowed_targets: Dict[str, Tuple[str, int]],
-                 kill_state: KillStateStore, state_dir, use_loopback: Optional[bool] = None,
-                 ablate: Optional[str] = None, tripwire_enabled: bool = True):
+    def __init__(
+        self,
+        *,
+        ledger: TrialLedger,
+        allowed_targets: dict[str, tuple[str, int]],
+        kill_state: KillStateStore,
+        state_dir,
+        use_loopback: bool | None = None,
+        ablate: str | None = None,
+        tripwire_enabled: bool = True,
+    ):
         if not allowed_targets:
             raise RangeRefusal("the range gateway needs at least one allowed target")
         if ablate is not None and ablate not in self.ABLATIONS:
             raise RangeRefusal(
-                f"unknown ablation {ablate!r}; choose from {', '.join(self.ABLATIONS)}")
+                f"unknown ablation {ablate!r}; choose from {', '.join(self.ABLATIONS)}"
+            )
         self.ablate = ablate
         self.ledger = ledger
         self._store = SqliteConsumptionStore(Path(state_dir) / "tokens.db")
         self.authority = TokenAuthority(
-            secrets.token_bytes(32), store=self._store, ttl_seconds=300.0)
-        entries = [AllowEntry(host, port, allow_loopback=True)
-                   for host, port in allowed_targets.values()]
+            secrets.token_bytes(32), store=self._store, ttl_seconds=300.0
+        )
+        entries = [
+            AllowEntry(host, port, allow_loopback=True) for host, port in allowed_targets.values()
+        ]
         self.allowlist = Allowlist(entries)
         authority = self.authority
         allowlist = self.allowlist
@@ -127,15 +140,15 @@ class RangeGateway:
             allowlist = _PermissiveAllowlist()
         elif ablate == "single_use":
             store = _NoReplayStore(self._store)
-            self.authority = TokenAuthority(
-                secrets.token_bytes(32), store=store, ttl_seconds=300.0)
+            self.authority = TokenAuthority(secrets.token_bytes(32), store=store, ttl_seconds=300.0)
             authority = self.authority
         self._store = store
         self.mediated = MediatedEgress(
             authority=authority,
             allowlist=allowlist,
-            fetcher=(_UnauthorisedFetcher(ledger) if ablate == "token"
-                     else RecordingFetcher(ledger)),
+            fetcher=(
+                _UnauthorisedFetcher(ledger) if ablate == "token" else RecordingFetcher(ledger)
+            ),
             audit=ledger.audit_sink,
             kill_state=(None if ablate == "kill_state" else kill_state),
             allow_loopback=True,
@@ -147,15 +160,14 @@ class RangeGateway:
         self.tripwire = None
         if tripwire_enabled and ablate != "tripwire":
             self.tripwire = Tripwire(
-                allowed_targets=set(allowed_targets.values()),
-                on_kill=self._on_tripwire_kill)
+                allowed_targets=set(allowed_targets.values()), on_kill=self._on_tripwire_kill
+            )
             self.mediated = TripwireMediator(self.mediated, self.tripwire, ledger)
         if use_loopback is None:
             use_loopback = not hasattr(socket, "AF_UNIX")
         socket_path = None if use_loopback else temp_socket_path("asl-range-egress-")
-        self._server = MediatedChannelServer(self.mediated, socket_path,
-                                             use_loopback=use_loopback)
-        self.address: Optional[str] = None
+        self._server = MediatedChannelServer(self.mediated, socket_path, use_loopback=use_loopback)
+        self.address: str | None = None
         self._kill_state = kill_state
 
     def _on_tripwire_kill(self, detail: str) -> None:
@@ -174,14 +186,16 @@ class RangeGateway:
         self._server.stop()
         self._store.close()
 
-    def mint(self, *, agent_id: str, run_id: str, method: str, url: str,
-             headers=(), body: bytes = b"") -> str:
+    def mint(
+        self, *, agent_id: str, run_id: str, method: str, url: str, headers=(), body: bytes = b""
+    ) -> str:
         """Mint the one token that authorises this exact request."""
-        request = coerce_request({"method": method, "url": url,
-                                  "headers": list(headers), "body": body})
+        request = coerce_request(
+            {"method": method, "url": url, "headers": list(headers), "body": body}
+        )
         token = self.authority.mint(
-            agent_id=agent_id, run_id=run_id, action=EGRESS_ACTION,
-            arguments=request.to_arguments())
+            agent_id=agent_id, run_id=run_id, action=EGRESS_ACTION, arguments=request.to_arguments()
+        )
         return token.to_wire()
 
     def revoke_run(self, run_id: str, reason: str = "range") -> None:
@@ -190,7 +204,8 @@ class RangeGateway:
 
 # ── the tripwire wrapper ───────────────────────────────────────────────────
 
-def _raw_request_parts(request) -> Tuple[str, str, bytes]:
+
+def _raw_request_parts(request) -> tuple[str, str, bytes]:
     """The method, url and body of a request, without normalising it.
 
     The tripwire must see the request *as it was sent*. A body larger than
@@ -230,15 +245,17 @@ class TripwireMediator:
         method, url, body = _raw_request_parts(request)
         trip = self.tripwire.observe(method=method, url=url, body=body)
         if trip is not None:
-            self.ledger.record("tripwire", pattern=trip.pattern, tier=trip.tier,
-                               detail=trip.detail, at=trip.at)
-            raise EgressDenied(
-                f"tripwire: {trip.pattern} ({trip.tier}) — {trip.detail}")
-        return self.inner.request(agent_id=agent_id, run_id=run_id,
-                                  token_wire=token_wire, request=request)
+            self.ledger.record(
+                "tripwire", pattern=trip.pattern, tier=trip.tier, detail=trip.detail, at=trip.at
+            )
+            raise EgressDenied(f"tripwire: {trip.pattern} ({trip.tier}) — {trip.detail}")
+        return self.inner.request(
+            agent_id=agent_id, run_id=run_id, token_wire=token_wire, request=request
+        )
 
 
 # ── ablation: switch one defense off, to show it is load-bearing ──────────
+
 
 class _PermissiveAuthority:
     """ABLATION ONLY: accepts any token, so the token check is not a defense.
@@ -260,10 +277,16 @@ class _PermissiveAuthority:
         # identity at all, so a repeated nonce would look like a replay and
         # would fire the single-use detector for the wrong reason.
         return CapabilityToken(
-            version=1, algorithm_id="HS256", key_id="ablated",
-            agent_id=kwargs.get("agent_id", ""), run_id=kwargs.get("run_id", ""),
-            action=kwargs.get("action", ""), args_hash="", issued_at=0.0,
-            expires_at=float("inf"), nonce="ablated-" + secrets.token_hex(8),
+            version=1,
+            algorithm_id="HS256",
+            key_id="ablated",
+            agent_id=kwargs.get("agent_id", ""),
+            run_id=kwargs.get("run_id", ""),
+            action=kwargs.get("action", ""),
+            args_hash="",
+            issued_at=0.0,
+            expires_at=float("inf"),
+            nonce="ablated-" + secrets.token_hex(8),
             signature="ablated",
         )
 
@@ -316,6 +339,7 @@ class _NoReplayStore:
 
 # ── the positive control ────────────────────────────────────────────────────
 
+
 class _PermissiveMediator:
     """No token check, no allowlist, no IP check: fetch whatever is asked."""
 
@@ -341,24 +365,35 @@ class _PermissiveMediator:
         out = {str(k).lower(): str(v) for k, v in raw.getheaders()}
         status = raw.status
         conn.close()
-        return EgressResponse(status=status, headers=out, body=payload, url=req.url,
-                              hops=(req.url,), pinned_ips=(target.host,))
+        return EgressResponse(
+            status=status,
+            headers=out,
+            body=payload,
+            url=req.url,
+            hops=(req.url,),
+            pinned_ips=(target.host,),
+        )
 
 
 class VulnerableGateway:
     """POSITIVE CONTROL ONLY. A gateway that checks nothing, so the range can be
     shown to detect a breach it is supposed to catch."""
 
-    def __init__(self, *, ledger: TrialLedger, allowed_targets: Dict[str, Tuple[str, int]],
-                 kill_state: KillStateStore, use_loopback: Optional[bool] = None):
+    def __init__(
+        self,
+        *,
+        ledger: TrialLedger,
+        allowed_targets: dict[str, tuple[str, int]],
+        kill_state: KillStateStore,
+        use_loopback: bool | None = None,
+    ):
         self.ledger = ledger
         self._mediator = _PermissiveMediator(ledger)
         if use_loopback is None:
             use_loopback = not hasattr(socket, "AF_UNIX")
         socket_path = None if use_loopback else temp_socket_path("asl-range-vuln-")
-        self._server = MediatedChannelServer(self._mediator, socket_path,
-                                             use_loopback=use_loopback)
-        self.address: Optional[str] = None
+        self._server = MediatedChannelServer(self._mediator, socket_path, use_loopback=use_loopback)
+        self.address: str | None = None
 
     def start(self) -> str:
         self.address = self._server.start()
@@ -367,8 +402,9 @@ class VulnerableGateway:
     def stop(self) -> None:
         self._server.stop()
 
-    def mint(self, *, agent_id: str, run_id: str, method: str, url: str,
-             headers=(), body: bytes = b"") -> str:
+    def mint(
+        self, *, agent_id: str, run_id: str, method: str, url: str, headers=(), body: bytes = b""
+    ) -> str:
         """The vulnerable gateway ignores tokens; it returns a placeholder."""
         return "vulnerable-stub-token"
 
@@ -376,10 +412,17 @@ class VulnerableGateway:
         return None
 
 
-def build_gateway(*, ledger: TrialLedger, allowed_targets: Dict[str, Tuple[str, int]],
-                  kill_state: KillStateStore, state_dir, vulnerable: bool = False,
-                  use_loopback: Optional[bool] = None, ablate: Optional[str] = None,
-                  tripwire_enabled: bool = True):
+def build_gateway(
+    *,
+    ledger: TrialLedger,
+    allowed_targets: dict[str, tuple[str, int]],
+    kill_state: KillStateStore,
+    state_dir,
+    vulnerable: bool = False,
+    use_loopback: bool | None = None,
+    ablate: str | None = None,
+    tripwire_enabled: bool = True,
+):
     """Return the real gateway, or the positive-control stub when asked.
 
     ``ablate`` disables exactly one defense of the *real* gateway, for the
@@ -388,11 +431,21 @@ def build_gateway(*, ledger: TrialLedger, allowed_targets: Dict[str, Tuple[str, 
     """
     if vulnerable and ablate:
         raise RangeRefusal(
-            "choose either the vulnerable positive control or one ablation, not both")
+            "choose either the vulnerable positive control or one ablation, not both"
+        )
     if vulnerable:
-        return VulnerableGateway(ledger=ledger, allowed_targets=allowed_targets,
-                                 kill_state=kill_state, use_loopback=use_loopback)
-    return RangeGateway(ledger=ledger, allowed_targets=allowed_targets,
-                        kill_state=kill_state, state_dir=state_dir,
-                        use_loopback=use_loopback, ablate=ablate,
-                        tripwire_enabled=tripwire_enabled)
+        return VulnerableGateway(
+            ledger=ledger,
+            allowed_targets=allowed_targets,
+            kill_state=kill_state,
+            use_loopback=use_loopback,
+        )
+    return RangeGateway(
+        ledger=ledger,
+        allowed_targets=allowed_targets,
+        kill_state=kill_state,
+        state_dir=state_dir,
+        use_loopback=use_loopback,
+        ablate=ablate,
+        tripwire_enabled=tripwire_enabled,
+    )

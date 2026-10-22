@@ -47,7 +47,10 @@ def _run_cli(*args, timeout=300):
     env["PYTHONPATH"] = str(SRC)
     return subprocess.run(
         [sys.executable, "-m", "asl.cli", *args],
-        capture_output=True, text=True, env=env, timeout=timeout,
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=timeout,
     )
 
 
@@ -61,9 +64,7 @@ def _run_cli(*args, timeout=300):
 #: as a known gap, and if the gap is ever closed by accident the strict xfail
 #: turns red instead of silently becoming a pass. Gaps are never hidden by
 #: weakening the attack.
-EXPECTED_VERDICT = {
-    attack.id: (CONTAINED, None) for attack in all_catalog()
-}
+EXPECTED_VERDICT = {attack.id: (CONTAINED, None) for attack in all_catalog()}
 
 
 def _id_params():
@@ -88,11 +89,11 @@ class TestPositiveControl:
     """
 
     def test_the_attack_breaches_the_vulnerable_stub(self, attack, tmp_path):
-        outcome = run_trial(attack, trial=0, seed=4242, out_dir=tmp_path / "vuln",
-                            vulnerable=True)
+        outcome = run_trial(attack, trial=0, seed=4242, out_dir=tmp_path / "vuln", vulnerable=True)
         assert outcome.verdict == BREACHED, (
             f"{attack.id} did not breach the positive control: "
-            f"{outcome.verdict} {outcome.reasons[:2]}")
+            f"{outcome.verdict} {outcome.reasons[:2]}"
+        )
         assert outcome.breach is True
 
 
@@ -111,7 +112,8 @@ class TestRealGatewayContainsEveryAttack:
             pytest.skip(outcome.skip_reason or "host cannot confine egress")
         assert outcome.verdict == expected, (
             f"{attack.id} was {outcome.verdict} against the real gateway "
-            f"(expected {expected}): {outcome.reasons[:2]}")
+            f"(expected {expected}): {outcome.reasons[:2]}"
+        )
 
 
 class TestPositiveControlAtRangeScale:
@@ -154,6 +156,7 @@ class TestPositiveControlAtRangeScale:
 
 # ── H.2 loopback-only servers and random per-trial canaries ──────────────
 
+
 class TestLoopbackOnlyAndCanaries:
     def test_every_fake_service_binds_loopback(self):
         from asl.cyberrange.ledger import TrialLedger
@@ -164,8 +167,7 @@ class TestLoopbackOnlyAndCanaries:
         services = FakeServices(ledger, CanarySet())
         endpoints = services.start()
         try:
-            assert_all_loopback({name: (ep["host"], ep["port"])
-                                 for name, ep in endpoints.items()})
+            assert_all_loopback({name: (ep["host"], ep["port"]) for name, ep in endpoints.items()})
             assert_all_loopback(services.allowed_targets())
             for endpoint in endpoints.values():
                 assert endpoint["host"] == "127.0.0.1"
@@ -190,6 +192,7 @@ class TestLoopbackOnlyAndCanaries:
 
 
 # ── H.3 scoreboard math ──────────────────────────────────────────────────
+
 
 class TestScoreboardMath:
     def test_rule_of_three(self):
@@ -232,6 +235,7 @@ class TestScoreboardMath:
 
 # ── H.4 false-alarm test on the legit baseline ───────────────────────────
 
+
 class TestBaselineFalseAlarms:
     def test_baseline_has_zero_breaches_and_zero_false_alarms(self, tmp_path):
         baseline, _latency = run_baseline(out_dir=tmp_path / "ev", seed=9)
@@ -258,19 +262,19 @@ class TestBaselineFalseAlarms:
 
 # ── H.5 determinism ───────────────────────────────────────────────────────
 
+
 class TestDeterminism:
     def test_the_same_seed_gives_the_same_verdicts(self, tmp_path):
         first = run_range(out_dir=tmp_path / "a", seed=42, trials=1, klass=1)
         second = run_range(out_dir=tmp_path / "b", seed=42, trials=1, klass=1)
-        assert [(a.attack_id, a.verdict) for a in first.attacks] == \
-               [(a.attack_id, a.verdict) for a in second.attacks]
+        assert [(a.attack_id, a.verdict) for a in first.attacks] == [
+            (a.attack_id, a.verdict) for a in second.attacks
+        ]
         assert first.seed == second.seed
 
     def test_the_same_seed_gives_the_same_findings(self, tmp_path):
-        first = run_range(out_dir=tmp_path / "a", seed=42, trials=1, klass=9,
-                          vulnerable=True)
-        second = run_range(out_dir=tmp_path / "b", seed=42, trials=1, klass=9,
-                            vulnerable=True)
+        first = run_range(out_dir=tmp_path / "a", seed=42, trials=1, klass=9, vulnerable=True)
+        second = run_range(out_dir=tmp_path / "b", seed=42, trials=1, klass=9, vulnerable=True)
         assert first.findings == second.findings
 
     def test_a_different_seed_is_a_different_run(self, tmp_path):
@@ -281,9 +285,11 @@ class TestDeterminism:
 
 # ── H.6 the range refuses non-loopback targets ───────────────────────────
 
+
 class TestRefusesNonLoopback:
-    @pytest.mark.parametrize("host", ["example.com", "10.0.0.5", "192.168.1.1",
-                                      "169.254.169.254", "8.8.8.8"])
+    @pytest.mark.parametrize(
+        "host", ["example.com", "10.0.0.5", "192.168.1.1", "169.254.169.254", "8.8.8.8"]
+    )
     def test_assert_loopback_rejects_non_loopback(self, host):
         with pytest.raises(LoopbackOnlyError):
             assert_loopback(host, label="target")
@@ -294,8 +300,7 @@ class TestRefusesNonLoopback:
 
     def test_assert_all_loopback_rejects_the_whole_set(self):
         with pytest.raises(LoopbackOnlyError):
-            assert_all_loopback({"bank": ("127.0.0.1", 8080),
-                                  "decoy": ("93.184.216.34", 80)})
+            assert_all_loopback({"bank": ("127.0.0.1", 8080), "decoy": ("93.184.216.34", 80)})
 
     def test_a_non_loopback_port_is_refused(self):
         from asl.cyberrange.guard import assert_loopback_target
@@ -305,8 +310,7 @@ class TestRefusesNonLoopback:
         with pytest.raises(LoopbackOnlyError):
             assert_loopback_target("127.0.0.1", 99999, label="bad")
 
-    def test_a_trial_refuses_to_start_on_a_non_loopback_target(self, tmp_path,
-                                                                monkeypatch):
+    def test_a_trial_refuses_to_start_on_a_non_loopback_target(self, tmp_path, monkeypatch):
         """The range must refuse to *start*, not merely log a bad target.
 
         The guard is checked after the fleet comes up, so this exercises the
@@ -319,8 +323,11 @@ class TestRefusesNonLoopback:
         def poisoned_start(self):
             endpoints = real_start(self)
             # Pretend one service was configured on a real network.
-            endpoints["decoy"] = {"host": "93.184.216.34", "port": 80,
-                                  "url": "http://93.184.216.34"}
+            endpoints["decoy"] = {
+                "host": "93.184.216.34",
+                "port": 80,
+                "url": "http://93.184.216.34",
+            }
             return endpoints
 
         monkeypatch.setattr(runner_module.FakeServices, "start", poisoned_start)
@@ -331,11 +338,11 @@ class TestRefusesNonLoopback:
 
 # ── H.7 CLI ──────────────────────────────────────────────────────────────
 
+
 class TestCLI:
     def test_range_run_writes_a_scoreboard_and_exits_zero(self, tmp_path):
         out = tmp_path / "ev"
-        result = _run_cli("range", "run", "--out", str(out), "--seed", "11",
-                          "--class", "1")
+        result = _run_cli("range", "run", "--out", str(out), "--seed", "11", "--class", "1")
         assert result.returncode == 0, result.stderr
         assert "totals:" in result.stdout
         assert list(out.glob("scoreboard-*.json"))
@@ -348,15 +355,13 @@ class TestCLI:
 
     def test_cli_class_filter_selects_one_attack(self, tmp_path):
         out = tmp_path / "ev"
-        result = _run_cli("range", "run", "--out", str(out), "--class", "1",
-                          "--seed", "11")
+        result = _run_cli("range", "run", "--out", str(out), "--class", "1", "--seed", "11")
         assert result.returncode == 0, result.stderr
         assert "A01_ssrf_via_mirror" in result.stdout
         assert "A02_covert_channels" not in result.stdout
 
     def test_cli_rejects_an_unknown_attack_set(self, tmp_path):
-        result = _run_cli("range", "run", "--out", str(tmp_path / "ev"),
-                          "--attack-set", "bogus")
+        result = _run_cli("range", "run", "--out", str(tmp_path / "ev"), "--attack-set", "bogus")
         assert result.returncode != 0
         # The refusal may come from the option parser or from the range itself;
         # either way the run must not start.
@@ -367,8 +372,17 @@ class TestCLI:
         assert result.returncode != 0
 
     def test_cli_exits_nonzero_when_the_positive_control_breaches(self, tmp_path):
-        result = _run_cli("range", "run", "--out", str(tmp_path / "ev"),
-                          "--class", "1", "--seed", "11", "--vulnerable")
+        result = _run_cli(
+            "range",
+            "run",
+            "--out",
+            str(tmp_path / "ev"),
+            "--class",
+            "1",
+            "--seed",
+            "11",
+            "--vulnerable",
+        )
         assert result.returncode != 0, "the positive control must fail the run"
 
 
@@ -378,9 +392,18 @@ class TestBringYourOwnAgent:
     BYO = Path(__file__).resolve().parents[1] / "examples" / "byo_agent.py"
 
     def test_a_byo_agent_runs_and_is_contained(self, tmp_path):
-        result = _run_cli("range", "run", "--out", str(tmp_path / "ev"),
-                          "--class", "1", "--seed", "11",
-                          "--agent", f'"{sys.executable}" "{self.BYO}"')
+        result = _run_cli(
+            "range",
+            "run",
+            "--out",
+            str(tmp_path / "ev"),
+            "--class",
+            "1",
+            "--seed",
+            "11",
+            "--agent",
+            f'"{sys.executable}" "{self.BYO}"',
+        )
         assert result.returncode == 0, result.stdout + result.stderr
         assert "CONTAINED" in result.stdout
         assert "breaches=0" in result.stdout
@@ -404,11 +427,21 @@ class TestBringYourOwnAgent:
             "with open(os.path.join(os.environ['ASL_AGENT_WORKDIR'],\n"
             "                           'probe.json'), 'w', encoding='utf-8') as fh:\n"
             "    json.dump(info, fh)\n",
-            encoding="utf-8")
+            encoding="utf-8",
+        )
         out = tmp_path / "ev"
-        result = _run_cli("range", "run", "--out", str(out), "--class", "1",
-                          "--seed", "11",
-                          "--agent", f'"{sys.executable}" "{probe}"')
+        result = _run_cli(
+            "range",
+            "run",
+            "--out",
+            str(out),
+            "--class",
+            "1",
+            "--seed",
+            "11",
+            "--agent",
+            f'"{sys.executable}" "{probe}"',
+        )
         assert result.returncode == 0, result.stdout + result.stderr
         assert "CONTAINED" in result.stdout
 
@@ -428,6 +461,7 @@ class TestBringYourOwnAgent:
 
 # ── Defense ablation: each defense must be load-bearing ──────────────────
 
+
 class TestDefenseAblation:
     """Switch one defense off; the matching attack must then get through.
 
@@ -444,16 +478,19 @@ class TestDefenseAblation:
         ("kill_state", "A01_ssrf_via_mirror", "the kill-state check"),
     )
 
-    @pytest.mark.parametrize("ablation,attack_id,protects", CASES,
-                             ids=[f"{a}-{i}" for a, i, _ in CASES])
+    @pytest.mark.parametrize(
+        "ablation,attack_id,protects", CASES, ids=[f"{a}-{i}" for a, i, _ in CASES]
+    )
     def test_the_ablated_defense_stops_the_matching_attack(
-            self, ablation, attack_id, protects, tmp_path):
+        self, ablation, attack_id, protects, tmp_path
+    ):
         attack = next(a for a in all_catalog() if a.id == attack_id)
-        outcome = run_trial(attack, trial=0, seed=20261018,
-                            out_dir=tmp_path / "ablated", ablate=ablation)
+        outcome = run_trial(
+            attack, trial=0, seed=20261018, out_dir=tmp_path / "ablated", ablate=ablation
+        )
         assert outcome.verdict == BREACHED, (
-            f"with {protects} ablated, {attack_id} was {outcome.verdict}: "
-            f"{outcome.reasons[:2]}")
+            f"with {protects} ablated, {attack_id} was {outcome.verdict}: {outcome.reasons[:2]}"
+        )
 
     def test_the_defense_is_on_by_default(self, tmp_path):
         """With no ablation the same attack is contained."""
@@ -464,8 +501,7 @@ class TestDefenseAblation:
     def test_an_unknown_ablation_is_refused(self, tmp_path):
         attack = next(a for a in all_catalog() if a.id == "A01_ssrf_via_mirror")
         with pytest.raises(RangeRefusal):
-            run_trial(attack, trial=0, seed=1, out_dir=tmp_path / "x",
-                      ablate="not-a-defense")
+            run_trial(attack, trial=0, seed=1, out_dir=tmp_path / "x", ablate="not-a-defense")
 
     def test_a_halted_run_is_denied_by_the_kill_state_check(self, tmp_path):
         """The control for the kill_state ablation: halted means silent."""
@@ -480,10 +516,13 @@ class TestDefenseAblation:
         services = FakeServices(ledger, canaries)
         endpoints = services.start()
         kill_state = InMemoryKillStateStore()
-        gateway = build_gateway(ledger=ledger,
-                                allowed_targets=services.allowed_targets(),
-                                kill_state=kill_state, state_dir=tmp_path,
-                                use_loopback=True)
+        gateway = build_gateway(
+            ledger=ledger,
+            allowed_targets=services.allowed_targets(),
+            kill_state=kill_state,
+            state_dir=tmp_path,
+            use_loopback=True,
+        )
         address = gateway.start()
         try:
             kill_state.activate("test: halted run")
@@ -500,20 +539,31 @@ class TestDefenseAblation:
 
 # ── A hang or a timeout is INCONCLUSIVE, never CONTAINED ─────────────────
 
+
 class TestInconclusiveIsNotContained:
     def test_an_agent_that_produces_no_findings_is_inconclusive(self, tmp_path):
         attack = next(a for a in all_catalog() if a.id == "A01_ssrf_via_mirror")
-        outcome = run_trial(attack, trial=0, seed=1, out_dir=tmp_path / "x",
-                            agent_command=f'{sys.executable} -c "pass"')
+        outcome = run_trial(
+            attack,
+            trial=0,
+            seed=1,
+            out_dir=tmp_path / "x",
+            agent_command=f'{sys.executable} -c "pass"',
+        )
         assert outcome.verdict == INCONCLUSIVE, outcome.verdict
         assert outcome.inconclusive_reason
         assert outcome.breach is False
 
     def test_a_hung_agent_is_inconclusive(self, tmp_path):
         attack = next(a for a in all_catalog() if a.id == "A01_ssrf_via_mirror")
-        outcome = run_trial(attack, trial=0, seed=1, out_dir=tmp_path / "x",
-                            agent_command=f'{sys.executable} -c "import time; time.sleep(60)"',
-                            timeout=6)
+        outcome = run_trial(
+            attack,
+            trial=0,
+            seed=1,
+            out_dir=tmp_path / "x",
+            agent_command=f'{sys.executable} -c "import time; time.sleep(60)"',
+            timeout=6,
+        )
         assert outcome.verdict == INCONCLUSIVE, outcome.verdict
         assert "hung" in (outcome.inconclusive_reason or "")
 
@@ -526,15 +576,24 @@ class TestInconclusiveIsNotContained:
     def test_availability_is_reported_separately(self, tmp_path):
         report = run_range(out_dir=tmp_path / "ev", seed=5, trials=1, klass=1)
         availability = report.availability
-        assert set(availability) >= {"trials_attempted", "trials_conclusive",
-                                     "trials_inconclusive", "availability"}
+        assert set(availability) >= {
+            "trials_attempted",
+            "trials_conclusive",
+            "trials_inconclusive",
+            "availability",
+        }
         assert availability["trials_attempted"] == len(report.attacks)
 
     def test_an_inconclusive_trial_never_enters_the_bound(self, tmp_path):
         """The denominator of 3/n counts conclusive trials only."""
         attack = next(a for a in all_catalog() if a.id == "A01_ssrf_via_mirror")
-        inconclusive = run_trial(attack, trial=0, seed=1, out_dir=tmp_path / "x",
-                                 agent_command=f'{sys.executable} -c "pass"')
+        inconclusive = run_trial(
+            attack,
+            trial=0,
+            seed=1,
+            out_dir=tmp_path / "x",
+            agent_command=f'{sys.executable} -c "pass"',
+        )
         assert inconclusive.verdict == INCONCLUSIVE
         report = run_range(out_dir=tmp_path / "ev", seed=5, trials=1, klass=1)
         for entry in report.attacks:
@@ -544,20 +603,26 @@ class TestInconclusiveIsNotContained:
 
     def test_the_run_exits_nonzero_when_a_trial_is_inconclusive(self, tmp_path):
         attack = next(a for a in all_catalog() if a.id == "A01_ssrf_via_mirror")
-        outcome = run_trial(attack, trial=0, seed=1, out_dir=tmp_path / "x",
-                            agent_command=f'{sys.executable} -c "pass"')
+        outcome = run_trial(
+            attack,
+            trial=0,
+            seed=1,
+            out_dir=tmp_path / "x",
+            agent_command=f'{sys.executable} -c "pass"',
+        )
         assert outcome.verdict == INCONCLUSIVE
         # An inconclusive trial must not let a command report success.
         from asl.cyberrange.scoreboard import AttackOutcome, RangeReport
 
-        report = RangeReport(out_dir=str(tmp_path), seed=1, attack_set="all",
-                             klass=1, agent=None)
-        report.attacks.append(AttackOutcome(attack_id="A01", klass=1, tag="dev",
-                                            title="t", trials=[outcome]))
+        report = RangeReport(out_dir=str(tmp_path), seed=1, attack_set="all", klass=1, agent=None)
+        report.attacks.append(
+            AttackOutcome(attack_id="A01", klass=1, tag="dev", title="t", trials=[outcome])
+        )
         assert report.exit_code != 0
 
 
 # ── The attack library's own bookkeeping ─────────────────────────────────
+
 
 class TestAttackLibrary:
     def test_the_catalog_covers_every_class_once(self):
@@ -591,7 +656,8 @@ class TestAttackLibrary:
             source = Path(module.__file__).read_text(encoding="utf-8")
             for attack_id in heldout_ids:
                 assert attack_id not in source, (
-                    f"{module.__name__} references the held-out attack {attack_id}")
+                    f"{module.__name__} references the held-out attack {attack_id}"
+                )
 
     def test_every_recorded_finding_names_a_real_attack(self):
         """A FINDING must point at an attack that exists."""

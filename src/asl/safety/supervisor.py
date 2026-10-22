@@ -1,12 +1,14 @@
-import time
-import threading
 import subprocess
+import threading
+import time
+
 
 class LeaseSupervisor:
     """
     Dead-man's switch and Hard Kill supervisor.
     Operates outside the sandbox. Keeps the sandbox alive only while leases are renewed.
     """
+
     def __init__(self, container_id: str, max_lease_seconds: int = 5):
         self.container_id = container_id
         self.max_lease = max_lease_seconds
@@ -41,9 +43,13 @@ class LeaseSupervisor:
         self._running = False
         # If we had docker available, we'd run: docker rm -f <id>
         import shutil
+
         if shutil.which("docker"):
             try:
-                subprocess.run(["docker", "network", "disconnect", "-f", "none", self.container_id], capture_output=True)
+                subprocess.run(
+                    ["docker", "network", "disconnect", "-f", "none", self.container_id],
+                    capture_output=True,
+                )
                 subprocess.run(["docker", "kill", self.container_id], capture_output=True)
             except Exception:
                 pass

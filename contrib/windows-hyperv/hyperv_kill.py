@@ -8,6 +8,8 @@ from asl.safety.hyperv_kill import (  # noqa: F401
     HyperVSupervisor,
     enforce_all,
     main,
+)
+from asl.safety.hyperv_kill import (
     stop_vm_powershell as hard_kill_hyperv,
 )
 

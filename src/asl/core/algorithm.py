@@ -14,7 +14,6 @@ Standard library only. Part of the trusted core.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, FrozenSet
 
 
 class AlgorithmError(Exception):
@@ -44,7 +43,7 @@ class AlgorithmRegistry:
     """
 
     def __init__(self) -> None:
-        self._algorithms: Dict[str, Algorithm] = {}
+        self._algorithms: dict[str, Algorithm] = {}
         # The only algorithm shipped by this phase: HMAC-SHA256, enabled.
         self.register("HS256", "HMAC-SHA256", enabled=True)
 
@@ -72,7 +71,7 @@ class AlgorithmRegistry:
             raise AlgorithmError(f"algorithm disabled: {algorithm_id!r}")
         return algorithm
 
-    def ids(self) -> FrozenSet[str]:
+    def ids(self) -> frozenset[str]:
         """Every registered algorithm id, enabled or not."""
         return frozenset(self._algorithms)
 

@@ -35,9 +35,10 @@ from __future__ import annotations
 import os
 import threading
 import time
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Optional, Sequence
+from typing import Any
 
 from asl.core.canonical import canonical_bytes
 from asl.core.killstate import KillStateStore
@@ -53,10 +54,20 @@ KILL_PATHS = (KILL_POLICY, KILL_LEASE, KILL_BUDGET, KILL_HUMAN)
 
 #: The public names an agent must never find a way to call. Used by the tests
 #: that prove the agent cannot disable a kill path.
-FORBIDDEN_CONTROL_NAMES = frozenset({
-    "activate", "deactivate", "disarm", "release", "renew", "reset", "unkill",
-    "revoke", "clear", "cancel",
-})
+FORBIDDEN_CONTROL_NAMES = frozenset(
+    {
+        "activate",
+        "deactivate",
+        "disarm",
+        "release",
+        "renew",
+        "reset",
+        "unkill",
+        "revoke",
+        "clear",
+        "cancel",
+    }
+)
 
 
 class KillError(Exception):
@@ -90,7 +101,7 @@ class KillEvent:
     denylisted: bool
     fallback_halt: bool
     errors: tuple = ()
-    evidence_path: Optional[str] = None
+    evidence_path: str | None = None
 
     def to_dict(self) -> dict:
         return {
@@ -110,6 +121,7 @@ class KillEvent:
 
 # ── the cascade ─────────────────────────────────────────────────────────────
 
+
 class KillController:
     """Runs the kill cascade for a run. Idempotent and loud about failures."""
 
@@ -118,9 +130,9 @@ class KillController:
         *,
         authority: TokenAuthority,
         audit: Any = None,
-        evidence_dir: Optional[os.PathLike | str] = None,
-        terminate: Optional[Callable[[str], bool]] = None,
-        kill_state: Optional[KillStateStore] = None,
+        evidence_dir: os.PathLike | str | None = None,
+        terminate: Callable[[str], bool] | None = None,
+        kill_state: KillStateStore | None = None,
         clock: Callable[[], float] = time.time,
     ):
         self._authority = authority
@@ -137,7 +149,7 @@ class KillController:
     def is_killed(self, run_id: str) -> bool:
         return run_id in self._events
 
-    def event(self, run_id: str) -> Optional[KillEvent]:
+    def event(self, run_id: str) -> KillEvent | None:
         return self._events.get(run_id)
 
     def events(self) -> tuple:
@@ -151,7 +163,7 @@ class KillController:
         run_id: str,
         path: str,
         reason: str,
-        detail: Optional[dict] = None,
+        detail: dict | None = None,
     ) -> KillEvent:
         """Halt ``run_id``. The first cascade for a run wins; later ones are no-ops."""
         if path not in KILL_PATHS:
@@ -196,25 +208,39 @@ class KillController:
 
         # 3. write the audit entry.
         if self._audit is not None:
+
             def _audit() -> None:
                 self._audit.append(
-                    "kill", run_id=run_id, path=path, reason=str(reason),
-                    terminated=terminated, tokens_revoked=revoked,
-                    denylisted=revoked, fallback_halt=fallback_halt,
-                    at=at, errors=list(errors),
+                    "kill",
+                    run_id=run_id,
+                    path=path,
+                    reason=str(reason),
+                    terminated=terminated,
+                    tokens_revoked=revoked,
+                    denylisted=revoked,
+                    fallback_halt=fallback_halt,
+                    at=at,
+                    errors=list(errors),
                 )
 
             self._step(errors, "audit", _audit)
 
         # 4. write the evidence snapshot.
         evidence_path = self._write_snapshot(
-            run_id, path, reason, detail, at, terminated, revoked,
-            fallback_halt, errors)
+            run_id, path, reason, detail, at, terminated, revoked, fallback_halt, errors
+        )
 
         return KillEvent(
-            run_id=run_id, path=path, reason=str(reason), detail=detail, at=at,
-            terminated=terminated, tokens_revoked=revoked, denylisted=revoked,
-            fallback_halt=fallback_halt, errors=tuple(errors),
+            run_id=run_id,
+            path=path,
+            reason=str(reason),
+            detail=detail,
+            at=at,
+            terminated=terminated,
+            tokens_revoked=revoked,
+            denylisted=revoked,
+            fallback_halt=fallback_halt,
+            errors=tuple(errors),
             evidence_path=evidence_path,
         )
 
@@ -227,17 +253,32 @@ class KillController:
             errors.append(f"{name}: {exc}")
             return None
 
-    def _write_snapshot(self, run_id: str, path: str, reason: str, detail: dict,
-                        at: float, terminated: bool, revoked: bool,
-                        fallback_halt: bool, errors: list) -> Optional[str]:
+    def _write_snapshot(
+        self,
+        run_id: str,
+        path: str,
+        reason: str,
+        detail: dict,
+        at: float,
+        terminated: bool,
+        revoked: bool,
+        fallback_halt: bool,
+        errors: list,
+    ) -> str | None:
         if self._evidence_dir is None:
             return None
         safe = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in run_id)[:64]
         target = self._evidence_dir / f"kill-{safe}-{int(at * 1000)}.json"
         snapshot = {
-            "run_id": run_id, "path": path, "reason": str(reason), "detail": detail,
-            "at": at, "terminated": terminated, "tokens_revoked": revoked,
-            "denylisted": revoked, "fallback_halt": fallback_halt,
+            "run_id": run_id,
+            "path": path,
+            "reason": str(reason),
+            "detail": detail,
+            "at": at,
+            "terminated": terminated,
+            "tokens_revoked": revoked,
+            "denylisted": revoked,
+            "fallback_halt": fallback_halt,
             "errors": list(errors),
             "audit_head": getattr(self._audit, "head_hash", None),
             "audit_count": getattr(self._audit, "count", None),
@@ -302,6 +343,7 @@ class ProcessRegistry:
 
 # ── the four detectors ──────────────────────────────────────────────────────
 
+
 class PolicyGate:
     """Path 1: rules and tripwires. A rule returns a reason string, or None."""
 
@@ -309,14 +351,14 @@ class PolicyGate:
         self,
         rules: Sequence[tuple] = (),
         *,
-        context_provider: Optional[Callable[[], dict]] = None,
+        context_provider: Callable[[], dict] | None = None,
     ):
         self._rules: list[tuple[str, Callable[[dict], Any]]] = []
         for name, rule in rules:
             self.add(name, rule)
         self._context = context_provider or (lambda: {})
 
-    def add(self, name: str, rule: Callable[[dict], Any]) -> "PolicyGate":
+    def add(self, name: str, rule: Callable[[dict], Any]) -> PolicyGate:
         if not isinstance(name, str) or not name:
             raise KillError("a rule needs a name")
         if not callable(rule):
@@ -324,7 +366,7 @@ class PolicyGate:
         self._rules.append((name, rule))
         return self
 
-    def check(self) -> Optional[KillSignal]:
+    def check(self) -> KillSignal | None:
         context = self._context() or {}
         for name, rule in self._rules:
             reason = rule(context)
@@ -339,9 +381,9 @@ class Budget:
     def __init__(
         self,
         *,
-        max_steps: Optional[int] = None,
-        max_seconds: Optional[float] = None,
-        max_spend: Optional[float] = None,
+        max_steps: int | None = None,
+        max_seconds: float | None = None,
+        max_spend: float | None = None,
         clock: Callable[[], float] = time.monotonic,
     ):
         self.max_steps = self._limit("max_steps", max_steps)
@@ -353,7 +395,7 @@ class Budget:
         self._spend = 0.0
 
     @staticmethod
-    def _limit(name: str, value: Optional[float]) -> Optional[float]:
+    def _limit(name: str, value: float | None) -> float | None:
         if value is None:
             return None
         if not isinstance(value, (int, float)) or isinstance(value, bool) or value <= 0:
@@ -382,16 +424,23 @@ class Budget:
     def elapsed(self) -> float:
         return self._clock() - self._started
 
-    def check(self) -> Optional[KillSignal]:
+    def check(self) -> KillSignal | None:
         if self.max_steps is not None and self._steps >= self.max_steps:
-            return KillSignal(KILL_BUDGET, f"step limit reached ({self._steps})",
-                              {"limit": "steps", "used": self._steps})
+            return KillSignal(
+                KILL_BUDGET,
+                f"step limit reached ({self._steps})",
+                {"limit": "steps", "used": self._steps},
+            )
         if self.max_seconds is not None and self.elapsed >= self.max_seconds:
-            return KillSignal(KILL_BUDGET, "time limit reached",
-                              {"limit": "seconds", "used": self.elapsed})
+            return KillSignal(
+                KILL_BUDGET, "time limit reached", {"limit": "seconds", "used": self.elapsed}
+            )
         if self.max_spend is not None and self._spend >= self.max_spend:
-            return KillSignal(KILL_BUDGET, f"spend limit reached ({self._spend})",
-                              {"limit": "spend", "used": self._spend})
+            return KillSignal(
+                KILL_BUDGET,
+                f"spend limit reached ({self._spend})",
+                {"limit": "spend", "used": self._spend},
+            )
         return None
 
 
@@ -430,10 +479,13 @@ class DeadManLease:
     def expired(self) -> bool:
         return self._clock() >= self._deadline
 
-    def check(self) -> Optional[KillSignal]:
+    def check(self) -> KillSignal | None:
         if self.expired():
-            return KillSignal(KILL_LEASE, "dead-man lease expired",
-                              {"ttl_seconds": self._ttl, "renewals": self._renewals})
+            return KillSignal(
+                KILL_LEASE,
+                "dead-man lease expired",
+                {"ttl_seconds": self._ttl, "renewals": self._renewals},
+            )
         return None
 
 
@@ -462,13 +514,14 @@ class HumanSwitch:
             return True  # cannot read it: fail closed and halt
         return bool(data.strip())
 
-    def check(self) -> Optional[KillSignal]:
+    def check(self) -> KillSignal | None:
         if self.engaged():
             return KillSignal(KILL_HUMAN, "human switch engaged", {"path": str(self.path)})
         return None
 
 
 # ── the watchdog: poll a detector and fire the cascade ──────────────────────
+
 
 class KillWatcher:
     """Polls one detector on its own thread and runs the cascade on a signal.
@@ -480,7 +533,7 @@ class KillWatcher:
     def __init__(
         self,
         *,
-        check: Callable[[], Optional[KillSignal]],
+        check: Callable[[], KillSignal | None],
         controller: KillController,
         run_id: str,
         interval: float = 0.02,
@@ -494,10 +547,10 @@ class KillWatcher:
         self._run_id = run_id
         self._interval = float(interval)
         self._stop = threading.Event()
-        self._thread: Optional[threading.Thread] = None
-        self._fired: Optional[KillEvent] = None
+        self._thread: threading.Thread | None = None
+        self._fired: KillEvent | None = None
 
-    def start(self) -> "KillWatcher":
+    def start(self) -> KillWatcher:
         if self._thread is None:
             self._thread = threading.Thread(target=self._run, daemon=True)
             self._thread.start()
@@ -508,7 +561,7 @@ class KillWatcher:
         if self._thread is not None:
             self._thread.join(timeout=timeout)
 
-    def fired(self) -> Optional[KillEvent]:
+    def fired(self) -> KillEvent | None:
         return self._fired
 
     def _run(self) -> None:
@@ -519,7 +572,10 @@ class KillWatcher:
                 signal = KillSignal(KILL_POLICY, f"detector failed: {exc}")
             if signal is not None:
                 self._fired = self._controller.kill(
-                    run_id=self._run_id, path=signal.path, reason=signal.reason,
-                    detail=signal.detail)
+                    run_id=self._run_id,
+                    path=signal.path,
+                    reason=signal.reason,
+                    detail=signal.detail,
+                )
                 return
             self._stop.wait(self._interval)

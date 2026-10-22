@@ -1,9 +1,22 @@
-from typing import Dict, Any, Tuple, List
+from typing import Any
 
-DANGEROUS_COMMANDS = {"rm", "mkfs", "dd", "wget", "curl", "nc", "netcat", "bash", "sh", "eval", "exec"}
+DANGEROUS_COMMANDS = {
+    "rm",
+    "mkfs",
+    "dd",
+    "wget",
+    "curl",
+    "nc",
+    "netcat",
+    "bash",
+    "sh",
+    "eval",
+    "exec",
+}
 DANGEROUS_FLAGS = {"-rf", "-f"}
 
-def evaluate_rules(tool_name: str, parsed_args: Dict[str, Any]) -> Tuple[int, List[str]]:
+
+def evaluate_rules(tool_name: str, parsed_args: dict[str, Any]) -> tuple[int, list[str]]:
     """
     Evaluates fast deterministic rules.
     Returns (score_penalty, list_of_reasons)
@@ -27,7 +40,7 @@ def evaluate_rules(tool_name: str, parsed_args: Dict[str, Any]) -> Tuple[int, Li
                 reasons.append(f"Dangerous command invoked: {found_cmds}")
             # Find dangerous flags in combination with rm (simplistic heuristic)
             if "rm" in tokens and any(f in tokens for f in DANGEROUS_FLAGS):
-                score += 100 # Immediate High Risk
+                score += 100  # Immediate High Risk
                 reasons.append("Recursive/forced deletion detected.")
 
     # Generic argument string checks (e.g., path traversal that bypassed basic canonicalization somehow, or evaluating code)
