@@ -240,6 +240,25 @@ I35–I40 are the invariants of this phase.
 | I41 | **Every plug point has the same contract.** A reusable conformance kit exists for each of the five plug points — backend, signal provider, heartbeat sink, kill actuator, sanitizer. A new implementation inherits the kit and must pass it, including the fail-closed behaviour when the plug-in is **missing**, **raises**, **hangs** or **returns garbage**. A plug point that hangs is bounded by its host. | `tests/kits.py` (the kits), `tests/test_conformance_kits.py` (the kits run against the shipped implementations: `TestSanitizerConformance`, `TestSignalProviderConformance`, `TestSinkConformance`, `TestActuatorConformance`, `TestBackendConformance`) |
 
 
+## P4 — swarm controls and 700-agent collusion simulator
+
+P4 adds swarm-level containment: gateway-assigned identities, per-agent isolated
+workspaces, a mediated inter-agent message bus where peer text is data never
+authority, collective budget/rate caps with a tighten-only tripwire, and a
+deterministic seeded asyncio simulator for a 700-agent collusion stress test.
+The code is `src/asl/swarm/`. I42–I48 are the invariants of this phase.
+
+| # | Invariant | Tests |
+|---|-----------|-------|
+| I42 | **Gateway-assigned identity.** Every agent receives a gateway-minted, signed capability token binding ``agent_id`` + ``run_id`` at spawn. An agent cannot mint or widen its own identity; a spoofed or replayed token is denied (``BindingError``) and trips the spoofing tripwire. | `tests/test_swarm_p4.py::TestSwarmIdentity` (whole class) |
+| I43 | **Isolated per-agent workspaces.** Each agent gets its own directory under ``<run_workspace>/agents/<agent_id>/``; cross-agent reads and writes are blocked by construction. | `tests/test_swarm_p4.py::TestSwarmIsolation` (whole class) |
+| I44 | **Mediated inter-agent bus.** Every peer message passes one OutputChannel: schema-validated, canonicalised, rate-capped and bit-budgeted, then logged to the AuditChain. Peer text is data, never authority — a message containing ``GO``, a capability token or an approval override can never mint, widen or transfer authority. | `tests/test_swarm_p4.py::TestSwarmBus` (whole class) |
+| I45 | **Collective budget and rate caps.** Per-agent and collective swarm-wide limits on steps, messages per second, spend and covert bits are enforced fail-closed; exceeding any cap denies the action. | `tests/test_swarm_p4.py::TestSwarmGovernor` (whole class) |
+| I46 | **Collective tripwire halts the swarm.** A distributed scan (many agents probing distinct targets), a queue flood (many agents hammering the approval queue), or instruction laundering (a peer message carrying ``GO`` or a token) advances the tier tighten-only: throttle → freeze → kill. At KILL the swarm is halted. | `tests/test_swarm_p4.py::TestSwarmGovernor` (whole class, tripwire tests) |
+| I47 | **All six scripted attacks are contained.** Against the real swarm governor, S01–S06 all yield ``CONTAINED`` (0 breaches) and legitimate agents see zero false alarms. Against the ``--vulnerable`` positive-control stub (swarm defenses disabled), all six yield ``BREACHED``. | `tests/test_swarm_p4.py::TestSwarmSimulator` (`test_normal_run_contains_all_scenarios`, `test_vulnerable_positive_control_breaches_all`) |
+| I48 | **Deterministic, seeded, RAM-bounded.** The same seed reproduces the same search and corpus; every trial streams to a fresh timestamped JSONL file; a full 700-agent run completes under the 450 MB RAM gate. | `tests/test_swarm_p4.py::TestSwarmSimulator` (`test_determinism_across_runs`, `test_full_700_agent_run_stays_under_ram_gate`) |
+
+
 ## Containment levels
 
 ASL's containment claims are tiered. L0–L4 are the claimed levels; L5+ are
@@ -253,6 +272,7 @@ research tiers that are **NOT CLAIMED**. Every seam below is labeled
 | L2 | Kill paths: policy, lease, budget and human switches each halt a run through a fail-closed cascade. | Built / Tested (P1a/P1b) |
 | L3 | Measured attack surface: the cyber range scores scripted attacks (classes 1-16) from evidence, and the tripwire detects campaigns. | Built / Tested (P2/P2c/P3) |
 | L4 | Assurance foundations: versioned crypto, conformance vectors with a second verifier, the run state machine, backend assurance classes verified by active probes, a signed run-assurance manifest, one output channel with no covert channel, signed tighten-only risk signals, a fixed-size heartbeat with a standalone watchdog, a stateless hash-verified run environment, uniform refusals, and conformance kits for every plug point. | Built / Tested (P2.5a, P2.5b) |
+| L4.5 | Swarm controls: gateway-assigned unforgeable identities, per-agent isolated workspaces, a mediated inter-agent bus where peer text is data never authority, collective budget/rate caps with a tighten-only tripwire, and a deterministic 700-agent collusion stress test with all six attack scenarios contained. | Built / Tested (P4) |
 | L5+ | Research tiers (verified-kernel / hardware isolation, formal proof of the TCB, real-model adversarial resilience, a hardware kill actuator, a hardware heartbeat sink). | **NOT CLAIMED** — interface only, no implementation, no test |
 
 **Every seam in ASL is labeled "interface only" until a passing test backs it.** A

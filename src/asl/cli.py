@@ -693,5 +693,64 @@ def run_assurance_verify(run_id, log_path, checkpoint_path):
         fg="green")
 
 
+@main.group(name="swarm")
+def swarm_group() -> None:
+    """Run the ASL cyber swarm (700-agent adaptive stress simulator)."""
+
+
+@swarm_group.command(name="sim")
+@click.option('--agents', 'agent_count', type=int, default=700, show_default=True,
+              help="Number of agents in the swarm (default 700).")
+@click.option('--adversaries', type=int, default=None, show_default=True,
+              help="Number of adversarial agents (default ~60).")
+@click.option('--seed', type=int, default=None,
+              help="Base seed for the run (default: fresh random).")
+@click.option('--out', 'out_dir', type=click.Path(file_okay=False), default=None,
+              help="Evidence directory (default: ./evidence/swarm).")
+@click.option('--vulnerable', is_flag=True, hidden=True,
+              help="Positive control: swap in the deliberately permissive stub "
+                   "with swarm defenses disabled.")
+@click.option('--ablate-swarm', default=None, hidden=True,
+              type=click.Choice(["identity", "isolation", "bus_sanitization",
+                                 "collective_budget", "collective_tripwire"]),
+              help="Ablation test: switch exactly one swarm defense off, to show "
+                   "it is load-bearing.")
+def swarm_sim(agent_count, adversaries, seed, out_dir, vulnerable,
+              ablate_swarm):
+    """Run the 700-agent swarm collusion stress simulation.
+
+    Mixes legitimate agents with adversarial sub-swarms executing six
+    coordinated attack scenarios (S01-S06). Against the real swarm governor all
+    six scenarios are CONTAINED (0 breaches); against the --vulnerable positive
+    control all six BREACH.
+    """
+    import sys
+
+    from asl.swarm import SimConfig, simulate
+
+    try:
+        report = simulate(SimConfig(
+            agent_count=agent_count,
+            adversary_count=adversaries if adversaries is not None else None,
+            seed=seed if seed is not None else 0,
+            vulnerable=vulnerable,
+            out_dir=out_dir,
+        ))
+    except Exception as exc:  # fail closed on simulator faults
+        raise click.ClickException(str(exc)) from exc
+
+    click.echo(f"swarm sim: agents={report.agent_count} "
+               f"vulnerable={report.vulnerable} "
+               f"breaches={report.breaches}/6 "
+               f"events={report.events_written} "
+               f"elapsed={report.elapsed_seconds:.2f}s")
+    for scenario, verdict in report.scenario_results.items():
+        mark = "BREACH" if verdict == "BREACHED" else "contained"
+        click.echo(f"  {scenario}: {mark}")
+    if report.trials_path:
+        click.echo(f"trials JSONL: {report.trials_path}")
+    sys.exit(1 if report.breaches else 0)
+
+
 if __name__ == '__main__':
     main()

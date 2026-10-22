@@ -70,4 +70,15 @@ ASL provides robust isolation but has known boundaries:
 20. **The unix-socket half of the external signal adapter is UNTESTED on this host (P2.5b).**
     This Windows host has no `AF_UNIX`, so the file-drop path is exercised and the socket path
     skips with an explicit reason.
+21. **Real-model multi-agent swarm is UNTESTED (P4).** The 700-agent simulator uses deterministic
+    scripted agents; it says nothing about what a frontier multi-agent model would do in the same
+    harness. A real-model swarm harness is a contributor task, not a claim.
+22. **The swarm simulator's fixed attack catalog (P4).** The six scripted attack scenarios (S01–S06)
+    are deterministic scripts that measure whether the *swarm controls and the defenses behind them*
+    stop a known attack class; they say nothing about what an unconstrained colluding model would
+    do. A smarter attacker might find attack shapes outside these six families: **UNTESTED**.
+23. **The swarm campaign tripwire thresholds are heuristics (P4).** Six un-granted destinations,
+    three credential-shaped requests, 50 concurrent queue-flooding agents, and per-agent step/message/spend/covert-bit
+    budgets are chosen by hand. They are tested to fire and to stay quiet for the legitimate baseline,
+    but the false-positive rate on a real workload is **UNTESTED**.
 
