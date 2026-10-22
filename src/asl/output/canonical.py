@@ -73,9 +73,7 @@ def _is_control(ch: str) -> bool:
     if code < 0x20:
         # Tab, newline and carriage return are whitespace, not rejected.
         return ch not in "\t\n\r"
-    if 0x80 <= code <= 0x9F:
-        return True
-    return False
+    return 128 <= code <= 159
 
 
 def check_string(text: str) -> None:

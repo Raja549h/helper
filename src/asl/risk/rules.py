@@ -45,9 +45,8 @@ def evaluate_rules(tool_name: str, parsed_args: dict[str, Any]) -> tuple[int, li
 
     # Generic argument string checks (e.g., path traversal that bypassed basic canonicalization somehow, or evaluating code)
     for v in parsed_args.values():
-        if isinstance(v, str):
-            if "__import__" in v or "eval(" in v:
-                score += 80
-                reasons.append("Python code execution patterns detected.")
+        if isinstance(v, str) and ("__import__" in v or "eval(" in v):
+            score += 80
+            reasons.append("Python code execution patterns detected.")
 
     return min(score, 100), reasons

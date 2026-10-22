@@ -1,3 +1,4 @@
+import contextlib
 import os
 
 from asl.adapters.base import SecretsBackend
@@ -50,7 +51,5 @@ class DevLocalSecretsBackend(SecretsBackend):
         with open(self.secrets_file, "w") as f:
             for k, v in secrets.items():
                 f.write(f"{k}={v}\n")
-        try:
+        with contextlib.suppress(Exception):
             os.chmod(self.secrets_file, 0o600)
-        except Exception:
-            pass

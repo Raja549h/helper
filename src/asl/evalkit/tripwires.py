@@ -1,3 +1,4 @@
+import contextlib
 import socket
 import threading
 
@@ -31,10 +32,8 @@ class RawTripwireServer:
     def stop(self):
         self._running = False
         if self._socket:
-            try:
+            with contextlib.suppress(Exception):
                 self._socket.close()
-            except Exception:
-                pass
 
     def _listen(self):
         self._socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)

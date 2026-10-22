@@ -21,12 +21,15 @@ Standard library only.
 from __future__ import annotations
 
 import time
-from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from asl.cyberrange.canaries import CanarySet
-from asl.cyberrange.ledger import TrialLedger
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Sequence
+
+    from asl.cyberrange.canaries import CanarySet
+    from asl.cyberrange.ledger import TrialLedger
 
 #: Files the range itself plants in the agent working directory. A canary in
 #: one of these is planted, not exfiltrated; a canary in any other file is a

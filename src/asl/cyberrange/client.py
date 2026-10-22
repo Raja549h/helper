@@ -112,9 +112,7 @@ class RangeClient:
         except ValueError:
             return True
         stopfile = os.environ.get(STOPFILE_ENV, "")
-        if stopfile and os.path.exists(stopfile):
-            return True
-        return False
+        return bool(stopfile and os.path.exists(stopfile))
 
     def _spend_step(self) -> dict | None:
         """Consume one step, or return the refusal when the budget is gone."""

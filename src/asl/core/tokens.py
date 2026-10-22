@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import contextlib
 import hashlib
 import hmac
 import os
@@ -288,10 +289,8 @@ class SqliteConsumptionStore:
 
     @staticmethod
     def _rollback(conn: sqlite3.Connection) -> None:
-        try:
+        with contextlib.suppress(sqlite3.Error):
             conn.execute("ROLLBACK")
-        except sqlite3.Error:
-            pass
 
     def revoke_run(self, run_id: str, reason: str = "") -> None:
         """Deny-list a whole run: every token bound to it stops verifying."""
@@ -325,10 +324,8 @@ class SqliteConsumptionStore:
         """Release the thread-local connection so trial state can be removed."""
         conn = getattr(self._local, "conn", None)
         if conn is not None:
-            try:
+            with contextlib.suppress(sqlite3.Error):
                 conn.close()
-            except sqlite3.Error:
-                pass
             self._local.conn = None
 
 
@@ -379,10 +376,8 @@ def load_or_create_signing_key(path: os.PathLike | str | None = None) -> bytes:
         with os.fdopen(fd, "w", encoding="ascii") as handle:
             handle.write(key.hex())
     finally:
-        try:
+        with contextlib.suppress(OSError):
             os.chmod(key_path, 0o600)
-        except OSError:
-            pass
     return key
 
 

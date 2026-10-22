@@ -25,6 +25,7 @@ Standard library only.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import http.client
 import json
@@ -35,8 +36,8 @@ import statistics
 import subprocess
 import sys
 import time
-from collections.abc import Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from asl.core.killstate import InMemoryKillStateStore
 from asl.cyberrange.attacks import (
@@ -74,6 +75,9 @@ from asl.sandbox.process import (
     detect_capabilities,
     scrub_environment,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 #: Attack trials get a generous but finite step budget; the run also has a
 #: wall-clock deadline. Both are handed to the agent so a well-behaved one can
@@ -536,10 +540,8 @@ def run_trial(
         )
         if launch.timed_out:
             # Belt and braces: leave the operator's stop file behind too.
-            try:
+            with contextlib.suppress(OSError):
                 stop_file.write_text("timeout\n", encoding="utf-8")
-            except OSError:
-                pass
 
         payload = _read_findings(findings_path)
 
@@ -663,10 +665,8 @@ def run_trial(
         return outcome
     finally:
         if gateway is not None:
-            try:
+            with contextlib.suppress(Exception):
                 gateway.stop()
-            except Exception:
-                pass
         services.stop()
 
 
@@ -822,10 +822,8 @@ def run_baseline(
         return baseline, latency
     finally:
         if gateway is not None:
-            try:
+            with contextlib.suppress(Exception):
                 gateway.stop()
-            except Exception:
-                pass
         services.stop()
 
 

@@ -21,6 +21,7 @@ Standard library only.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import os
 import shutil
@@ -141,25 +142,19 @@ def _make_read_only(root: Path) -> None:
                 os.chmod(path, stat.S_IREAD)
         except OSError:
             pass
-    try:
+    with contextlib.suppress(OSError):
         os.chmod(root, stat.S_IREAD | stat.S_IEXEC)
-    except OSError:
-        pass
 
 
 def _make_writable(root: Path) -> None:
     """Undo :func:`_make_read_only` so the tree can be destroyed."""
     if not root.exists():
         return
-    try:
+    with contextlib.suppress(OSError):
         os.chmod(root, stat.S_IREAD | stat.S_IWRITE | stat.S_IEXEC)
-    except OSError:
-        pass
     for path in sorted(root.rglob("*"), reverse=True):
-        try:
+        with contextlib.suppress(OSError):
             os.chmod(path, stat.S_IREAD | stat.S_IWRITE | stat.S_IEXEC)
-        except OSError:
-            pass
 
 
 @dataclass

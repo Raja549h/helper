@@ -162,9 +162,6 @@ class EnterpriseGateway:
                 },
             )
 
-            if fail_mode == FailMode.OPEN:
-                return True
-            else:
-                return False
+            return fail_mode == FailMode.OPEN
         finally:
             self._semaphore.release()

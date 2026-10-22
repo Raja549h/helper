@@ -9,6 +9,7 @@ that can bind one and skips with an explicit reason where it cannot.
 """
 
 import base64
+import contextlib
 import json
 import os
 import socket
@@ -224,10 +225,8 @@ class TestUnixTransport:
             pytest.skip(f"this host cannot bind an AF_UNIX socket: {exc}")
         finally:
             probe.close()
-            try:
+            with contextlib.suppress(OSError):
                 os.unlink(path)
-            except OSError:
-                pass
 
     def test_a_round_trip_over_a_unix_socket(self, authority, tmp_path):
         self._require_unix(tmp_path)

@@ -11,6 +11,7 @@ A hardware sink (a pin on a microcontroller, a side channel) is an
 
 from __future__ import annotations
 
+import contextlib
 import os
 import tempfile
 import threading
@@ -56,10 +57,8 @@ class FileHeartbeatSink(HeartbeatSink):
                     os.fsync(handle.fileno())
                 os.replace(handle.name, self.path)
             except BaseException:
-                try:
+                with contextlib.suppress(OSError):
                     os.unlink(handle.name)
-                except OSError:
-                    pass
                 raise
             self._counter = counter
         return frame

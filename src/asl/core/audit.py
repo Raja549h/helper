@@ -11,6 +11,7 @@ Standard library only. Fails closed: any doubt raises
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import hmac
 import os
@@ -123,10 +124,8 @@ def _atomic_write(path: Path, blob: bytes) -> None:
             os.fsync(handle.fileno())
         os.replace(tmp_name, path)
     except BaseException:
-        try:
+        with contextlib.suppress(OSError):
             os.unlink(tmp_name)
-        except OSError:
-            pass
         raise
 
 

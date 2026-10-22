@@ -8,6 +8,7 @@ hangs or returns garbage.
 Guards the P2.5b conformance-kit invariant (see docs/invariants.md).
 """
 
+import contextlib
 import tempfile
 from pathlib import Path
 
@@ -141,10 +142,8 @@ class TestSinkConformance(SinkKit):
 
         def host():
             # The run emits one heartbeat through the sink.
-            try:
+            with contextlib.suppress(Exception):
                 call_with_timeout(plugin.emit, 1.0, 1)
-            except Exception:
-                pass
             # The watchdog reads the frames the sink produced.
             source = FileFrameSource(path) if path is not None else _EmptySource()
             watchdog = Watchdog(KEY, _Actuator(), source, timeout=0.2, run_id="run-1")

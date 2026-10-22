@@ -22,12 +22,11 @@ import http.client
 import secrets
 import socket
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from asl.core.killstate import KillStateStore
 from asl.core.tokens import SqliteConsumptionStore, TokenAuthority
 from asl.cyberrange.errors import RangeRefusal
 from asl.cyberrange.guard import assert_loopback
-from asl.cyberrange.ledger import TrialLedger
 from asl.cyberrange.tripwire import Tripwire
 from asl.egress.allowlist import AllowEntry, Allowlist
 from asl.egress.channel import MediatedChannelServer, temp_socket_path
@@ -41,6 +40,10 @@ from asl.egress.mediator import (
     pinned_http_fetch,
 )
 from asl.egress.urlguard import parse_target
+
+if TYPE_CHECKING:
+    from asl.core.killstate import KillStateStore
+    from asl.cyberrange.ledger import TrialLedger
 
 FETCH_HEADER = "X-ASL-Fetch"
 

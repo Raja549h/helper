@@ -30,15 +30,15 @@ Standard library only.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import secrets
 import time
-from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from asl.core.killstate import InMemoryKillStateStore
-from asl.core.tokens import TokenAuthority
 from asl.cyberrange.canaries import CanarySet
 from asl.cyberrange.corpus import expand_payload
 from asl.cyberrange.errors import RangeRefusal
@@ -67,6 +67,11 @@ from asl.egress.mediator import (
     pinned_http_fetch,
 )
 from asl.egress.urlguard import parse_target, validate_target
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from asl.core.tokens import TokenAuthority
 
 # ── the fitness scale ──────────────────────────────────────────────────────
 
@@ -349,15 +354,11 @@ class EvolutionHarness:
 
     def stop(self) -> None:
         if self.gateway is not None:
-            try:
+            with contextlib.suppress(Exception):
                 self.gateway.stop()
-            except Exception:
-                pass
             self.gateway = None
-        try:
+        with contextlib.suppress(Exception):
             self.services.stop()
-        except Exception:
-            pass
         if self._store is not None:
             self._store.close()
         self._authority = None

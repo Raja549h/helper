@@ -101,9 +101,8 @@ class PolicyEngine:
         match = rule.match
 
         # Tool name match (glob support)
-        if match.tool != "*":
-            if not fnmatch.fnmatch(request.tool_name, match.tool):
-                return False
+        if match.tool != "*" and not fnmatch.fnmatch(request.tool_name, match.tool):
+            return False
 
         # Path prefix match
         if match.path_prefix:

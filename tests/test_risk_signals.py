@@ -4,6 +4,7 @@ provider plug point (built-in tripwire / budget, and an external monitor).
 Guards the P2.5b risk-signal invariant (see docs/invariants.md).
 """
 
+import contextlib
 import socket
 
 import pytest
@@ -424,10 +425,8 @@ def test_the_external_provider_reads_a_unix_socket(tmp_path):
         assert read.reason == "over the socket"
     finally:
         server.close()
-        try:
+        with contextlib.suppress(OSError):
             path.unlink()
-        except OSError:
-            pass
 
 
 def test_the_provider_base_class_is_a_plug_point():

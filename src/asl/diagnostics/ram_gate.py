@@ -136,10 +136,7 @@ def _bsd_rss(pid: int) -> int | None:
 def peak_rss(pid: int | None = None) -> int | None:
     """Peak RSS of one process since it started. None when the OS cannot say."""
     pid = pid or os.getpid()
-    if os.name == "nt":
-        peak = _windows_peak_rss(pid)
-    else:
-        peak = _proc_status_field(pid, "VmHWM")
+    peak = _windows_peak_rss(pid) if os.name == "nt" else _proc_status_field(pid, "VmHWM")
     if peak is not None:
         return peak
     if pid != os.getpid():

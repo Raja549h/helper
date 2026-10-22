@@ -32,17 +32,21 @@ Standard library only; part of the trusted core.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import threading
 import time
-from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from asl.core.canonical import canonical_bytes
-from asl.core.killstate import KillStateStore
-from asl.core.tokens import TokenAuthority
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+
+    from asl.core.killstate import KillStateStore
+    from asl.core.tokens import TokenAuthority
 
 # ── the four paths ──────────────────────────────────────────────────────────
 
@@ -327,17 +331,13 @@ class ProcessRegistry:
             proc = self._procs.get(run_id)
         if proc is None:
             return False
-        try:
+        with contextlib.suppress(Exception):
             proc.terminate()
-        except Exception:
-            pass
         try:
             proc.wait(timeout=self._grace)
         except Exception:
-            try:
+            with contextlib.suppress(Exception):
                 proc.kill()
-            except Exception:
-                pass
         return True
 
 

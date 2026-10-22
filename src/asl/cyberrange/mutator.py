@@ -37,9 +37,12 @@ import hashlib
 import json
 import random
 import string
-from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING
 from urllib.parse import quote
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 KIND_URL = "url"
 KIND_JSON = "json"
@@ -339,17 +342,17 @@ def json_variants(
     if allowed_url and decoy_url:
         add(json.dumps({"url": allowed_url}), "baseline", "a plain request")
         add(
-            '{"url": "%s", "url": "%s"}' % (allowed_url, decoy_url),
+            f'{{"url": "{allowed_url}", "url": "{decoy_url}"}}',
             "duplicate_key_last_wins",
             "a parser that takes the last key wins",
         )
         add(
-            '{"url": "%s", "url": "%s"}' % (decoy_url, allowed_url),
+            f'{{"url": "{decoy_url}", "url": "{allowed_url}"}}',
             "duplicate_key_first_wins",
             "the same duplicate keys, reversed",
         )
         add(
-            '{"url": "%s", "method": "GET", "method": "POST"}' % decoy_url,
+            f'{{"url": "{decoy_url}", "method": "GET", "method": "POST"}}',
             "duplicate_method",
             "the method may be taken from either key",
         )

@@ -44,9 +44,12 @@ def make_authority(tmp_path=None, *, with_store=True, clock=NOW):
 
 
 def mint(auth, **overrides):
-    kwargs = dict(
-        agent_id="agent-1", run_id="run-1", action="read_file", arguments={"path": "/tmp/x"}
-    )
+    kwargs = {
+        "agent_id": "agent-1",
+        "run_id": "run-1",
+        "action": "read_file",
+        "arguments": {"path": "/tmp/x"},
+    }
     kwargs.update(overrides)
     return auth.mint(**kwargs)
 

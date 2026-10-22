@@ -73,9 +73,7 @@ class ConsentStore:
                     return False
                 if db_dest != destination or db_hash != payload_hash:
                     return False
-                if datetime.utcnow().isoformat() > expires_at:
-                    return False
-                return True
+                return not datetime.utcnow().isoformat() > expires_at
             return False
 
     def revoke_all(self):

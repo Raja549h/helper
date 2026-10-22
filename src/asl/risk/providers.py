@@ -25,12 +25,15 @@ I/O; the decision logic (the combiner) is in :mod:`asl.core.signals`.
 from __future__ import annotations
 
 import socket
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from asl.bounded import BoundedCallTimeout, call_with_timeout
 from asl.core.signals import RiskSignal, Severity, SignalAuthority, SignalError
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 #: How long a signal stays valid by default.
 DEFAULT_SIGNAL_TTL = 30.0

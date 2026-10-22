@@ -19,12 +19,13 @@ something other than a local process.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import os
 import signal
 import sys
 import time
-from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from asl.bounded import BoundedCallTimeout, call_with_timeout
 from asl.core.heartbeat import (
@@ -34,6 +35,9 @@ from asl.core.heartbeat import (
     check_counter,
     parse_frame,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 #: The outcomes a single check can have.
 OK = "ok"
@@ -134,10 +138,8 @@ class SocketFrameSource(FrameSource):
 
     def close(self) -> None:
         if self._socket is not None:
-            try:
+            with contextlib.suppress(OSError):
                 self._socket.close()
-            except OSError:
-                pass
             self._socket = None
 
 

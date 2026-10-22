@@ -20,8 +20,11 @@ from __future__ import annotations
 
 import math
 import time
-from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 #: The one and only refusal the agent ever sees.
 UNIFORM_DENIAL: dict[str, object] = {

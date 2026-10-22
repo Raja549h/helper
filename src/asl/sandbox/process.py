@@ -7,6 +7,7 @@ operator asking for egress containment on a host that cannot deliver it gets an
 error instead of a false sense of containment.
 """
 
+import contextlib
 import ctypes
 import os
 import shutil
@@ -595,25 +596,21 @@ class ProcessSandbox:
 
 def _kill_tree_windows(pid: int) -> None:
     """Kill the child and everything it spawned; cmd.exe alone is not enough."""
-    try:
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
         subprocess.run(
             ["taskkill", "/F", "/T", "/PID", str(pid)],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             timeout=20,
         )
-    except (OSError, subprocess.SubprocessError):
-        pass
 
 
 def _terminate(proc: subprocess.Popen, job: _WindowsJob | None) -> None:
     if job is not None:
         job.terminate()
     elif os.name == "posix":
-        try:
+        with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
             os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
-        except (ProcessLookupError, PermissionError, OSError):
-            pass
     else:
         _kill_tree_windows(proc.pid)
     try:
@@ -624,16 +621,12 @@ def _terminate(proc: subprocess.Popen, job: _WindowsJob | None) -> None:
     if job is not None:
         job.terminate()
     elif os.name == "posix":
-        try:
+        with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
             os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
-        except (ProcessLookupError, PermissionError, OSError):
-            pass
     else:
         _kill_tree_windows(proc.pid)
-        try:
+        with contextlib.suppress(OSError):
             proc.kill()
-        except OSError:
-            pass
 
 
 @dataclass(frozen=True)
@@ -699,14 +692,10 @@ def _read_capped(path: Path, max_bytes: int) -> str:
 
 def _remove_dir(path: Path) -> None:
     for target in path.iterdir() if path.exists() else []:
-        try:
+        with contextlib.suppress(OSError):
             target.unlink()
-        except OSError:
-            pass
-    try:
+    with contextlib.suppress(OSError):
         path.rmdir()
-    except OSError:
-        pass
 
 
 def run_tool_command(

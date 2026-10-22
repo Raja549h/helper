@@ -25,11 +25,10 @@ import socket
 import ssl
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urljoin
 
 from asl.core.tokens import TokenAuthority, TokenError
-from asl.egress.allowlist import Allowlist
 from asl.egress.errors import EgressDenied, EgressTokenError, EgressTransportError
 from asl.egress.urlguard import (
     PinnedTarget,
@@ -38,6 +37,9 @@ from asl.egress.urlguard import (
     resolve_with_getaddrinfo,
     validate_target,
 )
+
+if TYPE_CHECKING:
+    from asl.egress.allowlist import Allowlist
 
 EGRESS_ACTION = "egress"
 REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
@@ -96,7 +98,7 @@ class EgressRequest:
         }
 
     def header_dict(self) -> dict[str, str]:
-        return {name: value for name, value in self.headers}
+        return dict(self.headers)
 
 
 @dataclass(frozen=True)
@@ -124,10 +126,7 @@ def coerce_request(request: Any) -> EgressRequest:
         if "method" not in request or "url" not in request:
             raise EgressDenied("request needs a method and a url")
         headers = request.get("headers") or ()
-        if isinstance(headers, Mapping):
-            headers = tuple(headers.items())
-        else:
-            headers = tuple(headers)
+        headers = tuple(headers.items()) if isinstance(headers, Mapping) else tuple(headers)
         body = request.get("body") or b""
         if isinstance(body, str):
             body = body.encode("utf-8")

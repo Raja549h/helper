@@ -21,15 +21,19 @@ Standard library only.
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 import os
 import socket
 import tempfile
 import threading
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from asl.egress.errors import EgressDenied, EgressError
-from asl.egress.mediator import MediatedEgress
+
+if TYPE_CHECKING:
+    from asl.egress.mediator import MediatedEgress
 
 MAX_MESSAGE_BYTES = 4 * 1024 * 1024
 DEFAULT_SOCKET_NAME = "egress.sock"
@@ -120,19 +124,15 @@ class MediatedChannelServer:
     def stop(self) -> None:
         self._running = False
         if self._sock is not None:
-            try:
+            with contextlib.suppress(OSError):
                 self._sock.close()
-            except OSError:
-                pass
             self._sock = None
         if self._thread is not None:
             self._thread.join(timeout=2.0)
             self._thread = None
         if self.socket_path is not None and self.socket_path.exists():
-            try:
+            with contextlib.suppress(OSError):
                 self.socket_path.unlink()
-            except OSError:
-                pass
 
     def __enter__(self) -> MediatedChannelServer:
         self.start()

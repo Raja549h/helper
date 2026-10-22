@@ -95,11 +95,10 @@ def verify_log(log_path: str = None, witness_hash: str = None) -> tuple[bool, li
             errors.append(f"Failed to read checkpoint: {e}")
 
     # Witness verification
-    if witness_hash and not errors:
-        if expected_prev != witness_hash:
-            errors.append(
-                f"Witness mismatch! Witness hash: {witness_hash}, Log head hash: {expected_prev}"
-            )
+    if witness_hash and not errors and expected_prev != witness_hash:
+        errors.append(
+            f"Witness mismatch! Witness hash: {witness_hash}, Log head hash: {expected_prev}"
+        )
 
     if not errors:
         return True, [f"Verified {line_num} entries successfully."]

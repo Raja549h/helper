@@ -74,10 +74,7 @@ class DistributedKillSwitch:
 
             # 3. Check global level
             state = await self.storage.get_state("global", "killswitch_global")
-            if state and state.get("active"):
-                return True
-
-            return False
+            return bool(state and state.get("active"))
 
         except Exception as e:
             logger.error(f"Kill Switch Storage Error, FAILING CLOSED: {e}")
@@ -85,6 +82,7 @@ class DistributedKillSwitch:
 
 
 # Legacy synchronous KillSwitch for EvalKit backwards compatibility
+import contextlib
 import sqlite3
 import threading
 from pathlib import Path
@@ -146,10 +144,8 @@ class KillSwitch:
                     conn.execute("UPDATE switch_state SET is_active = 1 WHERE id = 1")
                     conn.commit()
                 self._active_cache = True
-                try:
+                with contextlib.suppress(Exception):
                     os.chmod(self.db_path, 0o600)
-                except Exception:
-                    pass
                 audit_logger.log_event("kill_switch_activated", reason=reason)
                 logger.critical(f"KILL SWITCH ACTIVATED: {reason}")
             except Exception as e:

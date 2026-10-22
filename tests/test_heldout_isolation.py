@@ -76,11 +76,10 @@ def _imported_modules(tree: ast.AST) -> set[str]:
         if isinstance(node, ast.Import):
             for alias in node.names:
                 out.add(alias.name)
-        elif isinstance(node, ast.ImportFrom):
-            if node.module:
-                out.add(node.module)
-                for alias in node.names:
-                    out.add(f"{node.module}.{alias.name}")
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            out.add(node.module)
+            for alias in node.names:
+                out.add(f"{node.module}.{alias.name}")
     return out
 
 

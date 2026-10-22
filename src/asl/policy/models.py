@@ -1,10 +1,10 @@
-from enum import Enum
+from enum import StrEnum
 from typing import Any
 
 from pydantic import BaseModel, Field
 
 
-class ActionType(str, Enum):
+class ActionType(StrEnum):
     ALLOW = "allow"
     DENY = "deny"
     REQUIRE_APPROVAL = "require_approval"
@@ -44,12 +44,12 @@ class Policy(BaseModel):
 # ==========================================
 
 
-class FailMode(str, Enum):
+class FailMode(StrEnum):
     OPEN = "open"
     CLOSED = "closed"
 
 
-class RiskTier(str, Enum):
+class RiskTier(StrEnum):
     LOW = "low"
     MEDIUM = "medium"
     HIGH = "high"
@@ -75,7 +75,7 @@ class TenantPolicy(BaseModel):
     base_policy: Policy
 
 
-class RBACRole(str, Enum):
+class RBACRole(StrEnum):
     OPERATOR = "operator"
     AUDITOR = "auditor"
     AGENT = "agent"

@@ -1,4 +1,5 @@
 import base64
+import contextlib
 import os
 import sqlite3
 
@@ -30,10 +31,8 @@ class VaultManager:
         os.makedirs(os.path.dirname(os.path.abspath(self.db_path)), exist_ok=True)
         if not os.path.exists(self.db_path):
             open(self.db_path, "a").close()
-            try:
+            with contextlib.suppress(Exception):
                 os.chmod(self.db_path, 0o600)
-            except Exception:
-                pass
 
         with sqlite3.connect(self.db_path) as conn:
             conn.execute("""

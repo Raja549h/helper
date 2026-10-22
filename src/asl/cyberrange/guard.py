@@ -13,9 +13,12 @@ from __future__ import annotations
 
 import ipaddress
 import socket
-from collections.abc import Iterable, Mapping
+from typing import TYPE_CHECKING
 
 from asl.cyberrange.errors import LoopbackOnlyError
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping
 
 LOOPBACK_NAMES = frozenset(
     {

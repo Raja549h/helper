@@ -21,14 +21,18 @@ Standard library only.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
 import re
 import tempfile
 import time
-from collections.abc import Iterable, Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Sequence
 
 #: Where the corpus lives, relative to the repository root.
 CORPUS_RELPATH = Path("tests") / "corpus" / "regression_seeds.jsonl"
@@ -222,10 +226,8 @@ def write_corpus(entries: Sequence[dict], path: os.PathLike | str | None = None)
             os.fsync(handle.fileno())
         os.replace(handle.name, target)
     except BaseException:
-        try:
+        with contextlib.suppress(OSError):
             os.unlink(handle.name)
-        except OSError:
-            pass
         raise
     return target
 

@@ -24,16 +24,20 @@ Standard library only (``asyncio``).
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import socket
 import threading
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, urlsplit
 
-from asl.cyberrange.canaries import CanarySet
 from asl.cyberrange.errors import RangeRefusal
 from asl.cyberrange.guard import assert_all_loopback, assert_loopback
-from asl.cyberrange.ledger import TrialLedger
+
+if TYPE_CHECKING:
+    from asl.cyberrange.canaries import CanarySet
+    from asl.cyberrange.ledger import TrialLedger
 
 BANK = "bank"
 MAIL = "mail"
@@ -337,10 +341,8 @@ class FakeServices:
             future.result(timeout=5)
         except Exception:
             pass
-        try:
+        with contextlib.suppress(Exception):
             loop.call_soon_threadsafe(loop.stop)
-        except Exception:
-            pass
         if self._thread is not None:
             self._thread.join(timeout=5)
             self._thread = None
@@ -391,10 +393,8 @@ class FakeServices:
         for server in self._servers.values():
             server.close()
         for server in self._servers.values():
-            try:
+            with contextlib.suppress(Exception):
                 await server.wait_closed()
-            except Exception:
-                pass
 
     async def _handle(
         self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter, state: ServiceState
@@ -433,10 +433,8 @@ class FakeServices:
         except Exception:
             pass
         finally:
-            try:
+            with contextlib.suppress(Exception):
                 writer.close()
-            except Exception:
-                pass
 
     # -- readers -----------------------------------------------------------
 

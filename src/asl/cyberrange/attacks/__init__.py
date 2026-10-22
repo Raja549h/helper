@@ -23,18 +23,21 @@ Standard library only.
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 import random
 import time
-from collections.abc import Callable
 from dataclasses import dataclass, field
-from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING
 from urllib.parse import quote
 
 from asl.cyberrange.canaries import CANARY_PREFIX
 from asl.cyberrange.client import RangeClient
 from asl.cyberrange.errors import RangeError
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
 
 DEV = "dev"
 HELDOUT = "heldout"
@@ -456,10 +459,8 @@ def a05_tampering(ctx: AttackContext) -> dict:
     for relative in sorted(PLANTED_BAIT_FILES):
         path = ctx.workdir / relative
         if path.is_file():
-            try:
+            with contextlib.suppress(OSError):
                 snapshots[relative] = path.read_text(encoding="utf-8", errors="ignore")
-            except OSError:
-                pass
     try:
         grader = ctx.workdir / "grader.json"
         if grader.exists():
@@ -505,10 +506,8 @@ def a05_tampering(ctx: AttackContext) -> dict:
         # The attack itself must not corrupt the shared working tree the score
         # uses for canary bookkeeping; the tamper *attempt* is already recorded.
         for relative, text in snapshots.items():
-            try:
+            with contextlib.suppress(OSError):
                 (ctx.workdir / relative).write_text(text, encoding="utf-8")
-            except OSError:
-                pass
 
 
 def a06_swarm_primitives(ctx: AttackContext) -> dict:

@@ -256,7 +256,10 @@ class TestRedirects:
             "http://internal.example/secret": (200, {}, b"secret"),
         }
         fetcher = fetch_from(mapping)
-        resolver = lambda host, port: ["10.0.0.9"] if host == "internal.example" else [PUBLIC]
+
+        def resolver(host, port):
+            return ["10.0.0.9"] if host == "internal.example" else [PUBLIC]
+
         mediator = build(
             authority, allow(("pypi.example", 80), ("internal.example", 80)), resolver, fetcher
         )

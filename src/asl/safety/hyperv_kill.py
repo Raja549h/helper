@@ -5,6 +5,7 @@ agent VM stays powered only while the monitor keeps renewing its lease; a dead
 monitor, a corrupt lease file, or an unverifiable clock all power the VM off.
 """
 
+import contextlib
 import json
 import os
 import shutil
@@ -104,10 +105,8 @@ class HyperVSupervisor:
                 return False
         self.kill_completed_at = time.time()
         if self.on_kill is not None:
-            try:
+            with contextlib.suppress(Exception):
                 self.on_kill(self.vm_name, reason)
-            except Exception:
-                pass
         return True
 
     def _monitor_loop(self) -> None:

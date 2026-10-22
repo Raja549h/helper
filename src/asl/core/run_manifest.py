@@ -24,9 +24,10 @@ from __future__ import annotations
 import hashlib
 import time
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from asl.core.audit import AuditChain
+if TYPE_CHECKING:
+    from asl.core.audit import AuditChain
 
 EVENT_RUN_ASSURANCE = "run_assurance"
 

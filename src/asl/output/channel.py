@@ -20,9 +20,8 @@ Standard library only.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from asl.bounded import BoundedCallTimeout, call_with_timeout
 from asl.output.canonical import OutputCanonicalizationError, canonical_output
@@ -33,6 +32,9 @@ from asl.output.schema import (
     SchemaError,
     check_free_text,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
 
 #: Sanitizer actions.
 ACCEPT = "accept"

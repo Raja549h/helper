@@ -174,8 +174,10 @@ def test_two_different_reasons_take_the_same_time():
     """Same elapsed time, same bucket, same delay: the timing says nothing."""
     delays_a = []
     delays_b = []
+
     # A clock that stands still: both refusals are measured the same way.
-    clock = lambda: 0.03
+    def clock():
+        return 0.03
 
     responder_a = DenialResponder(bucket_seconds=0.05, sleep=delays_a.append, clock=clock)
     responder_b = DenialResponder(bucket_seconds=0.05, sleep=delays_b.append, clock=clock)

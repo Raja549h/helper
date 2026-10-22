@@ -1,3 +1,4 @@
+import contextlib
 import hashlib
 import json
 import os
@@ -27,10 +28,8 @@ class ApprovalManager:
             open(self.db_path, "a").close()
             # Note: chmod 0600 on Windows behaves differently, but we apply it
             # best-effort for cross-platform compliance as requested.
-            try:
+            with contextlib.suppress(Exception):
                 os.chmod(self.db_path, 0o600)
-            except Exception:
-                pass
 
         with sqlite3.connect(self.db_path, isolation_level=None) as conn:
             conn.execute("""

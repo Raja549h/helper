@@ -23,12 +23,15 @@ from __future__ import annotations
 import hashlib
 import hmac
 import time
-from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import IntEnum
+from typing import TYPE_CHECKING
 
 from asl.core.algorithm import key_id
 from asl.core.canonical import canonical_bytes
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping, Sequence
 
 #: The signal format version this core understands.
 SIGNAL_VERSION = 1

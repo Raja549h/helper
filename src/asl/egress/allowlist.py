@@ -9,9 +9,11 @@ Standard library only.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
-from typing import Union
+from typing import TYPE_CHECKING, Union
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Iterator
 
 EntryLike = Union["AllowEntry", tuple]
 
