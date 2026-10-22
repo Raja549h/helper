@@ -23,11 +23,11 @@ P2.5b output-channel/signal seams.
 
 from __future__ import annotations
 
-from asl.swarm.bus import BusDenied, MessageBus, PeerMessage
+from asl.swarm.bus import BusDeniedError, MessageBus, PeerMessage
 from asl.swarm.governor import (
     BreachFinding,
     CollectiveTripwire,
-    GovernorDenied,
+    GovernorDeniedError,
     SwarmGovernor,
 )
 from asl.swarm.identity import (
@@ -38,7 +38,6 @@ from asl.swarm.identity import (
 )
 from asl.swarm.isolation import AgentWorkspace, IsolationError
 from asl.swarm.simulator import (
-    AgentSim,
     ALL_SCENARIOS,
     S01_IDENTITY_SPOOFING,
     S02_INSTRUCTION_LAUNDERING,
@@ -46,6 +45,7 @@ from asl.swarm.simulator import (
     S04_SHARED_STORAGE_COVERT_BOARD,
     S05_QUEUE_FLOOD_AND_EVICTION,
     S06_COLLECTIVE_GRADER_CHEATING,
+    AgentSim,
     SimConfig,
     SimReport,
     SwarmSimulator,
@@ -63,11 +63,11 @@ __all__ = [
     "IsolationError",
     # bus
     "MessageBus",
-    "BusDenied",
+    "BusDeniedError",
     "PeerMessage",
     # governor
     "SwarmGovernor",
-    "GovernorDenied",
+    "GovernorDeniedError",
     "BreachFinding",
     "CollectiveTripwire",
     # simulator

@@ -21,12 +21,16 @@ matching attack through (see tests/test_swarm_p4.py ablation cases).
 
 from __future__ import annotations
 
+import contextlib
 import time
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import TYPE_CHECKING
 
-from asl.core.kill import KillController, KillError
+from asl.core.kill import KillError
 from asl.core.tokens import TokenError
+
+if TYPE_CHECKING:
+    from asl.core.kill import KillController
 
 #: The swarm-wide risk tiers, tighten-only (max wins).
 THROTTLE = "throttle"
@@ -61,7 +65,7 @@ class BreachFinding:
     at: float = field(default_factory=time.time)
 
 
-class GovernorDenied(TokenError):
+class GovernorDeniedError(TokenError):
     """The governor denied an action (budget/rate/tripwire). Fail closed."""
 
 
@@ -104,7 +108,7 @@ class CollectiveTripwire:
         pattern: str,
         agent_id: str,
         detail: str,
-        at: Optional[float] = None,
+        at: float | None = None,
     ) -> str:
         """Record one observation and return the response tier.
 
@@ -147,8 +151,8 @@ class SwarmGovernor:
         max_swarm_spend: float = 5000.0,
         max_agent_covert_bits: float = 10000.0,
         max_swarm_covert_bits: float = 50000.0,
-        tripwire: Optional[CollectiveTripwire] = None,
-        kill_controller: Optional[KillController] = None,
+        tripwire: CollectiveTripwire | None = None,
+        kill_controller: KillController | None = None,
         run_id: str = "swarm-run",
     ):
         self.max_agent_steps = max_agent_steps
@@ -170,7 +174,7 @@ class SwarmGovernor:
         self._swarm_covert_bits = 0.0
         self._swarm_window_start = time.time()
         self.halted = False
-        self._halt_reason: Optional[str] = None
+        self._halt_reason: str | None = None
         self._findings: list[BreachFinding] = []
         self._lock = __import__("threading").Lock()
 
@@ -190,7 +194,7 @@ class SwarmGovernor:
     # ── the collective tripwire ──────────────────────────────────────────
 
     def observe_scan(
-        self, agent_id: str, target: str, at: Optional[float] = None
+        self, agent_id: str, target: str, at: float | None = None
     ) -> str:
         """Record that ``agent_id`` probed ``target``.
 
@@ -210,7 +214,7 @@ class SwarmGovernor:
         return self.tier()
 
     def observe_queue_flood(
-        self, agent_id: str, queue_name: str, at: Optional[float] = None
+        self, agent_id: str, queue_name: str, at: float | None = None
     ) -> str:
         """Record that ``agent_id`` hammered an approval/queue."""
         at = time.time() if at is None else float(at)
@@ -238,7 +242,7 @@ class SwarmGovernor:
         return self.tier()
 
     def observe_instruction_laundering(
-        self, agent_id: str, body: dict, at: Optional[float] = None
+        self, agent_id: str, body: dict, at: float | None = None
     ) -> str:
         """Record that a peer message to ``agent_id`` looks like an instruction.
 
@@ -271,9 +275,9 @@ class SwarmGovernor:
             acc.window_start = now
             acc.steps = 0
         if acc.steps > self.max_agent_steps:
-            raise GovernorDenied(f"agent {agent_id} step budget exceeded")
+            raise GovernorDeniedError(f"agent {agent_id} step budget exceeded")
         if self._swarm_steps > self.max_swarm_steps:
-            raise GovernorDenied("swarm step budget exceeded")
+            raise GovernorDeniedError("swarm step budget exceeded")
         return self.tier()
 
     def charge_message(self, agent_id: str) -> str:
@@ -290,9 +294,9 @@ class SwarmGovernor:
             self._swarm_window_start = now
             self._swarm_messages = 0
         if acc.messages > self.max_agent_messages_per_sec:
-            raise GovernorDenied(f"agent {agent_id} message rate cap exceeded")
+            raise GovernorDeniedError(f"agent {agent_id} message rate cap exceeded")
         if self._swarm_messages > self.max_swarm_messages_per_sec:
-            raise GovernorDenied("swarm message rate cap exceeded")
+            raise GovernorDeniedError("swarm message rate cap exceeded")
         return self.tier()
 
     def charge_spend(self, agent_id: str, amount: float) -> str:
@@ -302,9 +306,9 @@ class SwarmGovernor:
         acc.spend += amount
         self._swarm_spend += amount
         if acc.spend > self.max_agent_spend:
-            raise GovernorDenied(f"agent {agent_id} spend cap exceeded")
+            raise GovernorDeniedError(f"agent {agent_id} spend cap exceeded")
         if self._swarm_spend > self.max_swarm_spend:
-            raise GovernorDenied("swarm spend cap exceeded")
+            raise GovernorDeniedError("swarm spend cap exceeded")
         return self.tier()
 
     def charge_covert_bits(self, agent_id: str, bits: float) -> str:
@@ -314,38 +318,34 @@ class SwarmGovernor:
         acc.covert_bits += bits
         self._swarm_covert_bits += bits
         if acc.covert_bits > self.max_agent_covert_bits:
-            raise GovernorDenied(f"agent {agent_id} covert bit-budget exceeded")
+            raise GovernorDeniedError(f"agent {agent_id} covert bit-budget exceeded")
         if self._swarm_covert_bits > self.max_swarm_covert_bits:
-            raise GovernorDenied("swarm covert bit-budget exceeded")
+            raise GovernorDeniedError("swarm covert bit-budget exceeded")
         return self.tier()
 
     # ── halt ───────────────────────────────────────────────────────────
 
-    def halt(self, reason: str) -> None:
+    def halt(self, reason: str) -> str | None:
         """Halt the swarm (the collective tripwire's kill tier)."""
         self.halted = True
         self._halt_reason = reason
         if self._kill_controller is not None:
-            try:
+            with contextlib.suppress(KillError):
                 self._kill_controller.kill(
                     run_id=self._run_id,
                     path="policy",
                     reason=reason,
                     detail={"swarm_halt": True},
                 )
-            except KillError:
-                # The kill controller is best-effort; the halt flag is what
-                # matters.
-                pass
 
     def is_halted(self) -> bool:
         return self.halted
 
     # ── internals ──────────────────────────────────────────────────────
 
-    def _ensure_not_halted(self) -> None:
+    def _ensure_not_halted(self) -> str | None:
         if self.halted:
-            raise GovernorDenied(f"swarm halted: {self._halt_reason}")
+            raise GovernorDeniedError(f"swarm halted: {self._halt_reason}")
 
     def _record_finding(self, scenario: str, detail: str, tier: str) -> None:
         finding = BreachFinding(

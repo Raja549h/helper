@@ -22,17 +22,19 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
-from typing import Optional
+from typing import TYPE_CHECKING
 
-from asl.core.audit import AuditChain
-from asl.core.tokens import TokenAuthority
 from asl.output import OutputChannel, OutputDenied, Schema
+
+if TYPE_CHECKING:
+    from asl.core.audit import AuditChain
+    from asl.core.tokens import TokenAuthority
 
 #: The action bound to every inter-agent bus message token.
 BUS_MESSAGE_ACTION = "swarm.message"
 
 
-class BusDenied(Exception):
+class BusDeniedError(Exception):
     """A peer message may not cross the bus. Fail closed."""
 
 
@@ -44,7 +46,7 @@ class PeerMessage:
     to_agent: str
     body: dict
     received_at: float
-    _audit_seq: Optional[int] = None
+    _audit_seq: int | None = None
 
 
 class MessageBus:
@@ -100,7 +102,7 @@ class MessageBus:
                 to_agent=to_agent,
                 reason=str(exc),
             )
-            raise BusDenied(f"message refused by the bus: {exc}") from exc
+            raise BusDeniedError(f"message refused by the bus: {exc}") from exc
 
         # Log the delivery to the tamper-evident audit chain.
         entry = self._audit.append(
@@ -133,6 +135,6 @@ class MessageBus:
     def channel(self) -> OutputChannel:
         return self._channel
 
-    def audit_seq(self, msg: PeerMessage) -> int | None:
+    def audit_seq(self, msg: PeerMessage) -> str | None:
         """The audit-chain seq for a delivered message (or None)."""
         return getattr(msg, "_audit_seq", None)

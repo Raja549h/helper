@@ -62,7 +62,11 @@ class AgentWorkspace:
             agent_dir_resolved = agent_dir.resolve()
         except (OSError, RuntimeError) as exc:
             raise IsolationError(f"cannot resolve path for {agent_id!r}") from exc
-        if agent_dir_resolved not in target_resolved.parents and target_resolved != agent_dir_resolved:
+        inside = (
+            agent_dir_resolved in target_resolved.parents
+            or target_resolved == agent_dir_resolved
+        )
+        if not inside:
             raise IsolationError(
                 f"agent {agent_id!r} reached outside its workspace: {target}"
             )

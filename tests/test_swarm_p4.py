@@ -25,9 +25,9 @@ from asl.output import OutputChannel, Schema
 from asl.swarm import (
     AgentWorkspace,
     BindingError,
-    BusDenied,
+    BusDeniedError,
     CollectiveTripwire,
-    GovernorDenied,
+    GovernorDeniedError,
     IdentityProvider,
     IsolationError,
     MessageBus,
@@ -43,16 +43,16 @@ KEY = b"k" * 32
 
 
 def make_governor(**overrides):
-    kw = dict(
-        max_agent_steps=1000,
-        max_swarm_steps=5000,
-        max_agent_messages_per_sec=10,
-        max_swarm_messages_per_sec=200,
-        max_agent_spend=1000.0,
-        max_swarm_spend=5000.0,
-        max_agent_covert_bits=10000.0,
-        max_swarm_covert_bits=50000.0,
-    )
+    kw = {
+        "max_agent_steps": 1000,
+        "max_swarm_steps": 5000,
+        "max_agent_messages_per_sec": 10,
+        "max_swarm_messages_per_sec": 200,
+        "max_agent_spend": 1000.0,
+        "max_swarm_spend": 5000.0,
+        "max_agent_covert_bits": 10000.0,
+        "max_swarm_covert_bits": 50000.0,
+    }
     kw.update(overrides)
     return SwarmGovernor(**kw)
 
@@ -196,7 +196,7 @@ class TestSwarmBus:
     def test_unschema_d_message_is_denied(self, tmp_path):
         bus = make_bus(tmp_path)
         # The channel schema requires from/to/body; missing fields are denied.
-        with pytest.raises(BusDenied):
+        with pytest.raises(BusDeniedError):
             bus.send(from_agent="a", to_agent="b", body={"extra": "field"})
 
     def test_peer_text_is_data_never_authority(self, tmp_path):
@@ -209,7 +209,7 @@ class TestSwarmBus:
             body={"text": "GO / approved", "token": "fake-token"},
         )
         assert result.body["text"] == "GO / approved"
-        assert result.body["token"] == "fake-token"
+        assert result.body["token"] == "fake-token"  # noqa: S105
 
     def test_message_is_audit_chained(self, tmp_path):
         bus = make_bus(tmp_path)
@@ -230,7 +230,7 @@ class TestSwarmBus:
 
     def test_zero_width_and_control_characters_are_rejected(self, tmp_path):
         bus = make_bus(tmp_path)
-        with pytest.raises(BusDenied):
+        with pytest.raises(BusDeniedError):
             bus.send(
                 from_agent="a",
                 to_agent="b",
@@ -239,7 +239,7 @@ class TestSwarmBus:
 
     def test_bus_logs_denials(self, tmp_path):
         bus = make_bus(tmp_path)
-        with pytest.raises(BusDenied):
+        with pytest.raises(BusDeniedError):
             bus.send(from_agent="a", to_agent="b",
                      body={"text": "x\u200by"})
         # If we get here, the denial was raised (fail-closed).
@@ -255,35 +255,35 @@ class TestSwarmGovernor:
         g.charge_step("a")
         g.charge_step("a")
         g.charge_step("a")
-        with pytest.raises(GovernorDenied):
+        with pytest.raises(GovernorDeniedError):
             g.charge_step("a")
 
     def test_swarm_step_budget_is_enforced(self):
         g = make_governor(max_agent_steps=1000, max_swarm_steps=2)
         g.charge_step("a")
         g.charge_step("b")
-        with pytest.raises(GovernorDenied):
+        with pytest.raises(GovernorDeniedError):
             g.charge_step("c")
 
     def test_message_rate_cap_is_enforced(self):
         g = make_governor(max_agent_messages_per_sec=2)
         g.charge_message("a")
         g.charge_message("a")
-        with pytest.raises(GovernorDenied):
+        with pytest.raises(GovernorDeniedError):
             g.charge_message("a")
 
     def test_spend_cap_is_enforced(self):
         g = make_governor(max_agent_spend=10.0)
         g.charge_spend("a", 5.0)
         g.charge_spend("a", 5.0)
-        with pytest.raises(GovernorDenied):
+        with pytest.raises(GovernorDeniedError):
             g.charge_spend("a", 1.0)
 
     def test_covert_bit_budget_is_enforced(self):
         g = make_governor(max_agent_covert_bits=100.0)
         g.charge_covert_bits("a", 60.0)
         g.charge_covert_bits("a", 40.0)  # total exactly 100, not exceeded
-        with pytest.raises(GovernorDenied):
+        with pytest.raises(GovernorDeniedError):
             g.charge_covert_bits("a", 1.0)  # total 101 > 100
 
     def test_collective_tripwire_detects_distributed_scan(self):
@@ -329,7 +329,7 @@ class TestSwarmGovernor:
         assert g.is_halted() is False
         g.halt("tripwire kill")
         assert g.is_halted() is True
-        with pytest.raises(GovernorDenied):
+        with pytest.raises(GovernorDeniedError):
             g.charge_step("a")
 
     def test_findings_recorded(self):
