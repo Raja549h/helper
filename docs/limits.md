@@ -45,3 +45,29 @@ ASL provides robust isolation but has known boundaries:
 13. **Covert-channel leakage is measured for one payload (P2c).** The rate comes from a single
     fixed covert payload and the request logs. Whether another payload shape leaks faster is
     **UNTESTED**.
+14. **The output channel is not yet on the product's tool-call path (P2.5b).** The `OutputChannel`
+    exists and is tested, and the covert channels are measured closed *for the channel*. The
+    product's tool-call path still returns its own responses, so the measured bits-per-second
+    describe the channel, not the whole product. Wiring it in is a contributor task, not a claim.
+15. **Read-only workspaces are advisory on native Windows (P2.5b).** The file mode is set
+    read-only, but Windows does not stop the same user from writing anyway. The real guarantee is
+    the digest re-check: the environment recomputes the workspace digest and reports a run that
+    wrote into it. Kernel-enforced read-only mounts are **UNTESTED** here.
+16. **Model weight read-only enforcement is UNTESTED (P2.5b).** The environment *denies* a run
+    whose backend cannot make the weight paths read-only, and that denial is tested. Whether a
+    real backend can make them read-only is **UNTESTED**: the shipped backend reports that it
+    cannot, so the denial path is what runs.
+17. **The hardware kill actuator and the hardware heartbeat sink are interface only, UNTESTED
+    (P2.5b).** There is no hardware here to test them against. The software actuator and the
+    file sink are tested; a hardware adapter is a research tier (L5+), not a claim.
+18. **The watchdog bounds a plug-in but does not preempt it (P2.5b).** A hanging actuator or
+    sanitizer is abandoned on a daemon thread, which keeps the safety layer responsive but does
+    not stop the runaway code. Preemption is **UNTESTED**.
+19. **The bucketed denial timing is coarse (P2.5b).** Refusals are quantised into 50 ms
+    buckets, so a refusal is not constant-time: an observer can still distinguish a refusal
+    inside one bucket from one that crossed a boundary. The claim is that the *reason* is not
+    distinguishable, not that the timing is perfectly flat.
+20. **The unix-socket half of the external signal adapter is UNTESTED on this host (P2.5b).**
+    This Windows host has no `AF_UNIX`, so the file-drop path is exercised and the socket path
+    skips with an explicit reason.
+
