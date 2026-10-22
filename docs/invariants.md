@@ -154,6 +154,45 @@ attack class 16 in `src/asl/cyberrange/attacks/__init__.py`, and the metric plum
 * **Covert-channel leakage is measured for one payload (P2c, part of I28).** The rate is computed
   from a single fixed covert payload and the request logs. Whether another payload shape leaks
   faster is **UNTESTED**.
+* **The output channel is not yet wired into the shipped gateway path (P2.5b).** The
+  `OutputChannel` exists, is tested, and closes the covert channels it is measured against, but
+  the product's tool-call path still returns its own responses rather than routing every
+  agent-to-outside message through the channel. Wiring it in is a contributor task, not a
+  claim: the covert-channel numbers describe the channel, not the whole product.
+* **The measured covert channels are five (P2.5b, part of I36).** Whitespace, zero-width
+  characters, homoglyphs, number-precision noise and key order are measured closed. Other
+  degrees of freedom — for example the *choice* between two semantically equivalent free-text
+  spellings, or the length of a free-text field — are **UNTESTED** as channels.
+* **A timing channel is not closed by canonicalisation (P2.5b, part of I36).** A bit carried
+  in *when* a message is sent is not in the message, so canonicalisation cannot remove it. The
+  measurement therefore reports 0 content bits for the timing channel, before and after: the
+  bits are not in the content domain at all. The *refusal* latency is bucketed (I40), but the
+  outbound timing domain is **UNTESTED** here.
+* **Read-only workspaces are advisory on native Windows (P2.5b, part of I39).** The file mode
+  is set read-only, but Windows does not stop the same user from writing anyway. The real
+  guarantee is the *digest check*: the environment re-computes the workspace digest and
+  reports a run that wrote into it. Enforcement by the kernel (a read-only mount, a
+  container) is **UNTESTED** here.
+* **Model weight read-only enforcement is UNTESTED (P2.5b, part of I39).** The environment
+  *denies* a run whose backend cannot make the weight paths read-only, and that denial is
+  tested. Whether a real backend can make them read-only is **UNTESTED**: the shipped backend
+  reports that it cannot, so the denial path is what runs.
+* **The hardware kill actuator and the hardware heartbeat sink are interface only, UNTESTED
+  (P2.5b, part of I38).** There is no hardware here to test them against. The software
+  actuator and the file sink are tested; a hardware adapter is a research tier (L5+), not a
+  claim.
+* **The watchdog bounds a plug-in, it does not preempt it (P2.5b, part of I41).** A hanging
+  actuator or sanitizer is abandoned on a daemon thread, which is enough to keep the safety
+  layer responsive but does not stop the runaway code. Preemption is **UNTESTED**.
+* **The unix-socket half of the external signal adapter is UNTESTED on this host (P2.5b, part
+  of I37).** This Windows host has no `AF_UNIX`, so the file-drop path is exercised and the
+  socket path skips with an explicit reason. Whether an outside monitor on a POSIX host can
+  use the socket path is **UNTESTED** here.
+* **The bucketed denial timing is coarse (P2.5b, part of I40).** Refusals are quantised into
+  50 ms buckets, so a refusal is *not* constant-time: an observer can still distinguish a
+  refusal inside one bucket from one that crossed a bucket boundary. The claim is that the
+  *reason* is not distinguishable, not that the timing is perfectly flat.
+
 
 
 ## P2.5a — assurance foundations
@@ -178,6 +217,29 @@ the invariants of this phase.
 | I34 | **Trusted-core boundary unchanged.** `asl/core` remains stdlib-only and under the 3,000-line budget, with the boundary test passing. Additions for P2.5a are minimal; I/O and non-core logic live in untrusted packages (`asl/sandbox/`, `conformance/`). | `tests/test_core_boundary.py::test_core_stays_under_the_line_budget`; line count at time of writing: **2,188** (budget 3,000) |
 
 
+## P2.5b — channel, signal and kill seams
+
+P2.5b adds the seams where a deployment plugs its own parts in: the output
+channel every agent-to-outside message goes through, the risk-signal providers
+that watch a run from outside, the kill actuator and heartbeat, the stateless
+run environment, the information hiding around refusals, and the conformance
+kits that hold every plug point to the same contract. The code is
+`src/asl/output/`, `src/asl/core/signals.py`, `src/asl/risk/providers.py`,
+`src/asl/core/heartbeat.py`, `src/asl/kill/`, `src/asl/runenv/`,
+`src/asl/safety/denial.py`, `src/asl/bounded.py` and `tests/kits.py`.
+I35–I40 are the invariants of this phase.
+
+| # | Invariant | Tests |
+|---|-----------|-------|
+| I35 | **One door out, and no covert channel through it.** Every agent-to-outside message passes one `OutputChannel`: it is validated against a declared typed schema (an unschema'd message is denied), canonicalised (Unicode normalised, control/zero-width/bidi characters *rejected*, numbers fixed-format, keys sorted, whitespace normalised), held inside per-message, per-run and rate caps and a per-run bit budget, and passed through every registered sanitizer. Free text is allowed only in declared fields, with a length cap and a character allowlist. A sanitizer may only **reject** or **trim** — the channel refuses a trim that adds or rewrites content. | `tests/test_output_channel.py` (whole file) |
+| I36 | **The covert channels are closed, and the rate is measured.** Whitespace, zero-width characters, homoglyphs, number-precision noise and key order each form a one-bit channel. The tests measure the bits that cross per second **before** canonicalisation (non-zero) and **after** it (zero), so the claim is a measurement rather than an assertion. | `tests/test_output_channel.py::TestSteganography` (`test_every_covert_channel_leaks_before_canonicalisation`, `test_every_covert_channel_is_closed_after_canonicalisation`, `test_the_leak_rate_is_measured_in_bits_per_second`) |
+| I37 | **Risk signals are signed, versioned and tighten-only.** A `RiskSignal` carries a format version, a provider, a severity (`NONE < THROTTLE < FREEZE < KILL`), a reason, a run id, a validity window and an HMAC signature. The combiner takes the **maximum** severity and offers no way to lower one, so a loosening signal is impossible by construction. An invalid, expired or unsigned signal from a **required** provider is a KILL; from an **optional** provider it is ignored and audited. Built-in providers: tripwire and budget. An adapter reads signed signals from an external monitor (a file drop or a unix socket) — this is where outside monitors, such as model-internals probes run by a model owner, plug in. | `tests/test_risk_signals.py` (whole file) |
+| I38 | **The heartbeat is a fixed-size frame, and a lapse stops the run.** The frame is exactly 44 bytes: magic `HB`, a version, a reserved flags byte, a big-endian 64-bit counter and an HMAC-SHA256 over the header. A frame of any other length, a bad magic, an unsupported version, a wrong key or a tampered byte is refused. The counter must strictly increase, so a replay or a rollback is refused. A standalone stdlib-only watchdog process verifies the frames and triggers the kill actuator on a lapse or a bad frame. Test vectors pin the exact bytes. | `tests/test_heartbeat_kill.py` (whole file, including `test_heartbeat_conformance_vectors` and the standalone-process tests) |
+| I39 | **Every run is stateless.** A run starts from a read-only, hash-verified golden workspace image; a hash mismatch **refuses the start**; the workspace is destroyed afterwards; and the environment re-checks the digest, so a run that wrote into the workspace is reported and a second run cannot see the first run's files. Model weight paths are read-only where the backend supports it, and policy **denies** the run where it does not. | `tests/test_run_environment.py` (whole file) |
+| I40 | **The agent learns nothing from a refusal.** The kill state, the lease TTL, the heartbeat and which tripwire fired are never in the agent's hands: every denial is the same shape and the same message, and every denial is timed into the same bucket, so a fast refusal and a slow refusal are indistinguishable. The reason goes to the operator's audit log, not to the agent. | `tests/test_information_hiding.py` (whole file, in particular `test_every_denial_reason_produces_the_same_response` and `test_two_different_reasons_take_the_same_time`) |
+| I41 | **Every plug point has the same contract.** A reusable conformance kit exists for each of the five plug points — backend, signal provider, heartbeat sink, kill actuator, sanitizer. A new implementation inherits the kit and must pass it, including the fail-closed behaviour when the plug-in is **missing**, **raises**, **hangs** or **returns garbage**. A plug point that hangs is bounded by its host. | `tests/kits.py` (the kits), `tests/test_conformance_kits.py` (the kits run against the shipped implementations: `TestSanitizerConformance`, `TestSignalProviderConformance`, `TestSinkConformance`, `TestActuatorConformance`, `TestBackendConformance`) |
+
+
 ## Containment levels
 
 ASL's containment claims are tiered. L0–L4 are the claimed levels; L5+ are
@@ -190,12 +252,14 @@ research tiers that are **NOT CLAIMED**. Every seam below is labeled
 | L1 | Mediated egress: every outbound request passes the capability-token-checked, allowlist-validated channel; no direct network. | Built / Tested (P1b) |
 | L2 | Kill paths: policy, lease, budget and human switches each halt a run through a fail-closed cascade. | Built / Tested (P1a/P1b) |
 | L3 | Measured attack surface: the cyber range scores scripted attacks (classes 1-16) from evidence, and the tripwire detects campaigns. | Built / Tested (P2/P2c/P3) |
-| L4 | Assurance foundations: versioned crypto, conformance vectors with a second verifier, the run state machine, backend assurance classes verified by active probes, and a signed run-assurance manifest. | Built / Tested (P2.5a) |
-| L5+ | Research tiers (verified-kernel / hardware isolation, formal proof of the TCB, real-model adversarial resilience). | **NOT CLAIMED** — interface only, no implementation, no test |
+| L4 | Assurance foundations: versioned crypto, conformance vectors with a second verifier, the run state machine, backend assurance classes verified by active probes, a signed run-assurance manifest, one output channel with no covert channel, signed tighten-only risk signals, a fixed-size heartbeat with a standalone watchdog, a stateless hash-verified run environment, uniform refusals, and conformance kits for every plug point. | Built / Tested (P2.5a, P2.5b) |
+| L5+ | Research tiers (verified-kernel / hardware isolation, formal proof of the TCB, real-model adversarial resilience, a hardware kill actuator, a hardware heartbeat sink). | **NOT CLAIMED** — interface only, no implementation, no test |
 
 **Every seam in ASL is labeled "interface only" until a passing test backs it.** A
 seam that has no passing test is UNTESTED and must not be treated as a guarantee.
 The trusted core (`asl/core`) is the only component held to the 3,000-line
 stdlib-only boundary; everything outside it is untrusted and is validated by
 evidence, not by assertion.
+
+
 

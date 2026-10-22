@@ -73,6 +73,28 @@ from asl.core.lifecycle import (
     is_absorbing,
     is_terminal,
 )
+from asl.core.heartbeat import (
+    HEARTBEAT_FRAME_SIZE,
+    HEARTBEAT_MAGIC,
+    HEARTBEAT_VERSION,
+    HeartbeatError,
+    HeartbeatFrame,
+    HeartbeatSink,
+    KillActuator,
+    build_frame,
+    check_counter,
+    parse_frame,
+)
+from asl.core.signals import (
+    SIGNAL_FIELDS,
+    SIGNAL_VERSION,
+    CombineResult,
+    RiskSignal,
+    Severity,
+    SignalAuthority,
+    SignalCombiner,
+    SignalError,
+)
 from asl.core.tokens import (
     CapabilityToken,
     ClockRollbackError,
@@ -163,4 +185,24 @@ __all__ = [
     "transition",
     "is_absorbing",
     "is_terminal",
+    # risk signals
+    "Severity",
+    "RiskSignal",
+    "SignalAuthority",
+    "SignalCombiner",
+    "SignalError",
+    "CombineResult",
+    "SIGNAL_VERSION",
+    "SIGNAL_FIELDS",
+    # heartbeat and kill actuator seams
+    "HEARTBEAT_FRAME_SIZE",
+    "HEARTBEAT_MAGIC",
+    "HEARTBEAT_VERSION",
+    "HeartbeatFrame",
+    "HeartbeatSink",
+    "HeartbeatError",
+    "KillActuator",
+    "build_frame",
+    "parse_frame",
+    "check_counter",
 ]

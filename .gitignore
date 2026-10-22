@@ -102,3 +102,7 @@ core_signing.key
 secrets.json
 credentials.json
 .env.*
+
+# The attacker's own simulator: a local, untracked scratch file. It is not part
+# of the safety layer and must never be committed.
+attacker_sim.py

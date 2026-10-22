@@ -22,6 +22,11 @@ from dataclasses import dataclass, field
 from enum import IntEnum
 from typing import Optional
 
+from asl.bounded import BoundedCallTimeout, call_with_timeout
+
+#: How long a probe may take before the property is treated as unproven.
+DEFAULT_PROBE_TIMEOUT = 2.0
+
 
 class BackendClass(IntEnum):
     """Assurance class, ordered weakest -> strongest."""
@@ -140,6 +145,8 @@ class VerifiedBackend:
 def verify_backend(
     declared: BackendClass,
     probes: Optional[list[tuple[ProbeTarget, str]]] = None,
+    *,
+    probe_timeout: float = DEFAULT_PROBE_TIMEOUT,
 ) -> VerifiedBackend:
     """Actively probe a backend's declared properties against fake targets.
 
@@ -147,6 +154,9 @@ def verify_backend(
     its target means the property does not hold, so that property is removed
     from the verified set and, if enough critical properties fail, the backend
     is downgraded.
+
+    A probe that raises or hangs counts as a failed probe: the property is
+    not proven, so it is not verified. Fail closed.
 
     B4 (reserved) is always denied: there is no implemented probe for it.
     """
@@ -169,7 +179,12 @@ def verify_backend(
         if prop not in claimed:
             # A probe for a property the backend never claimed: ignore.
             continue
-        reached = target.attempt()
+        try:
+            reached = call_with_timeout(target.attempt, probe_timeout)
+        except BoundedCallTimeout:
+            reached = True      # a probe that never answered proves nothing
+        except Exception:
+            reached = True      # a probe that raised proves nothing either
         if reached:
             # The property was claimed but the probe reached the target: the
             # property does not hold. Fail closed: drop it.
