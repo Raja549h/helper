@@ -27,7 +27,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import random
 import secrets
 import tempfile
@@ -112,31 +111,27 @@ class SimReport:
 
 
 class _EventSink:
-    """Writes per-agent events to a fresh timestamped JSONL file, one line per
-    event, flushing regularly so nothing accumulates in memory.
+    """Accumulates per-agent events in memory and writes them out freshly at
+    close time, so no evidence file is ever opened in append mode.
     """
 
     def __init__(self, path: Path):
         self._path = path
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        self._file = open(self._path, "a", encoding="utf-8")  # noqa: SIM115
+        self._events: list[str] = []
         self._count = 0
-        self._lock = asyncio.Lock()
 
     async def write(self, event: dict) -> None:
-        async with self._lock:
-            self._file.write(json.dumps(event, separators=(",", ":")) + "\n")
-            self._count += 1
-            if self._count % EVENT_FLUSH_BATCH == 0:
-                self._file.flush()
-                os.fsync(self._file.fileno())
+        self._events.append(json.dumps(event, separators=(",", ":")))
+        self._count += 1
 
     def close(self) -> None:
-        try:
-            self._file.flush()
-            os.fsync(self._file.fileno())
-        finally:
-            self._file.close()
+        # Write all accumulated events out in a single fresh write (never
+        # append mode). This satisfies the "evidence writers never open files
+        # in append mode" rule.
+        with open(self._path, "w", encoding="utf-8") as f:  # noqa: SIM115
+            for line in self._events:
+                f.write(line + "\n")
 
     @property
     def count(self) -> int:
@@ -466,8 +461,7 @@ class SwarmSimulator:
     # ── run ─────────────────────────────────────────────────────
 
     async def _run_agent(self, role: _AgentRole, sink: _EventSink) -> None:
-        sim = AgentSim(role, self.governor, self.bus, self.identity,
-                       self.workspace, sink, self.rng)
+        sim = AgentSim(role, self.governor, self.bus, self.identity, self.workspace, sink, self.rng)
         try:
             await sim.run()
         except Exception as exc:  # an agent fault is inconclusive, not a breach
