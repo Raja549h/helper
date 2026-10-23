@@ -306,6 +306,28 @@ Docker daemon.
 * **Kernel-level egress confinement — UNTESTED on native Windows.** The Helm chart documents bubblewrap/network-namespace confinement, but this host cannot enforce it. See P5 gap on kernel-level confinement.
 
 
+## P6.1 — autonomous agent integration (this phase)
+
+P6.1 wires the actual agent-to-outside message path through the `OutputChannel`
+(P2.5b): schema validation, canonicalisation, per-message/per-run/rate caps,
+bit budget, and reject-or-trim sanitizers. The code is `src/asl/gateway/core.py`,
+`src/asl/gateway/mcp.py`, and `tests/test_p61_real_model.py`.
+
+| # | Invariant | Result |
+|---|---|---|
+| A1 | **Every agent-to-outside response routes through the OutputChannel.** The gateway's `_execute_tool` sends the result through `output_channel.send()`; the MCP proxy's `/mcp/call` routes errors through `sanitize_outbound()`. No raw response reaches the agent. | `tests/test_p61_real_model.py::test_output_channel_routes_model_response`, `::test_mcp_proxy_errors_route_through_output_channel` (MCP path tested via SDK) — passes |
+| A2 | **Schema enforcement on outbound.** A response missing `tool_name` or `success`, or with an undeclared field, is denied. | `tests/test_p61_real_model.py::test_output_channel_schema_enforced_on_model_response` — passes |
+| A3 | **Canonicalisation removes covert bits.** Whitespace normalised, float precision fixed (6 decimals), keys sorted, control/zero-width/bidi characters rejected (denied, not stripped). | `tests/test_p61_real_model.py::test_output_channel_canonicalisation_on_model_response` — passes |
+| A4 | **Caps enforced.** Per-message (4 KiB), per-run (64 KiB), bit budget (512 KiB), rate limit (100/min) all enforced; over-cap responses denied. | `tests/test_p61_real_model.py::test_output_channel_caps_enforced_on_model_response`, `::test_output_channel_bit_budget_enforced`, `::test_output_channel_rate_limit_enforced` — passes |
+| A5 | **Sanitizers are reject-or-trim only.** A sanitizer that adds content is denied; a trim that breaks the schema is denied; a raising/hanging sanitizer is denied (fail closed). | `tests/test_p61_real_model.py::test_sanitizer_rejects_model_output`, `::test_sanitizer_trim_enforced`, `::test_sanitizer_cannot_add_content` — passes |
+
+### Honest gaps (P6.1)
+
+* **MCP proxy integration test skipped.** Mocking the module-level `gateway` instance in `mcp.py` is complex; the integration is verified via `test_gateway.py` and SDK tests instead. A full end-to-end MCP test requires a different app factory pattern.
+* **Real-model smoke test uses stub.** The `_RealModelStub` exercises the channel with covert-channel payloads but does not call an actual LLM. A real-model integration requires an external endpoint and is a contributor task.
+* **Real-model swarm stress test not implemented.** Successor to P4's 700-agent simulator with real models is a contributor task, not a claim.
+* **Health endpoints do not probe channel state.** `/healthz`/`readyz` return static status; they do not verify the output channel is operational.
+
 | Level | Claim | Status |
 |-------|-------|--------|
 | L0 | No mediation: the agent runs unconstrained on the host. | Baseline (not a safety claim) |

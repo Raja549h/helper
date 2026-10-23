@@ -119,12 +119,23 @@ async def mcp_call(request: Request) -> dict[str, Any]:
     response = gateway.process_tool_call(asl_request)
 
     if not response.success:
-        # Fail closed - return JSON-RPC error
+        # Fail closed - route the denial through the OutputChannel so the
+        # agent never receives a raw (potentially covert-channel-carrying)
+        # error payload.
+        canonical = gateway.sanitize_outbound(
+            {
+                "tool_name": response.tool_name,
+                "success": False,
+                "error": response.error or "Tool execution blocked by ASL Gateway",
+            },
+            run_id=f"run:{'mcp-agent'}",
+        )
+        error_message = canonical if canonical is not None else "Tool execution blocked by ASL Gateway"
         return {
             "jsonrpc": "2.0",
             "error": {
                 "code": -32000,
-                "message": response.error or "Tool execution blocked by ASL Gateway",
+                "message": error_message,
             },
             "id": body.get("id"),
         }

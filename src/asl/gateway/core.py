@@ -7,6 +7,7 @@ from asl.approval.queue import ApprovalManager
 from asl.config import get_config
 from asl.exceptions import ApprovalRequiredError, KillSwitchError, PolicyViolationError
 from asl.models import ToolCallRequest, ToolCallResponse
+from asl.output import OutputChannel, OutputDenied, Schema
 from asl.policy.engine import PolicyEngine
 from asl.policy.models import ActionType
 from asl.risk.scorer import RiskScorer
@@ -34,6 +35,7 @@ class Gateway:
         circuit_breaker: CircuitBreaker | None = None,
         vault_manager: VaultManager | None = None,
         risk_scorer: RiskScorer | None = None,
+        output_channel: OutputChannel | None = None,
     ):
         config = get_config()
         self.config = config
@@ -109,6 +111,33 @@ class Gateway:
             "admin_18": _hash("admin-token"),
             "admin_19": _hash("admin-token"),
         }
+
+        # ── Output channel: every agent-to-outside message passes through it ──
+        # The schema declares the shape of a tool result that may be sent back
+        # to the agent. Anything that does not conform is denied (fail closed).
+        self.output_channel = output_channel or OutputChannel(
+            Schema(
+                {
+                    "type": "object",
+                    "properties": {
+                        "tool_name": {"type": "string", "maxLength": 256},
+                        "success": {"type": "boolean"},
+                        "result": {
+                            "type": "string",
+                            "maxLength": 4096,
+                        },
+                        "error": {"type": "string", "maxLength": 512},
+                    },
+                    "required": ["tool_name", "success"],
+                    "additionalProperties": False,
+                }
+            ),
+            max_message_bytes=4096,
+            max_run_bytes=65536,
+            max_run_bits=524288,
+            rate_max_messages=100,
+            rate_window_seconds=60.0,
+        )
 
     def process_tool_call(self, request: ToolCallRequest) -> ToolCallResponse:
         """
@@ -241,7 +270,31 @@ class Gateway:
         # Post-execution 2: Redact secrets from result
         safe_result = self.redactor.redact(safe_result)
 
-        return ToolCallResponse(success=True, tool_name=request.tool_name, result=safe_result)
+        # ── Route the agent-to-outside result through the OutputChannel ──
+        # Every message going back to the agent must be schema-validated,
+        # canonicalised, rate-capped and bit-budgeted. Fail closed: if the
+        # result cannot cross the channel, the agent gets a denial, not a
+        # raw (potentially covert-channel-carrying) payload.
+        message = {
+            "tool_name": request.tool_name,
+            "success": True,
+            "result": str(safe_result),
+        }
+        try:
+            channel_result = self.output_channel.send(message, run_id=f"run:{request.agent_id}")
+        except OutputDenied as exc:
+            # The result may not cross the boundary: deny the tool call.
+            return ToolCallResponse(
+                success=False,
+                tool_name=request.tool_name,
+                error=f"result blocked by output channel: {exc}",
+            )
+
+        return ToolCallResponse(
+            success=True,
+            tool_name=request.tool_name,
+            result=channel_result.canonical,
+        )
 
     def _handle_approval(self, request: ToolCallRequest, reason: str) -> ToolCallResponse:
         # Queue it up
@@ -289,3 +342,16 @@ class Gateway:
         self.approval_manager.expire(req_id)
         logger.warning(f"Request {req_id} timed out.")
         raise PolicyViolationError("Action timed out waiting for human approval.")
+
+    def sanitize_outbound(self, message: dict, run_id: str) -> str | None:
+        """Route an arbitrary outbound message through the OutputChannel.
+
+        Returns the canonical text if the message may cross the boundary, or
+        ``None`` if it is denied. Used by the MCP layer to ensure every
+        agent-to-outside message passes the channel.
+        """
+        try:
+            result = self.output_channel.send(message, run_id=run_id)
+            return result.canonical
+        except OutputDenied:
+            return None
