@@ -1,0 +1,156 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test-linux:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+    - name: Install system dependencies (Linux sandbox)
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y bubblewrap
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -e ".[dev,vault]" pytest-json-report hypothesis
+    - name: Run Tests (skip policy)
+      run: |
+        pytest tests/ -q -p no:cacheprovider
+    - name: Check skip policy (every skip must say why; must-run tests never skip)
+      run: python scripts/check_skip_policy.py
+
+  static-analysis:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+    - name: Install lint tools
+      run: pip install ruff bandit
+    - name: Ruff lint
+      run: python -m ruff check . --select E9,F,B
+    - name: Bandit security scan
+      run: python -m bandit -ii -q -r src/asl/ tests/
+    - name: Vendored semgrep scan
+      run: |
+        pip install semgrep
+        semgrep --config ci/semgrep/asl.yml --error src/asl/
+    - name: Gitleaks detect
+      uses: gitleaks/gitleaks-action@v2
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
+        GITLEAKS_CONFIG: .gitleaks.toml
+
+  test-windows:
+    runs-on: windows-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -e ".[dev,vault]"
+    - name: Run Tests
+      run: pytest tests/ -q -p no:cacheprovider
+    - name: Check skip policy (every skip must say why; must-run tests never skip)
+      run: python scripts/check_skip_policy.py
+
+  offline-supply-chain:
+    name: Offline install + 450 MB RAM gate
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+
+    - name: Locks must reproduce offline
+      run: python scripts/check_locks.py
+
+    - name: Build hash-verified wheelhouse
+      run: bash scripts/build_wheelhouse.sh --linux
+
+    - name: Tamper check - a modified wheel must be rejected
+      run: |
+        set -euo pipefail
+        target=$(ls wheelhouse-linux/annotated_doc-*-py3-none-any.whl | head -1)
+        printf 'X' >> "$target"
+        set +e
+        out=$(pip install --no-index --no-deps --require-hashes \
+              --find-links wheelhouse-linux -r requirements/requirements.txt \
+              -t /tmp/tamper_site 2>&1)
+        code=$?
+        set -e
+        echo "$out"
+        if [ "$code" -eq 0 ]; then
+          echo "::error::pip accepted a wheel whose bytes no longer match the lock"
+          exit 1
+        fi
+        echo "$out" | grep -qi "hash" \
+          || { echo "::error::install failed, but not on hash verification - the check proved nothing"; exit 1; }
+        echo "OK: tampered wheel refused on its sha256 (fail closed)"
+
+    - name: Restore wheelhouse and install offline
+      run: |
+        rm -rf wheelhouse-linux
+        bash scripts/build_wheelhouse.sh --linux
+        bash scripts/install_offline.sh --optional
+
+    - name: Run the suite under the RAM gate
+      env:
+        ASL_RAM_GATE_MB: 450
+        PYTHONPATH: src
+      run: python run_tests.py
+
+    - name: Upload RAM gate evidence
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: ram-gate-linux
+        path: evidence/ram_gate_session.json
+
+  iac-validation:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+    - name: Install Terraform
+      uses: hashicorp/setup-terraform@v2
+    - name: Terraform format check
+      run: terraform fmt -check
+      working-directory: eval-containment/terraform
+    - name: Terraform validate
+      run: terraform init -backend=false && terraform validate
+      working-directory: eval-containment/terraform
+    - name: Set up Python test deps
+      run: pip install pyyaml
+    - name: IaC hardening check (no network)
+      run: python -m pytest tests/test_iac_manifests.py -q -p no:cacheprovider
+    - name: Checkov scan
+      uses: bridgecrewio/checkov-action@master
+      with:
+        directory: eval-containment/
+        framework: terraform,kubernetes
+        config-file: .checkov.yaml
