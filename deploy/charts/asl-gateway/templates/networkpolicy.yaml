@@ -1,18 +1,27 @@
 {{- if .Values.network.strictNetworkPolicy }}
+# ── Baseline: default deny all ingress and egress to every pod ──
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: {{ .Release.Name }}-default-deny
+  labels:
+    app: asl-gateway
+    release: {{ .Release.Name }}
 spec:
   podSelector: {}
   policyTypes:
   - Ingress
   - Egress
 ---
+# ── Gateway: allow inbound HTTP on the gateway port only ──
+{{- if .Values.network.strictEgressPolicy }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: {{ .Release.Name }}-gateway-allow
+  name: {{ .Release.Name }}-gateway-ingress
+  labels:
+    app: asl-gateway
+    release: {{ .Release.Name }}
 spec:
   podSelector:
     matchLabels:
@@ -23,20 +32,48 @@ spec:
   ingress:
   - ports:
     - protocol: TCP
-      port: 8000
+      port: {{ .Values.network.gatewayPort }}
   egress:
+  # DNS is required for upstream resolution performed by the mediated gateway.
   - ports:
     - protocol: UDP
-      port: 53 # DNS
+      port: 53
     - protocol: TCP
       port: 53
+  # All other outbound traffic must go through the egress gateway / service mesh.
+  # No direct pod-to-external egress is permitted.
   {{- if .Values.network.useEgressGateway }}
   - to:
     - namespaceSelector:
         matchLabels:
-          name: istio-system # Example egress gateway namespace
+          name: istio-system
     ports:
     - protocol: TCP
       port: 443
   {{- end }}
+{{- else }}
+# Non-strict mode: allow outbound HTTPS and DNS (less secure, not recommended for production).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-gateway-egress
+  labels:
+    app: asl-gateway
+    release: {{ .Release.Name }}
+spec:
+  podSelector:
+    matchLabels:
+      app: asl-gateway
+  policyTypes:
+  - Egress
+  egress:
+  - ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53
+  - ports:
+    - protocol: TCP
+      port: 443
+{{- end }}
 {{- end }}

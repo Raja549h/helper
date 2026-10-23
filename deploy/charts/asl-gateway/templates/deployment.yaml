@@ -1,7 +1,29 @@
+{{- if .Values.probes.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-gateway
+  labels:
+    app: asl-gateway
+    release: {{ .Release.Name }}
+spec:
+  type: ClusterIP
+  selector:
+    app: asl-gateway
+  ports:
+    - name: http
+      protocol: TCP
+      port: 80
+      targetPort: {{ .Values.network.gatewayPort }}
+---
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ .Release.Name }}-gateway
+  labels:
+    app: asl-gateway
+    release: {{ .Release.Name }}
 spec:
   replicas: {{ .Values.replicaCount }}
   selector:
@@ -11,6 +33,7 @@ spec:
     metadata:
       labels:
         app: asl-gateway
+        release: {{ .Release.Name }}
     spec:
       {{- if .Values.isolation.useGvisor }}
       runtimeClassName: {{ .Values.isolation.runtimeClassName }}
@@ -18,29 +41,72 @@ spec:
       serviceAccountName: {{ .Release.Name }}-sa
       automountServiceAccountToken: {{ .Values.serviceAccount.automount }}
       securityContext:
-        runAsNonRoot: true
+        runAsNonRoot: {{ .Values.securityContext.runAsNonRoot }}
+        runAsUser: {{ .Values.securityContext.runAsUser }}
+        runAsGroup: {{ .Values.securityContext.runAsGroup }}
+        fsGroup: {{ .Values.securityContext.fsGroup }}
         seccompProfile:
-          type: RuntimeDefault
+          type: {{ .Values.securityContext.seccompProfile.type }}
       containers:
         - name: gateway
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
-            - containerPort: 8000
+            - containerPort: {{ .Values.network.gatewayPort }}
+              name: http
+              protocol: TCP
           securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: {{ .Values.containerSecurityContext.allowPrivilegeEscalation }}
+            readOnlyRootFilesystem: {{ .Values.containerSecurityContext.readOnlyRootFilesystem }}
             capabilities:
-              drop: ["ALL"]
+              drop: {{ .Values.containerSecurityContext.capabilities.drop }}
+          env:
+            - name: ASL_STATE_DIR
+              value: {{ .Values.state.mountPath | quote }}
+            - name: ASL_HOST
+              value: "0.0.0.0"
+            - name: ASL_PORT
+              value: "{{ .Values.network.gatewayPort | quote }}"
+            - name: ASL_LOG_LEVEL
+              value: "INFO"
+          resources:
+            limits:
+              cpu: {{ .Values.resources.limits.cpu }}
+              memory: {{ .Values.resources.limits.memory }}
+            requests:
+              cpu: {{ .Values.resources.requests.cpu }}
+              memory: {{ .Values.resources.requests.memory }}
+          {{- if .Values.probes.enabled }}
+          livenessProbe:
+            httpGet:
+              path: {{ .Values.probes.liveness.path }}
+              port: {{ .Values.probes.liveness.port }}
+            initialDelaySeconds: {{ .Values.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.probes.liveness.periodSeconds }}
+            timeoutSeconds: {{ .Values.probes.liveness.timeoutSeconds }}
+          readinessProbe:
+            httpGet:
+              path: {{ .Values.probes.readiness.path }}
+              port: {{ .Values.probes.readiness.port }}
+            initialDelaySeconds: {{ .Values.probes.readiness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.probes.readiness.periodSeconds }}
+            timeoutSeconds: {{ .Values.probes.readiness.timeoutSeconds }}
+          {{- end }}
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            - name: state
+              mountPath: {{ .Values.state.mountPath }}
             - name: token-vol
               mountPath: /var/run/secrets/kubernetes.io/serviceaccount
               readOnly: true
       volumes:
         - name: tmp
           emptyDir: {}
+        - name: state
+          persistentVolumeClaim:
+            claimName: {{ .Values.state.existingVolumeClaim }}
+            readOnly: false
         - name: token-vol
           projected:
             sources:

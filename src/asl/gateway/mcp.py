@@ -138,3 +138,15 @@ async def mcp_call(request: Request) -> dict[str, Any]:
         },
         "id": body.get("id"),
     }
+
+
+@app.get("/healthz")
+async def healthz() -> dict[str, str]:
+    """Liveness probe: the gateway process is alive."""
+    return {"status": "alive"}
+
+
+@app.get("/readyz")
+async def readyz() -> dict[str, str]:
+    """Readiness probe: the gateway is ready to serve traffic."""
+    return {"status": "ready"}

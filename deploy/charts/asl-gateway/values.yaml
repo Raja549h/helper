@@ -3,21 +3,74 @@ replicaCount: 2
 image:
   repository: my-registry/asl-gateway
   pullPolicy: IfNotPresent
-  tag: "latest"
+  tag: "0.1.0"
+  # The final image stage is distroless and runs as user 65532:65532.
+  # The container must be started with --read-only and a writable state volume
+  # mounted at ASL_STATE_DIR (default /var/lib/asl).
 
 isolation:
   # Enable gVisor RuntimeClass for the agent sandboxes (requires gVisor installed on nodes)
   useGvisor: true
   runtimeClassName: "gvisor"
-  
+
 network:
-  # Default deny all ingress/egress
+  # Default deny all ingress/egress — every egress must be explicitly allowed.
   strictNetworkPolicy: true
-  # Set up egress gateway routing
+  # All outbound traffic must route through the mediated ASL gateway. No direct
+  # pod-to-external egress is permitted.
+  strictEgressPolicy: true
+  # Set up egress gateway routing (service mesh / bubblewrap where available)
   useEgressGateway: true
   allowedEgressCidrs: []
+  # The gateway listens on this port inside the container.
+  gatewayPort: 8000
 
 serviceAccount:
   create: true
   # Short-lived workload credentials instead of standing secrets
   automount: false
+
+resources:
+  limits:
+    cpu: 500m
+    memory: 256Mi
+  requests:
+    cpu: 100m
+    memory: 128Mi
+
+securityContext:
+  # Pod-level: run as non-root, no privilege escalation, drop all capabilities.
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+  # No writable root filesystem; state must be mounted at ASL_STATE_DIR.
+
+probes:
+  enabled: true
+  liveness:
+    path: /healthz
+    port: 8000
+    initialDelaySeconds: 10
+    periodSeconds: 10
+    timeoutSeconds: 3
+  readiness:
+    path: /readyz
+    port: 8000
+    initialDelaySeconds: 5
+    periodSeconds: 5
+    timeoutSeconds: 3
+
+state:
+  # The state directory (audit log, signing key, kill switch DB) must be
+  # mounted from an off-box or node-local volume. It is never baked into the image.
+  mountPath: /var/lib/asl
+  existingVolumeClaim: asl-gateway-state

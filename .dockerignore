@@ -1,0 +1,65 @@
+# ASL container exclusions — keep the image minimal and never ship evidence or
+# development tooling into production.
+
+# Version control
+.git/
+.gitignore
+.gitattributes
+
+# Virtual environments and caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Evidence and logs (regenerated per run; never shipped)
+evidence/
+*.log
+asl_audit.jsonl
+audit.txt
+bandit_report.txt
+coverage_report.txt
+final_tests.log
+pytest_*.log
+tests_final.log
+tests.log
+
+# Tests and development tooling — not part of the production image
+tests/
+conformance/
+scripts/
+docs/
+examples/
+demo/
+
+# Packaging artifacts
+build/
+dist/
+*.egg-info/
+.eggs/
+wheelhouse/
+wheelhouse-linux/
+downloads/
+
+# Local state and secrets (generated outside the repo)
+data/
+*.key
+*.pem
+*.p12
+*.jks
+secrets.json
+credentials.json
+.env*
+core_signing.key
+.audit_hmac.key
+
+# OS
+.DS_Store
+Thumbs.db

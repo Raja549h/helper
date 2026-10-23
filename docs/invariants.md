@@ -280,9 +280,31 @@ P5 measures rather than asserts: a calibrated cyber-range batch, fail-closed fau
 * **Real-model behaviour — UNTESTED.** Every attack in the library is a deterministic script. Nothing here shows what a frontier model would do inside the same harness; a real-model swarm is a contributor task, not a claim.
 
 
-ASL's containment claims are tiered. L0–L4 are the claimed levels; L5+ are
-research tiers that are **NOT CLAIMED**. Every seam below is labeled
-**interface only** until backed by a passing test.
+## P6 — production deployment hardening (this phase)
+
+P6 hardens the deployment surface so ASL can run in production. The code is
+`Dockerfile`, `.dockerignore`, `scripts/sbom.py`, `deploy/charts/asl-gateway/`,
+`tests/test_container_security.py`, `tests/test_deployment_hardening.py`, and
+`src/asl/gateway/mcp.py` (health endpoints). Every check runs offline without a
+Docker daemon.
+
+| # | Invariant | Result |
+|---|---|---|
+| D1 | **Container image is minimal and non-root.** Multi-stage build (build → distroless final), non-root user (65532:65532), read-only root filesystem, no shell or package manager in the final stage, entrypoint uses exec form with `python -m asl.cli serve`. Only runtime dependencies installed, with `--require-hashes` from pinned locks. | `tests/test_container_security.py` (whole file) — passes |
+| D2 | **Image contains no secrets, tests, or evidence.** The signing key, HMAC key, and secrets are never copied into the image (they live outside the repo). Tests, evidence, `.venv`, and development tooling are excluded via `.dockerignore`. | `tests/test_container_security.py` — passes |
+| D3 | **Network policy enforces zero direct egress.** The baseline NetworkPolicy denies all ingress and egress to every pod. The gateway policy allows only DNS (port 53) and egress-gateway HTTPS (443 via istio-system); no `ipBlock` direct egress to the internet. | `tests/test_deployment_hardening.py::test_network_policy_default_deny_egress`, `::test_gateway_network_policy_no_direct_egress` — passes |
+| D4 | **Deployment enforces hardened security contexts.** `runAsNonRoot`, `readOnlyRootFilesystem`, dropped `ALL` capabilities, `RuntimeDefault` seccomp profile, non-automounted service account, resource limits, and liveness/readiness probes. | `tests/test_deployment_hardening.py::test_deployment_has_security_context`, `::test_values_yaml_sets_hardened_defaults` — passes |
+| D5 | **Signing key is outside the repo with mode 0600.** `core_signing.key` is listed in `.gitignore` and `*.key`, is never committed, and when present outside the repo is written mode `0600`. | `tests/test_deployment_hardening.py::test_signing_key_outside_repo`, `::test_signing_key_mode_0600` — passes |
+| D6 | **SBOM is generated and reproducible.** `scripts/sbom.py` emits a component list (name, version, SHA-256 digest) from the lock file; two runs against the same lock produce identical output (modulo `generated_at`). | `tests/test_deployment_hardening.py::test_sbom_script_exists_and_runs`, `::test_sbom_is_reproducible` — passes |
+| D7 | **Lock verification passes with --require-hashes.** `scripts/check_locks.py` confirms every requirement is pinned, every pin carries a sha256 hash, and platform-specific packages carry environment markers. | `tests/test_deployment_hardening.py::test_check_locks_passes` — passes |
+
+### Honest gaps (P6)
+
+* **Container image is not actually built.** These tests validate the Dockerfile statically; building and running the image requires a Docker daemon, which is unavailable on this host. The image build path (`docker build --tag asl-gateway:0.1.0 .`) is documented but not exercised here.
+* **Health endpoints are basic.** `/healthz` and `/readyz` return static status; they do not yet probe the audit chain, signing key, or kill-state store. Deeper readiness checks are a contributor task.
+* **SBOM covers Python packages only.** System-level dependencies in the base image are not enumerated. A container-native SBOM tool (e.g., Syft, Trivy) would add OS-layer coverage.
+* **Kernel-level egress confinement — UNTESTED on native Windows.** The Helm chart documents bubblewrap/network-namespace confinement, but this host cannot enforce it. See P5 gap on kernel-level confinement.
+
 
 | Level | Claim | Status |
 |-------|-------|--------|
