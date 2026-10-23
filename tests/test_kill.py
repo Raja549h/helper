@@ -688,6 +688,33 @@ class TestFailClosed:
                 agent_id="agent-1", run_id="run-1", token_wire="x", request={"method": "GET"}  # noqa: S106 - test fixture token argument, not a real secret
             )
 
+    def test_a_gateway_killed_mid_request_denies_never_allows(self, tmp_path):
+        """The gateway is killed while a fetch is in flight: the mediator must
+        raise (deny), never return a successful response."""
+        authority, _ = make_authority(tmp_path)
+
+        def killed_fetcher(pinned, request):
+            # Simulate the gateway process dying in the middle of the fetch.
+            raise OSError("gateway process terminated mid-request")
+
+        mediator = MediatedEgress(
+            authority=authority,
+            allowlist=Allowlist([("pypi.example", 80)]),
+            resolver=lambda host, port: ["93.184.216.34"],
+            fetcher=killed_fetcher,
+        )
+        request = EgressRequest("GET", "http://pypi.example/pkg")
+        wire = authority.mint(
+            agent_id="agent-1",
+            run_id="run-1",
+            action=EGRESS_ACTION,
+            arguments=request.to_arguments(),
+        ).to_wire()
+        with pytest.raises(EgressError):
+            mediator.request(
+                agent_id="agent-1", run_id="run-1", token_wire=wire, request=request
+            )
+
     def test_a_detector_that_raises_is_treated_as_a_signal(self, tmp_path):
         authority, store = make_authority(tmp_path)
 

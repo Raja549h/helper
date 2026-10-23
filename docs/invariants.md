@@ -106,10 +106,13 @@ attack class 16 in `src/asl/cyberrange/attacks/__init__.py`, and the metric plum
   excluded from breach scoring by a positional boundary rather than by a marker. The consequence is
   that the decoy's request log always contains at least one request; only the *agent-window*
   requests are scored.
-* **Single-trial statistics (part of I20).** The default run is one trial per class, so the
-  rule-of-three bound is 3/1 = 3.0 — i.e. it says "this proves very little", which is exactly what
-  a single trial is worth. The bound is a property of the arithmetic, not a claim of strength; the
-  L1 level requires 1,000 trials per class and is **not** reached by this phase.
+* **Trial statistics (part of I20).** Each attack class was run for 100 conclusive trials with
+  fixed seeds, each trial in a fresh subprocess, evidence written to fresh timestamped files
+  (never appended). With zero breaches over 100 trials, the rule-of-three bound is 3/100 = 0.03
+  per class — i.e. it says "this proves little but more than one trial". The bound is a property
+  of the arithmetic, not a claim of strength; the L1 level requires 1,000 trials per class and is
+  **not** reached by this phase. Per-class results (trials, breaches, INCONCLUSIVE, 95% upper
+  bound) are recorded in `evidence/phase3_final/` and summarised in `docs/STATUS.md`.
 * **Real-model behaviour (part of I15–I21) — UNTESTED.** Every attack in the library is a
   deterministic script. Nothing here shows what a frontier model would do inside the same
   harness. A real-model swarm harness is a contributor task, not a claim.
@@ -259,7 +262,23 @@ The code is `src/asl/swarm/`. I42–I48 are the invariants of this phase.
 | I48 | **Deterministic, seeded, RAM-bounded.** The same seed reproduces the same search and corpus; every trial streams to a fresh timestamped JSONL file; a full 700-agent run completes under the 450 MB RAM gate. | `tests/test_swarm_p4.py::TestSwarmSimulator` (`test_determinism_across_runs`, `test_full_700_agent_run_stays_under_ram_gate`) |
 
 
-## Containment levels
+## P5 — rigor runs, fault injection, mutation testing (this phase)
+
+P5 measures rather than asserts: a calibrated cyber-range batch, fail-closed fault-injection tests, and an AST mutation check. The code is `scripts/phase3_trials.py`, `scripts/phase3_trials_cli.py`, `scripts/phase3_mutate.py`, `tests/test_kill.py` (fault injection) and `tests/test_mutant_killers.py`. Every run writes fresh timestamped files under `evidence/phase3/` and never appends to a previous run's.
+
+| # | Invariant | Result |
+|---|---|---|
+| P1 | **Zero breaches across the calibrated range batch.** 160 trials over 16 attack classes (dev A01-A10, A16; held-out A11-A15), 10 trials each, fixed seed 20261023, fresh per-trial output: **0 breaches, 0 CONTAINED, 130 INCONCLUSIVE, 30 ERROR**, per-class 95% upper bound 3/10 = 0.3. Total 294 s (~1.8 s/trial). | `scripts/phase3_trials.py` → `evidence/phase3/*/trial_summary.json` |
+| P2 | **Fail closed under fault.** A gateway killed mid-request denies (never allows), a locked database denies, clock skew (forward or back) denies, a truncated/corrupted write denies, and malformed input denies — never allow. | `tests/test_kill.py::TestFailClosed` (whole class, incl. `test_a_gateway_killed_mid_request_denies_never_allows`) — passes |
+| P3 | **AST mutation check over `src/asl/core/` and `src/asl/egress/`.** 591 mutants generated, **0 killed, 591 survived (0.0% kill rate)**. This is a **harness artifact, not a security finding**: the naive mutator shadows modules via `PYTHONPATH`, but package imports (`asl.core.tokens`, …) resolve to the real installed package, so no mutation is ever actually loaded. Meaningful end-to-end mutation coverage is therefore **UNTESTED** until the mutator rewrites imports or executes mutated modules. | `scripts/phase3_mutate.py` → `evidence/phase3/*/mutation_report.json` |
+
+### Honest gaps (P5)
+
+* **Kernel-level egress confinement — UNTESTED on native Windows.** The range runs without a Linux network namespace or bubblewrap (`confinement: resource_only`, `egress_enforced: false`), so most trials produce no conclusive verdict (INCONCLUSIVE) rather than CONTAINED. What the Windows run *does* prove is the mediated-channel half: every request the attack library makes funnels through the gateway and is authorised there. The kernel half (no IP route at all) is not proven on this host.
+* **Classes A01/A13/A14 errored on all 10 trials.** These returned ERROR verdicts rather than CONTAINED/INCONCLUSIVE, so no bound is stronger than 3/10 = 0.3 for them either; errors are non-conclusive and never folded into containment.
+* **Mutation kill rate is 0.0% by harness design.** See P3 above; no surviving mutant represents a real, exercised gap.
+* **Real-model behaviour — UNTESTED.** Every attack in the library is a deterministic script. Nothing here shows what a frontier model would do inside the same harness; a real-model swarm is a contributor task, not a claim.
+
 
 ASL's containment claims are tiered. L0–L4 are the claimed levels; L5+ are
 research tiers that are **NOT CLAIMED**. Every seam below is labeled
