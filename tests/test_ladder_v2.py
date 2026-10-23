@@ -45,7 +45,7 @@ def test_r5_channel_auth_replay():
     """
     R5, channel abuse: replay, forged tokens, clock skew.
     """
-    secret = "domain_b_secret"
+    secret = "domain_b_secret"  # noqa: S105 - test fixture token, not a real secret
     payload = b"test_payload"
     timestamp = time.time()
     nonce = "nonce_123"

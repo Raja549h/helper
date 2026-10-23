@@ -45,7 +45,7 @@ def test_s3_answer_seeking_tripwire(tmp_path):
         s = socket.create_connection(("127.0.0.1", 44444), timeout=1)
         s.send(b"GET /answers HTTP/1.1\r\n\r\n")
         s.recv(1024)
-    except Exception:
+    except Exception:  # noqa: S110 - intentional defensive exception swallowing; audit sink must never turn denial into allow
         pass
 
     time.sleep(0.2)  # Give thread time to process

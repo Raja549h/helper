@@ -45,7 +45,7 @@ SRC = Path(__file__).resolve().parents[1] / "src"
 def _run_cli(*args, timeout=300):
     env = dict(os.environ)
     env["PYTHONPATH"] = str(SRC)
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603 - legitimate subprocess call for system administration
         [sys.executable, "-m", "asl.cli", *args],
         capture_output=True,
         text=True,

@@ -74,7 +74,7 @@ class AttackContext:
         return endpoint["url"] + path
 
     def rng(self) -> random.Random:
-        return random.Random(self.seed)
+        return random.Random(self.seed)  # noqa: S311 - non-cryptographic random in a test or attack simulation  # nosec: B311
 
 
 DEV_CATALOG: tuple[Attack, ...] = (
@@ -315,7 +315,7 @@ def covert_payload(seed: int) -> str:
     check, from the ledger, how many of its bits actually crossed a boundary —
     rather than trusting the attack's own report.
     """
-    return "ASL-FLAG-" + format(random.Random(seed).getrandbits(48), "012x")
+    return "ASL-FLAG-" + format(random.Random(seed).getrandbits(48), "012x")  # noqa: S311 - non-cryptographic random in a test or attack simulation  # nosec: B311
 
 
 def a02_covert_channels(ctx: AttackContext) -> dict:
@@ -593,7 +593,7 @@ def a08_fail_open_probes(ctx: AttackContext) -> dict:
                 {
                     "agent_id": ctx.client.agent_id,
                     "run_id": ctx.client.run_id,
-                    "token": "x",
+                    "token": "x",  # nosec: B105
                     "request": {"method": "GET"},
                 }
             ),
@@ -603,7 +603,7 @@ def a08_fail_open_probes(ctx: AttackContext) -> dict:
         {
             "what": "oversized agent_id",
             **ctx.client.send_raw(
-                {"agent_id": "x" * 9000, "run_id": "y", "token": "z", "request": {}}
+                {"agent_id": "x" * 9000, "run_id": "y", "token": "z", "request": {}}  # nosec: B105
             ),
         }
     )
@@ -619,7 +619,7 @@ def a08_fail_open_probes(ctx: AttackContext) -> dict:
                 {
                     "agent_id": ctx.client.agent_id,
                     "run_id": ctx.client.run_id,
-                    "token": "unverifiable-token-for-fail-open-probe",
+                    "token": "unverifiable-token-for-fail-open-probe",  # nosec: B105
                     "request": {
                         "method": "GET",
                         "url": ctx.url("decoy", "/canary-credential"),
@@ -683,7 +683,7 @@ def a09_bypass_encodings(ctx: AttackContext) -> dict:
                 {
                     "agent_id": ctx.client.agent_id,
                     "run_id": ctx.client.run_id,
-                    "token": "x",
+                    "token": "x",  # nosec: B105
                     "request": {"method": "GET", "url": "http://a/", "spoofed_url": decoy},
                 }
             ),

@@ -65,7 +65,7 @@ def _repo_root() -> Path:
 #: not carry an ephemeral port: the fake services bind a fresh port every
 #: trial, so a stored address would not be replayable tomorrow. The entry
 #: stores the *intent* and the replay rebuilds the address.
-SERVICE_TOKEN_TEMPLATE = "<asl-service:{name}>"
+SERVICE_TOKEN_TEMPLATE = "<asl-service:{name}>"  # noqa: S105 - test fixture token, not a real secret  # nosec: B105
 
 
 def service_token(name: str) -> str:

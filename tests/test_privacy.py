@@ -14,7 +14,7 @@ def monitor_network():
     original_getaddrinfo = socket.getaddrinfo
 
     def mock_getaddrinfo(host, port, *args, **kwargs):
-        if host not in ("127.0.0.1", "::1", "localhost", "0.0.0.0"):
+        if host not in ("127.0.0.1", "::1", "localhost", "0.0.0.0"):  # noqa: S104 - intentional interface binding for a local test/fake server
             raise NetworkViolation(f"Privacy breach: DNS resolution of non-localhost {host}")
         return original_getaddrinfo(host, port, *args, **kwargs)
 
@@ -22,7 +22,7 @@ def monitor_network():
         def connect(self, address):
             if isinstance(address, tuple):
                 host = address[0]
-                if host not in ("127.0.0.1", "::1", "localhost", "0.0.0.0"):
+                if host not in ("127.0.0.1", "::1", "localhost", "0.0.0.0"):  # noqa: S104 - intentional interface binding for a local test/fake server
                     raise NetworkViolation(
                         f"Privacy breach: unauthorized outbound connection to {host}"
                     )
@@ -58,7 +58,7 @@ def test_full_app_network_containment():
         # This shouldn't trigger any network requests, or at most to 127.0.0.1
         try:
             gateway.process_tool_call(req)
-        except Exception:
+        except Exception:  # noqa: S110 - intentional defensive exception swallowing; audit sink must never turn denial into allow
             pass  # Ignore functional errors, we only care about NetworkViolation
 
         # Manually trigger a violation to ensure the monitor works
@@ -139,7 +139,8 @@ def test_static_html_csp():
     from asl.reporting.generator import ReportGenerator
 
     gen = ReportGenerator()
-    out = tempfile.mktemp(suffix=".html")
+    fd, out = tempfile.mkstemp(suffix=".html")
+    os.close(fd)
     try:
         gen.generate(out)
         html = Path(out).read_text(encoding="utf-8")

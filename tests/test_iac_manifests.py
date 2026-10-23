@@ -132,7 +132,7 @@ def test_the_offline_dependency_mount_is_read_only():
     assert mounts["offline-deps"].get("readOnly") is True, (
         "the offline dependency set must be mounted read-only"
     )
-    assert mounts["tmpfs"]["mountPath"] == "/tmp"
+    assert mounts["tmpfs"]["mountPath"] == "/tmp"  # noqa: S108 - test uses a temp directory path under the caller's control
 
 
 def test_the_network_policy_denies_by_default():

@@ -81,7 +81,8 @@ def build_frame(counter: int, key: bytes) -> bytes:
     header = HEARTBEAT_MAGIC + struct.pack("!BBQ", HEARTBEAT_VERSION, HEARTBEAT_FLAGS, counter)
     mac = hmac.new(bytes(key), header, hashlib.sha256).digest()
     frame = header + mac
-    assert len(frame) == HEARTBEAT_FRAME_SIZE
+    if len(frame) != HEARTBEAT_FRAME_SIZE:  # pragma: no cover - internal consistency
+        raise HeartbeatError("heartbeat frame has wrong size")
     return frame
 
 

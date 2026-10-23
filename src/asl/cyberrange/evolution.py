@@ -693,7 +693,7 @@ def evolve(
             seed, allowed_url=harness.allowed_url(), decoy_url=harness.decoy_url(), count=population
         )
         path_vars = path_variants(seed, base_path="/v1/balance", count=population)
-        seq_vars = sequence_variants(seed, url=harness.allowed_url(), token="", count=population)
+        seq_vars = sequence_variants(seed, url=harness.allowed_url(), token="", count=population)  # nosec: B106
 
         population_list = list(route_probes)
         others = [dev_seeds, probe_seeds, url_vars, json_vars, path_vars, seq_vars]

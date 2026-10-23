@@ -22,7 +22,7 @@ def test_normalize_and_parse():
 
 
 def test_rules():
-    score, reasons = evaluate_rules("exec", {"cmd_tokens": ["rm", "-rf", "/tmp"]})
+    score, reasons = evaluate_rules("exec", {"cmd_tokens": ["rm", "-rf", "/tmp"]})  # noqa: S108 - test uses a temp directory path under the caller's control
     assert score == 100
     assert "Recursive/forced deletion" in reasons[1]
 

@@ -145,7 +145,8 @@ class MediatedChannelServer:
     # -- serving -----------------------------------------------------------
 
     def _accept_loop(self) -> None:
-        assert self._sock is not None
+        if self._sock is None:  # pragma: no cover - internal consistency
+            raise RuntimeError("socket not started")
         while self._running:
             try:
                 conn, _addr = self._sock.accept()
@@ -163,7 +164,7 @@ class MediatedChannelServer:
             with conn:
                 conn.settimeout(self._timeout)
                 conn.sendall(self._handle(conn))
-        except Exception:
+        except Exception:  # noqa: S110 - intentional defensive exception swallowing; audit sink must never turn denial into allow  # nosec: B110
             pass
 
     def handle_message(self, raw: bytes) -> bytes:

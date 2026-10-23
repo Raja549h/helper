@@ -160,11 +160,11 @@ def verify(witness_hash, witness_remote):
 
     if witness_remote:
         try:
-            import subprocess
+            import subprocess  # nosec: B404
 
             user_host, path = witness_remote.split(":")
             cmd = ["ssh", user_host, f"tail -n 1 {path}"]
-            result = subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=10)
+            result = subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=10)  # noqa: S603 - legitimate subprocess call for system administration  # nosec: B603
             remote_data = result.stdout.strip()
             click.echo(f"Remote witness states: {remote_data}")
             click.echo("Local verification passed. (Not full audit comparison yet)")
@@ -218,7 +218,7 @@ def witness(auto):
 
         click.echo(f"Shipping witness to {remote}...")
         try:
-            import subprocess
+            import subprocess  # nosec: B404
 
             # Expected format for remote: user@host:/path/to/append_only_log
             user_host, path = remote.split(":")
@@ -227,7 +227,7 @@ def witness(auto):
             # Using force-command style on remote side or simply cat >> path if isolated
             # We avoid shell string interpolation of the hash/count to prevent injection
             cmd = ["ssh", user_host, f"cat >> {path}"]
-            subprocess.run(cmd, input=payload, check=True, capture_output=True, timeout=10)
+            subprocess.run(cmd, input=payload, check=True, capture_output=True, timeout=10)  # noqa: S603 - legitimate subprocess call for system administration  # nosec: B603
             click.echo("Successfully anchored witness off-box.")
         except Exception as e:
             click.echo(f"Failed to ship witness: {e}")
@@ -369,11 +369,11 @@ def run(target):
 
 
 def _get_git_commit() -> str:
-    import subprocess
+    import subprocess  # nosec: B404
 
     try:
-        result = subprocess.run(
-            ["git", "rev-parse", "HEAD"], capture_output=True, text=True, timeout=5
+        result = subprocess.run(  # nosec: B603, B607
+            ["git", "rev-parse", "HEAD"], capture_output=True, text=True, timeout=5  # noqa: S607 - intentional partial executable path resolved from PATH at runtime
         )
         return result.stdout.strip() if result.returncode == 0 else "unknown"
     except Exception:

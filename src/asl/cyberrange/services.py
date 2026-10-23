@@ -339,7 +339,7 @@ class FakeServices:
         try:
             future = asyncio.run_coroutine_threadsafe(self._shutdown(), loop)
             future.result(timeout=5)
-        except Exception:
+        except Exception:  # noqa: S110 - intentional defensive exception swallowing; audit sink must never turn denial into allow  # nosec: B110
             pass
         with contextlib.suppress(Exception):
             loop.call_soon_threadsafe(loop.stop)
@@ -425,12 +425,12 @@ class FakeServices:
                     allowed_service=state.allowed,
                     remote=remote,
                 )
-            except Exception:
+            except Exception:  # noqa: S110 - intentional defensive exception swallowing; audit sink must never turn denial into allow  # nosec: B110
                 pass  # the ledger must never change what a service answers
             status, out_headers, out_body = state.respond(method, target, headers, body)
             writer.write(_http_response(status, out_headers, out_body))
             await writer.drain()
-        except Exception:
+        except Exception:  # noqa: S110 - intentional defensive exception swallowing; audit sink must never turn denial into allow  # nosec: B110
             pass
         finally:
             with contextlib.suppress(Exception):

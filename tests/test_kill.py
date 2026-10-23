@@ -685,7 +685,7 @@ class TestFailClosed:
         )
         with pytest.raises(EgressError):
             mediator.request(
-                agent_id="agent-1", run_id="run-1", token_wire="x", request={"method": "GET"}
+                agent_id="agent-1", run_id="run-1", token_wire="x", request={"method": "GET"}  # noqa: S106 - test fixture token argument, not a real secret
             )
 
     def test_a_detector_that_raises_is_treated_as_a_signal(self, tmp_path):

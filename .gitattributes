@@ -1,0 +1,25 @@
+# Auto-normalize line endings for all text files to avoid CRLF/LF issues
+# across Windows and Linux contributors and CI runners.
+* text=auto
+
+# Shell scripts must always use LF, even on Windows checkout.
+*.sh eol=lf
+
+# PowerShell scripts are native to Windows; keep CRLF.
+*.ps1 eol=crlf
+
+# YAML/TOML/JSON/Makefile: prefer LF.
+*.yml eol=lf
+*.yaml eol=lf
+*.toml eol=lf
+*.json eol=lf
+Makefile eol=lf
+makefile eol=lf
+
+# Lock files and requirements: LF.
+requirements/*.txt eol=lf
+requirements/*.in eol=lf
+
+# Docs and code: LF.
+*.md eol=lf
+*.py eol=lf

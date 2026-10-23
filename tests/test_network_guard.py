@@ -62,7 +62,7 @@ class TestAllowedTargets:
             "::1",
             "localhost",
             "LOCALHOST",
-            "0.0.0.0",
+            "0.0.0.0",  # noqa: S104 - intentional interface binding for a local test/fake server
             "",
             "*",
             None,

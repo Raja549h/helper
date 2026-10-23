@@ -67,7 +67,7 @@ class TestMeasurement:
             "after = current_rss()\n"
             "print(json.dumps({'before': before, 'after': after}))\n"
         )
-        proc = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True)
+        proc = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True)  # noqa: S603 - legitimate subprocess call for system administration
         assert proc.returncode == 0, f"measurement child failed: {proc.stderr}"
         sample = json.loads(proc.stdout.strip().splitlines()[-1])
         assert sample["before"] and sample["after"], "child could not read its own RSS"
@@ -213,7 +213,7 @@ class TestGateRunner:
 
 class TestMonitor:
     def test_monitor_keeps_only_the_maximum(self):
-        child = subprocess.Popen(
+        child = subprocess.Popen(  # noqa: S603 - legitimate subprocess call for system administration
             [sys.executable, "-c", f"x = bytearray({50 * MB}); import time; time.sleep(3)"]
         )
         monitor = RamMonitor(child.pid, interval=0.1)

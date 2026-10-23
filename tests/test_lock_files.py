@@ -22,7 +22,7 @@ import check_locks  # noqa: E402  (path set up above)
 
 
 def run_checker():
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603 - legitimate subprocess call for system administration
         [sys.executable, str(SCRIPTS / "check_locks.py")],
         capture_output=True,
         text=True,

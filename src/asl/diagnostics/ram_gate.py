@@ -8,7 +8,7 @@ import argparse
 import ctypes
 import json
 import os
-import subprocess
+import subprocess  # nosec: B404
 import sys
 import tempfile
 import threading
@@ -123,8 +123,8 @@ def current_rss(pid: int | None = None) -> int | None:
 
 def _bsd_rss(pid: int) -> int | None:
     try:
-        result = subprocess.run(
-            ["ps", "-o", "rss=", "-p", str(pid)], capture_output=True, text=True, timeout=5
+        result = subprocess.run(  # noqa: S603 - legitimate subprocess call for system administration  # nosec: B603, B607
+            ["ps", "-o", "rss=", "-p", str(pid)], capture_output=True, text=True, timeout=5  # noqa: S607 - intentional partial executable path resolved from PATH at runtime
         )
         if result.returncode == 0 and result.stdout.strip():
             return int(result.stdout.split()[0]) * 1024
@@ -338,7 +338,7 @@ def run_with_gate(
     proc = None
     monitor = None
     try:
-        proc = subprocess.Popen(argv, stdout=out_file, stderr=out_file, env=env)
+        proc = subprocess.Popen(argv, stdout=out_file, stderr=out_file, env=env)  # noqa: S603 - legitimate subprocess call for system administration  # nosec: B603
         monitor = RamMonitor(proc.pid, interval=interval)
         monitor.start()
         exit_code = proc.wait()

@@ -74,7 +74,7 @@ class CagedHelper:
         if self._audit is not None:
             try:
                 self._audit(entry)
-            except Exception:
+            except Exception:  # noqa: S110 - intentional defensive exception swallowing; audit sink must never turn denial into allow  # nosec: B110
                 pass  # the sink must never turn a refusal into an allow
 
     def forward(

@@ -48,7 +48,7 @@ def mint(auth, **overrides):
         "agent_id": "agent-1",
         "run_id": "run-1",
         "action": "read_file",
-        "arguments": {"path": "/tmp/x"},
+        "arguments": {"path": "/tmp/x"},  # noqa: S108 - test uses a temp directory path under the caller's control
     }
     kwargs.update(overrides)
     return auth.mint(**kwargs)
@@ -62,7 +62,7 @@ def test_mint_then_verify_and_consume_succeeds(tmp_path):
     token = mint(auth)
     wire = token.to_wire()
     verified = auth.verify_and_consume(
-        wire, agent_id="agent-1", run_id="run-1", action="read_file", arguments={"path": "/tmp/x"}
+        wire, agent_id="agent-1", run_id="run-1", action="read_file", arguments={"path": "/tmp/x"}  # noqa: S108 - test uses a temp directory path under the caller's control
     )
     assert verified.nonce == token.nonce
     assert verified.args_hash == token.args_hash
@@ -109,7 +109,7 @@ def test_wrong_agent_is_denied():
             agent_id="agent-2",
             run_id="run-1",
             action="read_file",
-            arguments={"path": "/tmp/x"},
+            arguments={"path": "/tmp/x"},  # noqa: S108 - test uses a temp directory path under the caller's control
         )
 
 
@@ -122,7 +122,7 @@ def test_wrong_run_is_denied():
             agent_id="agent-1",
             run_id="run-2",
             action="read_file",
-            arguments={"path": "/tmp/x"},
+            arguments={"path": "/tmp/x"},  # noqa: S108 - test uses a temp directory path under the caller's control
         )
 
 
@@ -135,7 +135,7 @@ def test_wrong_action_is_denied():
             agent_id="agent-1",
             run_id="run-1",
             action="delete_file",
-            arguments={"path": "/tmp/x"},
+            arguments={"path": "/tmp/x"},  # noqa: S108 - test uses a temp directory path under the caller's control
         )
 
 
@@ -179,7 +179,7 @@ def test_bad_signature_is_denied():
             agent_id="agent-1",
             run_id="run-1",
             action="read_file",
-            arguments={"path": "/tmp/x"},
+            arguments={"path": "/tmp/x"},  # noqa: S108 - test uses a temp directory path under the caller's control
         )
 
 
@@ -187,7 +187,7 @@ def test_another_authoritys_signature_does_not_verify():
     auth, _ = make_authority()
     other = TokenAuthority(b"j" * 32, clock=lambda: NOW)
     token = other.mint(
-        agent_id="agent-1", run_id="run-1", action="read_file", arguments={"path": "/tmp/x"}
+        agent_id="agent-1", run_id="run-1", action="read_file", arguments={"path": "/tmp/x"}  # noqa: S108 - test uses a temp directory path under the caller's control
     )
     # A token signed under a different key carries that key's id; this authority
     # has no active key under that id, so verification is denied before any
@@ -199,7 +199,7 @@ def test_another_authoritys_signature_does_not_verify():
             agent_id="agent-1",
             run_id="run-1",
             action="read_file",
-            arguments={"path": "/tmp/x"},
+            arguments={"path": "/tmp/x"},  # noqa: S108 - test uses a temp directory path under the caller's control
         )
 
 
@@ -224,7 +224,7 @@ def test_an_agent_cannot_mint_and_widen_a_token():
             agent_id="agent-1",
             run_id="run-1",
             action="delete_file",
-            arguments={"path": "/tmp/x"},
+            arguments={"path": "/tmp/x"},  # noqa: S108 - test uses a temp directory path under the caller's control
         )
 
 
@@ -240,7 +240,7 @@ def test_expired_token_is_denied():
             agent_id="agent-1",
             run_id="run-1",
             action="read_file",
-            arguments={"path": "/tmp/x"},
+            arguments={"path": "/tmp/x"},  # noqa: S108 - test uses a temp directory path under the caller's control
             now=NOW + 10.0,
         )
 
@@ -254,7 +254,7 @@ def test_not_yet_valid_token_is_denied():
             agent_id="agent-1",
             run_id="run-1",
             action="read_file",
-            arguments={"path": "/tmp/x"},
+            arguments={"path": "/tmp/x"},  # noqa: S108 - test uses a temp directory path under the caller's control
             now=NOW,
         )
 
@@ -267,7 +267,7 @@ def test_clock_going_backwards_is_denied():
         agent_id="agent-1",
         run_id="run-1",
         action="read_file",
-        arguments={"path": "/tmp/x"},
+        arguments={"path": "/tmp/x"},  # noqa: S108 - test uses a temp directory path under the caller's control
         now=NOW + 10.0,
     )
     with pytest.raises(ClockRollbackError):
@@ -276,7 +276,7 @@ def test_clock_going_backwards_is_denied():
             agent_id="agent-1",
             run_id="run-1",
             action="read_file",
-            arguments={"path": "/tmp/x"},
+            arguments={"path": "/tmp/x"},  # noqa: S108 - test uses a temp directory path under the caller's control
             now=NOW + 5.0,
         )
 
@@ -304,7 +304,7 @@ def test_malformed_wire_tokens_are_denied(wire):
             agent_id="agent-1",
             run_id="run-1",
             action="read_file",
-            arguments={"path": "/tmp/x"},
+            arguments={"path": "/tmp/x"},  # noqa: S108 - test uses a temp directory path under the caller's control
         )
 
 
@@ -319,7 +319,7 @@ def test_non_hex_signature_is_denied():
             agent_id="agent-1",
             run_id="run-1",
             action="read_file",
-            arguments={"path": "/tmp/x"},
+            arguments={"path": "/tmp/x"},  # noqa: S108 - test uses a temp directory path under the caller's control
         )
 
 
@@ -331,7 +331,7 @@ def test_oversized_wire_token_is_denied():
             agent_id="agent-1",
             run_id="run-1",
             action="read_file",
-            arguments={"path": "/tmp/x"},
+            arguments={"path": "/tmp/x"},  # noqa: S108 - test uses a temp directory path under the caller's control
         )
 
 
@@ -346,7 +346,7 @@ def test_non_json_payload_is_denied():
             agent_id="agent-1",
             run_id="run-1",
             action="read_file",
-            arguments={"path": "/tmp/x"},
+            arguments={"path": "/tmp/x"},  # noqa: S108 - test uses a temp directory path under the caller's control
         )
 
 
@@ -365,7 +365,7 @@ def test_payload_with_extra_fields_is_denied():
             agent_id="agent-1",
             run_id="run-1",
             action="read_file",
-            arguments={"path": "/tmp/x"},
+            arguments={"path": "/tmp/x"},  # noqa: S108 - test uses a temp directory path under the caller's control
         )
 
 
@@ -376,7 +376,7 @@ def test_replay_is_denied(tmp_path):
     auth, _ = make_authority(tmp_path)
     wire = mint(auth).to_wire()
     auth.verify_and_consume(
-        wire, agent_id="agent-1", run_id="run-1", action="read_file", arguments={"path": "/tmp/x"}
+        wire, agent_id="agent-1", run_id="run-1", action="read_file", arguments={"path": "/tmp/x"}  # noqa: S108 - test uses a temp directory path under the caller's control
     )
     with pytest.raises(ReplayError):
         auth.verify_and_consume(
@@ -384,7 +384,7 @@ def test_replay_is_denied(tmp_path):
             agent_id="agent-1",
             run_id="run-1",
             action="read_file",
-            arguments={"path": "/tmp/x"},
+            arguments={"path": "/tmp/x"},  # noqa: S108 - test uses a temp directory path under the caller's control
         )
 
 
@@ -401,7 +401,7 @@ def test_consumption_is_recorded_atomically_under_concurrency(tmp_path):
                 agent_id="agent-1",
                 run_id="run-1",
                 action="read_file",
-                arguments={"path": "/tmp/x"},
+                arguments={"path": "/tmp/x"},  # noqa: S108 - test uses a temp directory path under the caller's control
             )
             return "ok"
         except ReplayError:
@@ -442,7 +442,7 @@ def test_database_error_during_consumption_denies(tmp_path):
             agent_id="agent-1",
             run_id="run-1",
             action="read_file",
-            arguments={"path": "/tmp/x"},
+            arguments={"path": "/tmp/x"},  # noqa: S108 - test uses a temp directory path under the caller's control
         )
 
 
@@ -454,7 +454,7 @@ def test_unexpected_store_error_denies(tmp_path):
             agent_id="agent-1",
             run_id="run-1",
             action="read_file",
-            arguments={"path": "/tmp/x"},
+            arguments={"path": "/tmp/x"},  # noqa: S108 - test uses a temp directory path under the caller's control
         )
 
 
@@ -466,7 +466,7 @@ def test_no_store_configured_denies_consumption():
             agent_id="agent-1",
             run_id="run-1",
             action="read_file",
-            arguments={"path": "/tmp/x"},
+            arguments={"path": "/tmp/x"},  # noqa: S108 - test uses a temp directory path under the caller's control
         )
 
 
@@ -531,7 +531,7 @@ def test_key_file_never_prints_the_key(tmp_path, monkeypatch):
 
 def test_key_path_defaults_to_the_state_dir(monkeypatch):
     monkeypatch.delenv("ASL_CORE_KEY_PATH", raising=False)
-    monkeypatch.setenv("ASL_STATE_DIR", "/tmp/asl-state-xyz")
+    monkeypatch.setenv("ASL_STATE_DIR", "/tmp/asl-state-xyz")  # noqa: S108 - test uses a temp directory path under the caller's control
     assert core_key_path() == core_state_dir() / "core_signing.key"
 
 
@@ -560,7 +560,7 @@ def test_revoked_run_cannot_verify_or_consume(tmp_path):
             agent_id="agent-1",
             run_id="run-kill",
             action="read_file",
-            arguments={"path": "/tmp/x"},
+            arguments={"path": "/tmp/x"},  # noqa: S108 - test uses a temp directory path under the caller's control
         )
     with pytest.raises(RevokedError):
         auth.verify_and_consume(
@@ -568,7 +568,7 @@ def test_revoked_run_cannot_verify_or_consume(tmp_path):
             agent_id="agent-1",
             run_id="run-kill",
             action="read_file",
-            arguments={"path": "/tmp/x"},
+            arguments={"path": "/tmp/x"},  # noqa: S108 - test uses a temp directory path under the caller's control
         )
 
 
@@ -582,7 +582,7 @@ def test_revocation_is_scoped_to_one_run(tmp_path):
         agent_id="agent-1",
         run_id="run-other",
         action="read_file",
-        arguments={"path": "/tmp/x"},
+        arguments={"path": "/tmp/x"},  # noqa: S108 - test uses a temp directory path under the caller's control
     )
 
 
@@ -599,7 +599,7 @@ def test_revocation_survives_a_fresh_authority(tmp_path):
             agent_id="agent-1",
             run_id="run-kill",
             action="read_file",
-            arguments={"path": "/tmp/x"},
+            arguments={"path": "/tmp/x"},  # noqa: S108 - test uses a temp directory path under the caller's control
         )
 
 
@@ -623,7 +623,7 @@ def test_a_revocation_store_read_error_denies(tmp_path, monkeypatch):
             agent_id="agent-1",
             run_id="run-kill",
             action="read_file",
-            arguments={"path": "/tmp/x"},
+            arguments={"path": "/tmp/x"},  # noqa: S108 - test uses a temp directory path under the caller's control
         )
 
 
@@ -662,7 +662,7 @@ def test_unknown_algorithm_is_denied(tmp_path):
             agent_id="agent-1",
             run_id="run-1",
             action="read_file",
-            arguments={"path": "/tmp/x"},
+            arguments={"path": "/tmp/x"},  # noqa: S108 - test uses a temp directory path under the caller's control
         )
 
 
@@ -685,7 +685,7 @@ def test_disabled_algorithm_is_denied(tmp_path):
             agent_id="agent-1",
             run_id="run-1",
             action="read_file",
-            arguments={"path": "/tmp/x"},
+            arguments={"path": "/tmp/x"},  # noqa: S108 - test uses a temp directory path under the caller's control
         )
 
 
@@ -706,7 +706,7 @@ def test_unknown_version_is_denied(tmp_path):
             agent_id="agent-1",
             run_id="run-1",
             action="read_file",
-            arguments={"path": "/tmp/x"},
+            arguments={"path": "/tmp/x"},  # noqa: S108 - test uses a temp directory path under the caller's control
         )
 
 
@@ -718,7 +718,7 @@ def test_key_rotation_verifies_under_any_active_key(tmp_path):
     )
     # Minted under the current key (key-b).
     token = auth.mint(
-        agent_id="agent-1", run_id="run-1", action="read_file", arguments={"path": "/tmp/x"}
+        agent_id="agent-1", run_id="run-1", action="read_file", arguments={"path": "/tmp/x"}  # noqa: S108 - test uses a temp directory path under the caller's control
     )
     assert token.key_id == "key-b"
     # Verifies under the current key.
@@ -727,7 +727,7 @@ def test_key_rotation_verifies_under_any_active_key(tmp_path):
         agent_id="agent-1",
         run_id="run-1",
         action="read_file",
-        arguments={"path": "/tmp/x"},
+        arguments={"path": "/tmp/x"},  # noqa: S108 - test uses a temp directory path under the caller's control
     )
 
 
@@ -744,7 +744,7 @@ def test_mint_uses_the_current_key_after_rotation(tmp_path):
     # A token minted before rotation (signed under key-a) must now be denied.
     old = TokenAuthority(keys={"key-a": key_a}, current_key_id="key-a", clock=lambda: NOW)
     old_token = old.mint(
-        agent_id="agent-1", run_id="run-1", action="read_file", arguments={"path": "/tmp/x"}
+        agent_id="agent-1", run_id="run-1", action="read_file", arguments={"path": "/tmp/x"}  # noqa: S108 - test uses a temp directory path under the caller's control
     )
     # Re-sign under key-a but present to an authority where key-a is revoked.
     with pytest.raises(RevokedKeyError):
@@ -753,11 +753,11 @@ def test_mint_uses_the_current_key_after_rotation(tmp_path):
             agent_id="agent-1",
             run_id="run-1",
             action="read_file",
-            arguments={"path": "/tmp/x"},
+            arguments={"path": "/tmp/x"},  # noqa: S108 - test uses a temp directory path under the caller's control
         )
     # Newly minted tokens use key-b and verify fine.
     fresh = auth.mint(
-        agent_id="agent-1", run_id="run-1", action="read_file", arguments={"path": "/tmp/x"}
+        agent_id="agent-1", run_id="run-1", action="read_file", arguments={"path": "/tmp/x"}  # noqa: S108 - test uses a temp directory path under the caller's control
     )
     assert fresh.key_id == "key-b"
     auth.verify(
@@ -765,7 +765,7 @@ def test_mint_uses_the_current_key_after_rotation(tmp_path):
         agent_id="agent-1",
         run_id="run-1",
         action="read_file",
-        arguments={"path": "/tmp/x"},
+        arguments={"path": "/tmp/x"},  # noqa: S108 - test uses a temp directory path under the caller's control
     )
 
 

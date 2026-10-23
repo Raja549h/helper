@@ -192,7 +192,7 @@ class TestNoSourceReferencesTheHeldOutSet:
             "loaded = [m for m in sys.modules if m.endswith('.heldout')]\n"
             "print('LOADED:' + ','.join(loaded))\n"
         )
-        result = subprocess.run(
+        result = subprocess.run(  # noqa: S603 - legitimate subprocess call for system administration
             [sys.executable, "-c", code], capture_output=True, text=True, timeout=120
         )
         assert result.returncode == 0, result.stderr

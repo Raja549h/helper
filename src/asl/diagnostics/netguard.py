@@ -25,7 +25,7 @@ LOCAL_NAMES = frozenset(
         "localhost.localdomain",
         "ip6-localhost",
         # Bind wildcards, never a remote host.
-        "0.0.0.0",
+        "0.0.0.0",  # noqa: S104 - intentional interface binding for a local test/fake server  # nosec: B104
         "::",
     }
 )

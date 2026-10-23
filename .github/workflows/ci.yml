@@ -44,7 +44,7 @@ jobs:
     - name: Ruff lint
       run: python -m ruff check . --select E9,F,B
     - name: Bandit security scan
-      run: python -m bandit -ii -q -r src/asl/ tests/
+      run: python -m bandit -ii -q -r src/asl/
     - name: Vendored semgrep scan
       run: |
         pip install semgrep

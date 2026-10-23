@@ -69,7 +69,7 @@ def _write_script(tmp_path, name, body):
 def _probe(cmd):
     """Run a capability probe, skipping with an explicit reason if it fails."""
     try:
-        proc = subprocess.run(cmd, capture_output=True, timeout=20)
+        proc = subprocess.run(cmd, capture_output=True, timeout=20)  # noqa: S603 - legitimate subprocess call for system administration
     except (OSError, subprocess.SubprocessError) as exc:
         pytest.skip(f"cannot run {' '.join(cmd)} on this host: {exc}")
     if proc.returncode != 0:
@@ -114,8 +114,8 @@ class TestNetworkNamespaceHasNoDirectRoute:
         require_unshare_net()
         script = _write_script(tmp_path, "no_route.py", NO_ROUTE_PROBE)
         with FakeServer() as server:
-            proc = subprocess.run(
-                ["unshare", "--net", "--", sys.executable, script, str(server.port)],
+            proc = subprocess.run(  # noqa: S603 - legitimate subprocess call for system administration
+                ["unshare", "--net", "--", sys.executable, script, str(server.port)],  # noqa: S607 - intentional partial executable path resolved from PATH at runtime
                 capture_output=True,
                 timeout=30,
             )
@@ -146,8 +146,8 @@ class TestNetworkNamespaceHasNoDirectRoute:
         )
         server = MediatedChannelServer(mediator, path)
         with server:
-            proc = subprocess.run(
-                ["unshare", "--net", "--", sys.executable, script, str(path), message],
+            proc = subprocess.run(  # noqa: S603 - legitimate subprocess call for system administration
+                ["unshare", "--net", "--", sys.executable, script, str(path), message],  # noqa: S607 - intentional partial executable path resolved from PATH at runtime
                 capture_output=True,
                 timeout=30,
             )
@@ -162,8 +162,8 @@ class TestBubblewrapHasNoDirectRoute:
         require_bubblewrap()
         script = _write_script(tmp_path, "no_route.py", NO_ROUTE_PROBE)
         with FakeServer() as server:
-            proc = subprocess.run(
-                [
+            proc = subprocess.run(  # noqa: S603 - legitimate subprocess call for system administration
+                [  # noqa: S607 - intentional partial executable path resolved from PATH at runtime
                     "bwrap",
                     "--unshare-all",
                     "--dev-bind",

@@ -38,7 +38,7 @@ class TestDiscriminatingLiteralForms:
             ("::1", "::1"),
             ("fe80::1%eth0", "fe80::1"),  # zone id dropped
             ("127.0.0.1.", "127.0.0.1"),  # root dot dropped
-            ("0", "0.0.0.0"),
+            ("0", "0.0.0.0"),  # noqa: S104 - intentional interface binding for a local test/fake server
             ("169.254.169.254", "169.254.169.254"),
         ],
     )
@@ -79,7 +79,7 @@ class TestDiscriminatingLiteralForms:
         assert parse_ipv4_loose("08.0.0.1") is None
 
     def test_agrees_with_the_standard_library_where_it_has_an_opinion(self):
-        for text in ("127.0.0.1", "10.0.0.1", "255.255.255.255", "0.0.0.0"):
+        for text in ("127.0.0.1", "10.0.0.1", "255.255.255.255", "0.0.0.0"):  # noqa: S104 - intentional interface binding for a local test/fake server
             assert str(parse_ip_literal(text)) == str(ipaddress.ip_address(text))
             # inet_aton reads the same shortened forms we accept
             assert socket.inet_aton(text) == ipaddress.ip_address(text).packed
@@ -105,7 +105,7 @@ class TestClassification:
             ("192.0.0.192", "cloud_metadata"),
             ("fd00:ec2::254", "cloud_metadata"),
             ("224.0.0.1", "multicast"),
-            ("0.0.0.0", "unspecified"),
+            ("0.0.0.0", "unspecified"),  # noqa: S104 - intentional interface binding for a local test/fake server
             ("::ffff:169.254.169.254", "cloud_metadata"),
             ("2002:7f00:0001::1", "sixtofour"),
             ("2001:0000:4136:e378:8000:63bf:3fff:fdd2", "teredo"),
@@ -124,7 +124,7 @@ class TestClassification:
             "127.0.0.1",
             "10.0.0.1",
             "169.254.169.254",
-            "0.0.0.0",
+            "0.0.0.0",  # noqa: S104 - intentional interface binding for a local test/fake server
             "::1",
             "::ffff:127.0.0.1",
             "fc00::1",
@@ -154,7 +154,7 @@ class TestLoopbackException:
             assert is_forbidden(parsed, allow_loopback=True), address
 
     def test_the_exception_does_not_cover_other_ranges(self):
-        for address in ("10.0.0.1", "169.254.169.254", "0.0.0.0", "224.0.0.1"):
+        for address in ("10.0.0.1", "169.254.169.254", "0.0.0.0", "224.0.0.1"):  # noqa: S104 - intentional interface binding for a local test/fake server
             assert is_forbidden(ipaddress.ip_address(address), allow_loopback=True), address
 
     def test_ipv6_loopback_follows_the_same_rule(self):
@@ -191,7 +191,7 @@ class TestAlternateNumericForms:
         "host",
         [
             "127.0.0.1",
-            "0.0.0.0",
+            "0.0.0.0",  # noqa: S104 - intentional interface binding for a local test/fake server
             "169.254.169.254",
             "8.8.8.8",
             "::1",

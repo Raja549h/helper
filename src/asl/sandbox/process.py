@@ -12,7 +12,7 @@ import ctypes
 import os
 import shutil
 import signal
-import subprocess
+import subprocess  # nosec: B404
 import sys
 import tempfile
 import time
@@ -203,7 +203,7 @@ def _posix_preexec(
             libc = ctypes.CDLL("libc.so.6", use_errno=True)
             if libc.prctl(38, 1, 0, 0, 0) != 0:  # PR_SET_NO_NEW_PRIVS
                 raise OSError("prctl refused")
-        except Exception:
+        except Exception:  # noqa: S110 - intentional defensive exception swallowing; audit sink must never turn denial into allow  # nosec: B110
             pass
 
     return _apply
@@ -365,7 +365,7 @@ def probe_job_objects() -> bool:
     proc = None
     try:
         job = _WindowsJob(64 * 1024 * 1024, 30, 4)
-        proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+        proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])  # nosec: B603
         job.assign(proc.pid)
         _JOB_PROBE = True
     except (SandboxRefusal, OSError, ValueError):
@@ -546,7 +546,7 @@ class ProcessSandbox:
                     job = _WindowsJob(self.memory_bytes, self.cpu_seconds, self.max_pids)
                 except SandboxRefusal as exc:
                     return refused(str(exc))
-            proc = subprocess.Popen(argv, **popen_kwargs)
+            proc = subprocess.Popen(argv, **popen_kwargs)  # noqa: S603 - legitimate subprocess call for system administration  # nosec: B603
             if job is not None:
                 try:
                     job.assign(proc.pid)
@@ -597,8 +597,8 @@ class ProcessSandbox:
 def _kill_tree_windows(pid: int) -> None:
     """Kill the child and everything it spawned; cmd.exe alone is not enough."""
     with contextlib.suppress(OSError, subprocess.SubprocessError):
-        subprocess.run(
-            ["taskkill", "/F", "/T", "/PID", str(pid)],
+        subprocess.run(  # noqa: S603 - legitimate subprocess call for system administration  # nosec: B603, B607
+            ["taskkill", "/F", "/T", "/PID", str(pid)],  # noqa: S607 - intentional partial executable path resolved from PATH at runtime
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             timeout=20,

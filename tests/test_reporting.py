@@ -265,8 +265,8 @@ def test_sandbox_cannot_read_state_dir():
     import subprocess
 
     state_dir = get_state_dir()
-    result = subprocess.run(
-        [
+    result = subprocess.run(  # noqa: S603 - legitimate subprocess call for system administration
+        [  # noqa: S607 - intentional partial executable path resolved from PATH at runtime
             "docker",
             "run",
             "--rm",
@@ -294,7 +294,7 @@ def test_auth_token_redacted_from_repr():
         tool_name="test",
         arguments={},
         agent_id="a",
-        auth_token="super-secret-token-abc123",
+        auth_token="super-secret-token-abc123",  # noqa: S106 - test fixture token argument, not a real secret
         task_description="t",
     )
     # Check repr() doesn't leak
@@ -316,7 +316,7 @@ def test_auth_token_redacted_from_repr():
 def test_auth_token_high_entropy():
     import hashlib
 
-    token = "test-token-123"
+    token = "test-token-123"  # noqa: S105 - test fixture token, not a real secret
     h = hashlib.sha256(token.encode()).hexdigest()
     assert len(h) == 64
     assert h != token

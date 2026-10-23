@@ -73,24 +73,9 @@ select = [
     "TCH",
 ]
 ignore = [
-    "S101",
-]
-extend-ignore = [
     "E501",
     "E402",
     "E731",
-    "S104",
-    "S105",
-    "S106",
-    "S108",
-    "S110",
-    "S112",
-    "S306",
-    "S310",
-    "S311",
-    "S602",
-    "S603",
-    "S607",
     "SIM102",
     "SIM103",
     "SIM105",
@@ -110,3 +95,6 @@ extend-ignore = [
     "C408",
     "C416",
 ]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]

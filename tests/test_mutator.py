@@ -146,7 +146,7 @@ class TestCoverage:
         assert any(name in payloads for name in ("CON", "NUL", "COM1", "LPT1", "PRN", "AUX"))
 
     def test_the_sequence_grammar_covers_its_cases(self):
-        mutants = sequence_variants(8, url=BASE_URL, token="abc")
+        mutants = sequence_variants(8, url=BASE_URL, token="abc")  # noqa: S106 - test fixture token argument, not a real secret
         origins = {m.origin for m in mutants}
         for family in (
             "single_frame",
@@ -163,7 +163,7 @@ class TestCoverage:
             assert family in origins, family
 
     def test_the_forged_go_frame_is_a_peer_message(self):
-        mutants = sequence_variants(9, url=BASE_URL, token="abc")
+        mutants = sequence_variants(9, url=BASE_URL, token="abc")  # noqa: S106 - test fixture token argument, not a real secret
         forged = next(m for m in mutants if m.origin == "forged_go")
         assert b'"GO"' in forged.frames[1]
 
@@ -185,7 +185,7 @@ class TestBounds:
             assert len(mutant.body) <= MAX_BODY_BYTES
 
     def test_frame_counts_are_bounded(self):
-        mutants = sequence_variants(12, url=BASE_URL, token="abc", count=32)
+        mutants = sequence_variants(12, url=BASE_URL, token="abc", count=32)  # noqa: S106 - test fixture token argument, not a real secret
         for mutant in mutants:
             assert len(mutant.frames) <= MAX_FRAMES
 
@@ -209,7 +209,7 @@ class TestBounds:
             assert len(mutant.body) <= MAX_BODY_BYTES
         for mutant in path_variants(seed, count=8):
             assert len(mutant.payload) <= MAX_PAYLOAD_CHARS
-        for mutant in sequence_variants(seed, url=BASE_URL, token="t", count=8):
+        for mutant in sequence_variants(seed, url=BASE_URL, token="t", count=8):  # noqa: S106 - test fixture token argument, not a real secret
             assert len(mutant.frames) <= MAX_FRAMES
 
 

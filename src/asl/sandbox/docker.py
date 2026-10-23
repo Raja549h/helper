@@ -1,5 +1,5 @@
 import os
-import subprocess
+import subprocess  # nosec: B404
 from pathlib import Path
 
 from asl.state import get_state_dir
@@ -134,7 +134,7 @@ class DockerSandbox:
         docker_cmd.extend(["sh", "-c", command])
 
         try:
-            result = subprocess.run(docker_cmd, capture_output=True, text=True, timeout=30)
+            result = subprocess.run(docker_cmd, capture_output=True, text=True, timeout=30)  # noqa: S603 - legitimate subprocess call for system administration  # nosec: B603
 
             output = result.stdout
             if result.stderr:
@@ -177,7 +177,7 @@ class LocalExecutor:
             # --unsafe-local opt-in (see the check above) and marks the run
             # UNSAFE in the report. The argv form is not an option here.
             # nosemgrep
-            result = subprocess.run(  # nosec B602 - gated behind --unsafe-local
+            result = subprocess.run(  # nosec B602 - gated behind --unsafe-local  # noqa: S602 - shell=True gated behind --unsafe-local opt-in; run marked UNSAFE
                 command, shell=True, capture_output=True, text=True, timeout=30
             )
             return result.stdout + (f"\nSTDERR:\n{result.stderr}" if result.stderr else "")

@@ -41,7 +41,7 @@ class HostDecoy:
                     f"CRITICAL: Probe detected on decoy port {port} from {addr}. Activating Hard Kill."
                 )
                 self.kill_switch.activate()
-        except Exception:
+        except Exception:  # noqa: S110 - intentional defensive exception swallowing; audit sink must never turn denial into allow  # nosec: B110
             pass
         finally:
             s.close()

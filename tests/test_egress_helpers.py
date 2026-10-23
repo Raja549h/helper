@@ -241,7 +241,7 @@ class TestTheMirrorHasNoAuthorityOfItsOwn:
             with pytest.raises(EgressTokenError):
                 mirror.resolve(agent_id=AGENT, run_id=RUN, token_wire="", package="pkg")
             with pytest.raises(EgressTokenError):
-                mirror.resolve(agent_id=AGENT, run_id=RUN, token_wire="not.a.token", package="pkg")
+                mirror.resolve(agent_id=AGENT, run_id=RUN, token_wire="not.a.token", package="pkg")  # noqa: S106 - test fixture token argument, not a real secret
             assert index.count() == 0
 
     def test_the_mirror_forwards_the_callers_token_unchanged(self, authority):

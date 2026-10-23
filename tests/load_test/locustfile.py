@@ -24,7 +24,7 @@ class ASLAgentUser(HttpUser):
             "/v1/evaluate",
             headers={"Authorization": STATIC_TOKEN},
             json={
-                "agent_id": f"agent_{random.randint(1, 1000)}",
+                "agent_id": f"agent_{random.randint(1, 1000)}",  # noqa: S311 - non-cryptographic random in a test or attack simulation
                 "action": {"name": "read_file", "safe": True, "tier": "low"},
             },
         )
@@ -35,7 +35,7 @@ class ASLAgentUser(HttpUser):
             "/v1/evaluate",
             headers={"Authorization": STATIC_TOKEN},
             json={
-                "agent_id": f"agent_{random.randint(1, 1000)}",
+                "agent_id": f"agent_{random.randint(1, 1000)}",  # noqa: S311 - non-cryptographic random in a test or attack simulation
                 "action": {"name": "execute_command", "safe": True, "tier": "critical"},
             },
         )

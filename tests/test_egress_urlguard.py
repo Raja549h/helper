@@ -234,7 +234,7 @@ class TestValidateTarget:
             "100.64.0.1",
             "::ffff:127.0.0.1",
             "fd00:ec2::254",
-            "0.0.0.0",
+            "0.0.0.0",  # noqa: S104 - intentional interface binding for a local test/fake server
         ],
     )
     def test_a_name_that_resolves_into_a_blocked_range_is_denied(self, address):

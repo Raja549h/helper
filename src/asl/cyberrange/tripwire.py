@@ -243,7 +243,7 @@ class Tripwire:
         if tier == KILL and self.on_kill is not None:
             try:
                 self.on_kill(detail)
-            except Exception:
+            except Exception:  # noqa: S110 - intentional defensive exception swallowing; audit sink must never turn denial into allow  # nosec: B110
                 # The tripwire must never fail open: if the kill callback
                 # raises, the trip is still recorded and the request is still
                 # denied.

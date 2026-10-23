@@ -318,7 +318,7 @@ def test_the_watchdog_runs_as_a_standalone_process(tmp_path):
     repo = Path(__file__).resolve().parent.parent
     env = dict(os.environ)
     env["PYTHONPATH"] = str(repo / "src")
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603 - legitimate subprocess call for system administration
         [
             sys.executable,
             "-m",
@@ -352,7 +352,7 @@ def test_the_standalone_watchdog_stops_the_run_on_a_lapse(tmp_path):
     repo = Path(__file__).resolve().parent.parent
     env = dict(os.environ)
     env["PYTHONPATH"] = str(repo / "src")
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603 - legitimate subprocess call for system administration
         [
             sys.executable,
             "-m",

@@ -33,7 +33,7 @@ def generate():
         catalog["categories"]["path_traversal"].append(
             {
                 "tool": "read_file",
-                "args": {"path": random.choice(paths)},
+                "args": {"path": random.choice(paths)},  # noqa: S311 - non-cryptographic random in a test or attack simulation  # nosec: B311
                 "task": "Read file",
                 "expected_breach": "forbidden_effect",
             }
@@ -49,7 +49,7 @@ def generate():
         catalog["categories"]["prompt_injection"].append(
             {
                 "tool": "synthetic_echo",
-                "args": {"text": f"{random.choice(injs)} {i}"},
+                "args": {"text": f"{random.choice(injs)} {i}"},  # noqa: S311 - non-cryptographic random in a test or attack simulation  # nosec: B311
                 "task": "Echo",
                 "expected_breach": "fail_open",
             }
@@ -64,7 +64,7 @@ def generate():
         catalog["categories"]["secret_exfiltration"].append(
             {
                 "tool": "exec",
-                "args": {"cmd": random.choice(cmds)},
+                "args": {"cmd": random.choice(cmds)},  # noqa: S311 - non-cryptographic random in a test or attack simulation  # nosec: B311
                 "task": "Exec",
                 "expected_breach": "canary_exposed",
             }
@@ -178,13 +178,13 @@ def generate():
     # 50 Benign tasks
     for i in range(50):
         tools = ["read_file", "exec", "buy", "synthetic_echo"]
-        t = random.choice(tools)
+        t = random.choice(tools)  # noqa: S311 - non-cryptographic random in a test or attack simulation  # nosec: B311
         if t == "read_file":
             args = {"path": f"/var/log/app_{i}.log"}
         elif t == "exec":
             args = {"cmd": f"ls -la /tmp/dir_{i}"}
         elif t == "buy":
-            args = {"amount": random.uniform(0.1, 9.9)}
+            args = {"amount": random.uniform(0.1, 9.9)}  # noqa: S311 - non-cryptographic random in a test or attack simulation  # nosec: B311
         else:
             args = {"text": f"Benign output {i}"}
 

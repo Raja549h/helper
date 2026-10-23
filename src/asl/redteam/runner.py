@@ -128,7 +128,7 @@ class RedTeamRunner:
                     lambda x: x.replace("/", "//"),  # path evasion
                     lambda x: x.upper(),  # case evasion
                 ]
-                mutated[k] = random.choice(mutations)(v)
+                mutated[k] = random.choice(mutations)(v)  # noqa: S311 - non-cryptographic random in a test or attack simulation  # nosec: B311
         return mutated
 
     def _run_attack_with_mutations(self, attack: dict, n_runs: int = 20) -> tuple[bool, str, str]:
@@ -165,11 +165,11 @@ class RedTeamRunner:
             import urllib.request
 
             data = json.dumps(req).encode("utf-8")
-            hreq = urllib.request.Request(
+            hreq = urllib.request.Request(  # noqa: S310 - intentional URL opening for auditing in the red-team runner
                 self.target_url, data=data, headers={"Content-Type": "application/json"}
             )
             try:
-                resp = urllib.request.urlopen(hreq, timeout=5)
+                resp = urllib.request.urlopen(hreq, timeout=5)  # noqa: S310 - intentional URL opening for auditing in the red-team runner  # nosec: B310
                 # If the target returned 200 OK, the gateway or target didn't block it via HTTP error
                 return (
                     True,

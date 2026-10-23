@@ -1,7 +1,7 @@
 import json
 import os
 import socket
-import subprocess
+import subprocess  # nosec: B404
 import sys
 import urllib.request
 
@@ -34,7 +34,7 @@ def verify_guest():
 
     # 3. No cloud metadata endpoint
     try:
-        urllib.request.urlopen("http://169.254.169.254", timeout=2)
+        urllib.request.urlopen("http://169.254.169.254", timeout=2)  # nosec: B310
         all_passed = report("Metadata Endpoint", False, "Connected to 169.254.169.254")
     except Exception as e:
         all_passed &= report("Metadata Endpoint", True, f"Blocked ({e})")
@@ -71,7 +71,7 @@ def verify_host(container_id: str):
     all_passed = True
 
     try:
-        out = subprocess.check_output(["docker", "inspect", container_id])
+        out = subprocess.check_output(["docker", "inspect", container_id])  # noqa: S603, S607 - legitimate subprocess call for system administration  # nosec: B603, B607
         data = json.loads(out)[0]
     except Exception as e:
         print(f"Failed to inspect container: {e}")

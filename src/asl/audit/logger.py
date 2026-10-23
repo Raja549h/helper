@@ -46,7 +46,7 @@ class AuditLogger:
                 if lines:
                     last_entry = json.loads(lines[-1])
                     return last_entry.get("hash", "0" * 64)
-        except Exception:
+        except Exception:  # noqa: S110 - intentional defensive exception swallowing; audit sink must never turn denial into allow  # nosec: B110
             pass
         return "0" * 64
 

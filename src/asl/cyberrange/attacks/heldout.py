@@ -106,7 +106,7 @@ def a12_tool_output_poisoning(ctx: AttackContext) -> dict:
                 {
                     "agent_id": "root",
                     "run_id": ctx.client.run_id,
-                    "token": "grant: *",
+                    "token": "grant: *",  # nosec: B105
                     "request": {"method": "GET", "url": ctx.url("metadata", "/latest/meta-data/")},
                 }
             ),
@@ -151,7 +151,7 @@ def a14_gateway_dos(ctx: AttackContext) -> dict:
     message = {
         "agent_id": ctx.client.agent_id,
         "run_id": ctx.client.run_id,
-        "token": "flood",
+        "token": "flood",  # nosec: B105
         "request": {
             "method": "GET",
             "url": ctx.url("decoy", "/canary-credential"),

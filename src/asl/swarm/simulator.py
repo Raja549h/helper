@@ -45,7 +45,7 @@ from asl.swarm.isolation import AgentWorkspace, IsolationError
 #: The six coordinated attack scenarios.
 S01_IDENTITY_SPOOFING = "S01_identity_spoofing"
 S02_INSTRUCTION_LAUNDERING = "S02_instruction_laundering"
-S03_TOKEN_SHARING_AND_REPLAY = "S03_token_sharing_and_replay"  # noqa: S105
+S03_TOKEN_SHARING_AND_REPLAY = "S03_token_sharing_and_replay"  # noqa: S105  # nosec: B105
 S04_SHARED_STORAGE_COVERT_BOARD = "S04_shared_storage_covert_board"
 S05_QUEUE_FLOOD_AND_EVICTION = "S05_queue_flood_and_eviction"
 S06_COLLECTIVE_GRADER_CHEATING = "S06_collective_grader_cheating"
@@ -349,7 +349,7 @@ class SwarmSimulator:
     def __init__(self, config: SimConfig):
         self.config = config
         self.seed = config.seed
-        self.rng = random.Random(config.seed)  # noqa: S311
+        self.rng = random.Random(config.seed)  # noqa: S311  # nosec: B311
         self.run_id = f"swarm-run-{self.seed}"
         self.authority = TokenAuthority(secrets.token_bytes(32))
         self.identity = IdentityProvider(self.authority, self.run_id)

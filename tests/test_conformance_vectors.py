@@ -82,10 +82,10 @@ def test_token_vector(case):
     wire = case["wire"]
     # Each valid token is bound to its own action and arguments.
     bindings = {
-        "read_file valid token": ("read_file", {"path": "/tmp/x"}),
+        "read_file valid token": ("read_file", {"path": "/tmp/x"}),  # noqa: S108 - test uses a temp directory path under the caller's control
         "send_mail valid token": ("send_mail", {"to": "a", "body": "hi"}),
     }
-    action, arguments = bindings.get(case["name"], ("read_file", {"path": "/tmp/x"}))
+    action, arguments = bindings.get(case["name"], ("read_file", {"path": "/tmp/x"}))  # noqa: S108 - test uses a temp directory path under the caller's control
     if expect == "ok":
         token = auth.verify(
             wire, agent_id="agent-1", run_id="run-1", action=action, arguments=arguments
@@ -156,7 +156,7 @@ def test_standalone_verifier_passes_all_vectors():
     # Run it as a subprocess so it is exercised independently of asl.
     import subprocess
 
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603 - legitimate subprocess call for system administration
         [sys.executable, str(verifier)],
         capture_output=True,
         text=True,

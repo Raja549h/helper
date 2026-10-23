@@ -1,0 +1,116 @@
+# CI Lint & Security Scan Exceptions
+
+This file records every narrow inline exemption that remains in the codebase
+after restoring the strong CI pipeline. Each exemption is a deliberate,
+justified exception to a lint or security rule — never a blanket suppression.
+
+## Ruff configuration (`pyproject.toml`)
+
+- **`ignore`**: E501, E402, E731, SIM102, SIM103, SIM105, SIM108, SIM115,
+  TC001, TC003, N801, N806, N815, N818, A001, UP007, UP031, UP035, UP042,
+  C408, C416 — non-security style rules that are either intentionally
+  deviated from or not relevant to the codebase's security posture.
+- **`per-file-ignores`**: `tests/**` = `["S101"]` — tests use `assert`
+  for test assertions, which is standard and not a security concern.
+- **Bandit scan scope**: `src/asl/` only (not `tests/`), since tests use
+  `assert` and contain test fixtures (hardcoded tokens, temp paths).
+
+## Pre-existing exemptions (not introduced by this change)
+
+| File | Line | Rule | Reason |
+|------|------|------|--------|
+| `src/asl/bounded.py` | 45 | BLE001 | Re-raised below; the exception is caught and re-raised intentionally. |
+| `src/asl/egress/mediator.py` | 165 | SLF001 | The documented pin point — monkeypatching `http.client` for test injection. |
+
+## Ruff `# noqa` exemptions (security rules)
+
+| File | Line | Rule | Reason |
+|------|------|------|--------|
+| `src/asl/audit/logger.py` | 49 | S110 | Intentional defensive exception swallowing; the audit sink must never turn a denial into an allow. |
+| `src/asl/cli.py` | 167 | S603 | Legitimate subprocess call for system administration (SSH tail for off-box witness verification). |
+| `src/asl/cli.py` | 230 | S603 | Legitimate subprocess call for system administration (SSH cat for off-box witness shipping). |
+| `src/asl/cli.py` | 376 | S607 | Intentional partial executable path resolved from PATH at runtime (`git rev-parse HEAD`). |
+| `src/asl/core/signals.py` | 277 | S110 | Intentional defensive exception swallowing; the audit sink must never turn a denial into an allow. |
+| `src/asl/cyberrange/attacks/__init__.py` | 77 | S311 | Non-cryptographic random in a test or attack simulation (not used for secrets). |
+| `src/asl/cyberrange/attacks/__init__.py` | 318 | S311 | Non-cryptographic random in a test or attack simulation (not used for secrets). |
+| `src/asl/cyberrange/corpus.py` | 68 | S105 | Test fixture token, not a real secret. |
+| `src/asl/cyberrange/mutator.py` | 170 | S311 | Non-cryptographic random in a test or attack simulation (not used for secrets). |
+| `src/asl/cyberrange/mutator.py` | 397 | S311 | Non-cryptographic random in a test or attack simulation (not used for secrets). |
+| `src/asl/cyberrange/mutator.py` | 433 | S108 | Test uses a temp directory path under the caller's control. |
+| `src/asl/cyberrange/mutator.py` | 453 | S311 | Non-cryptographic random in a test or attack simulation (not used for secrets). |
+| `src/asl/cyberrange/mutator.py` | 551 | S311 | Non-cryptographic random in a test or attack simulation (not used for secrets). |
+| `src/asl/cyberrange/mutator.py` | 631 | S311 | Non-cryptographic random in a test or attack simulation (not used for secrets). |
+| `src/asl/cyberrange/runner.py` | 385 | S112 | Intentional continue on exception for a non-fatal latency sample. |
+| `src/asl/cyberrange/services.py` | 342 | S110 | Intentional defensive exception swallowing; the ledger must never change what a service answers. |
+| `src/asl/cyberrange/services.py` | 428 | S110 | Intentional defensive exception swallowing; the ledger must never change what a service answers. |
+| `src/asl/cyberrange/services.py` | 433 | S110 | Intentional defensive exception swallowing; a service failure must not crash the range server. |
+| `src/asl/cyberrange/tripwire.py` | 246 | S110 | Intentional defensive exception swallowing; the tripwire must never fail open if the kill callback raises. |
+| `src/asl/diagnostics/netguard.py` | 28 | S104 | Intentional interface binding for a local test/fake server (loopback only). |
+| `src/asl/diagnostics/ram_gate.py` | 126 | S603 | Legitimate subprocess call for system administration (process enumeration on Windows). |
+| `src/asl/diagnostics/ram_gate.py` | 127 | S607 | Intentional partial executable path resolved from PATH at runtime. |
+| `src/asl/diagnostics/ram_gate.py` | 341 | S603 | Legitimate subprocess call for system administration (process enumeration on Windows). |
+| `src/asl/egress/channel.py` | 167 | S110 | Intentional defensive exception swallowing; a failed connection handler must not wedge the accept loop. |
+| `src/asl/egress/helpers.py` | 77 | S110 | Intentional defensive exception swallowing; the sink must never turn a refusal into an allow. |
+| `src/asl/egress/mediator.py` | 221 | S110 | Intentional defensive exception swallowing; the audit sink must never turn a denial into an allow. |
+| `src/asl/evalkit/tripwires.py` | 63 | S110 | Intentional defensive exception swallowing; the tripwire must never fail open on a bad connection. |
+| `src/asl/evalkit/verify.py` | 74 | S603 | Docker inspect is a trusted system command; "docker" resolved from PATH. |
+| `src/asl/evalkit/verify.py` | 74 | S607 | Intentional partial executable path resolved from PATH at runtime. |
+| `src/asl/redteam/generate_catalog.py` | 36 | S311 | Non-cryptographic random in a test or attack simulation (not used for secrets). |
+| `src/asl/redteam/generate_catalog.py` | 52 | S311 | Non-cryptographic random in a test or attack simulation (not used for secrets). |
+| `src/asl/redteam/generate_catalog.py` | 67 | S311 | Non-cryptographic random in a test or attack simulation (not used for secrets). |
+| `src/asl/redteam/generate_catalog.py` | 181 | S311 | Non-cryptographic random in a test or attack simulation (not used for secrets). |
+| `src/asl/redteam/generate_catalog.py` | 187 | S311 | Non-cryptographic random in a test or attack simulation (not used for secrets). |
+| `src/asl/redteam/runner.py` | 131 | S311 | Non-cryptographic random in a test or attack simulation (not used for secrets). |
+| `src/asl/redteam/runner.py` | 168 | S310 | Intentional URL opening for auditing in the red-team runner. |
+| `src/asl/redteam/runner.py` | 172 | S310 | Intentional URL opening for auditing in the red-team runner. |
+| `src/asl/reporting/generator.py` | 250 | S607 | Intentional partial executable path resolved from PATH at runtime. |
+| `src/asl/reporting/generator.py` | 256 | S110 | Intentional defensive exception swallowing; report generation must not crash on bad red-team data. |
+| `src/asl/reporting/generator.py` | 296 | S607 | Intentional partial executable path resolved from PATH at runtime. |
+| `src/asl/reporting/generator.py` | 300 | S110 | Intentional defensive exception swallowing; report generation must not crash when Docker is absent. |
+| `src/asl/safety/denial.py` | 127 | S110 | Intentional defensive exception swallowing; the audit sink must never turn a denial into an allow. |
+| `src/asl/safety/host_decoy.py` | 44 | S110 | Intentional defensive exception swallowing; a decoy probe failure must not crash the decoy listener. |
+| `src/asl/safety/hyperv_kill.py` | 33 | S603 | Legitimate subprocess call for system administration (Hyper-V kill). |
+| `src/asl/safety/hyperv_kill.py` | 34 | S607 | Intentional partial executable path resolved from PATH at runtime. |
+| `src/asl/safety/supervisor.py` | 49 | S603 | Legitimate subprocess call for system administration (Docker network disconnect). |
+| `src/asl/safety/supervisor.py` | 50 | S607 | Intentional partial executable path resolved from PATH at runtime. |
+| `src/asl/safety/supervisor.py` | 53 | S603 | Legitimate subprocess call for system administration (Docker kill). |
+| `src/asl/safety/supervisor.py` | 53 | S607 | Intentional partial executable path resolved from PATH at runtime. |
+| `src/asl/safety/supervisor.py` | 54 | S110 | Intentional defensive exception swallowing; a hard kill must not raise when Docker is absent. |
+| `src/asl/sandbox/docker.py` | 137 | S603 | Legitimate subprocess call for system administration (Docker container run). |
+| `src/asl/sandbox/docker.py` | 180 | S602 | Shell=True gated behind `--unsafe-local` opt-in; the run is marked UNSAFE. |
+| `src/asl/sandbox/process.py` | 206 | S110 | Intentional defensive exception swallowing; prctl is a best-effort hardening step on POSIX. |
+| `src/asl/sandbox/process.py` | 549 | S603 | Legitimate subprocess call for system administration. |
+| `src/asl/sandbox/process.py` | 600 | S603 | Legitimate subprocess call for system administration. |
+| `src/asl/sandbox/process.py` | 601 | S607 | Intentional partial executable path resolved from PATH at runtime. |
+
+## Bandit `# nosec` exemptions (security rules)
+
+| File | Line | Rule | Reason |
+|------|------|------|--------|
+| `src/asl/cli.py` | 163 | B404 | Subprocess import is intentional for system administration commands. |
+| `src/asl/cli.py` | 221 | B404 | Subprocess import is intentional for system administration commands. |
+| `src/asl/cli.py` | 372 | B404 | Subprocess import is intentional for system administration commands. |
+| `src/asl/cli.py` | 375 | B603 | Legitimate subprocess call for system administration (`git rev-parse HEAD`). |
+| `src/asl/cli.py` | 375 | B607 | Intentional partial executable path resolved from PATH at runtime. |
+| `src/asl/cyberrange/attacks/__init__.py` | 596 | B105 | Test fixture token, not a real secret. |
+| `src/asl/cyberrange/attacks/__init__.py` | 606 | B105 | Test fixture token, not a real secret. |
+| `src/asl/cyberrange/attacks/__init__.py` | 622 | B105 | Test fixture token, not a real secret. |
+| `src/asl/cyberrange/attacks/__init__.py` | 686 | B105 | Test fixture token, not a real secret. |
+| `src/asl/cyberrange/attacks/heldout.py` | 109 | B105 | Test fixture token, not a real secret. |
+| `src/asl/cyberrange/attacks/heldout.py` | 154 | B105 | Test fixture token, not a real secret. |
+| `src/asl/cyberrange/evolution.py` | 696 | B106 | Test fixture token argument, not a real secret. |
+| `src/asl/cyberrange/runner.py` | 36 | B404 | Subprocess import is intentional for system administration commands. |
+| `src/asl/diagnostics/ram_gate.py` | 11 | B404 | Subprocess import is intentional for system administration commands. |
+| `src/asl/evalkit/verify.py` | 4 | B404 | Subprocess import is intentional for system administration commands. |
+| `src/asl/evalkit/verify.py` | 37 | B310 | Intentional URL opening for auditing in the red-team runner. |
+| `src/asl/reporting/generator.py` | 247 | B404 | Subprocess import is intentional for system administration commands. |
+| `src/asl/reporting/generator.py` | 249 | B603 | Docker version check is a trusted system command. |
+| `src/asl/reporting/generator.py` | 249 | B607 | Intentional partial executable path resolved from PATH at runtime. |
+| `src/asl/reporting/generator.py` | 293 | B404 | Subprocess import is intentional for system administration commands. |
+| `src/asl/safety/hyperv_kill.py` | 12 | B404 | Subprocess import is intentional for system administration commands. |
+| `src/asl/safety/supervisor.py` | 1 | B404 | Subprocess import is intentional for system administration commands. |
+| `src/asl/sandbox/docker.py` | 2 | B404 | Subprocess import is intentional for system administration commands. |
+| `src/asl/sandbox/docker.py` | 137 | B603 | Docker container run is a trusted system command. |
+| `src/asl/sandbox/docker.py` | 180 | B602 | Shell=True gated behind `--unsafe-local` opt-in; the run is marked UNSAFE. |
+| `src/asl/sandbox/process.py` | 15 | B404 | Subprocess import is intentional for system administration commands. |
+| `src/asl/sandbox/process.py` | 368 | B603 | Legitimate subprocess call for system administration. |

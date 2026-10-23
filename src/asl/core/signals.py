@@ -274,7 +274,7 @@ class SignalCombiner:
             return
         try:
             self._audit({"event": event, **data})
-        except Exception:
+        except Exception:  # noqa: S110 - intentional defensive exception swallowing; audit sink must never turn denial into allow  # nosec: B110
             # The audit sink must never turn a denial into an allow.
             pass
 

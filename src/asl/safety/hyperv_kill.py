@@ -9,7 +9,7 @@ import contextlib
 import json
 import os
 import shutil
-import subprocess
+import subprocess  # nosec: B404
 import threading
 import time
 from collections.abc import Callable
@@ -30,8 +30,8 @@ def stop_vm_powershell(vm_name: str) -> None:
     script = (
         f"Stop-VM -Name '{vm_name}' -TurnOff -Force;Disconnect-VMNetworkAdapter -VMName '{vm_name}'"
     )
-    subprocess.run(
-        ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+    subprocess.run(  # noqa: S603 - legitimate subprocess call for system administration  # nosec: B603, B607
+        ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],  # noqa: S607 - intentional partial executable path resolved from PATH at runtime
         check=True,
         capture_output=True,
         timeout=60,

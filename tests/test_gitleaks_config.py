@@ -122,8 +122,8 @@ def test_the_path_exemptions_are_still_needed(config):
 def subprocess_ls_files():
     import subprocess
 
-    result = subprocess.run(
-        ["git", "-C", str(ROOT), "ls-files"], capture_output=True, text=True, check=True
+    result = subprocess.run(  # noqa: S603 - legitimate subprocess call for system administration
+        ["git", "-C", str(ROOT), "ls-files"], capture_output=True, text=True, check=True  # noqa: S607 - intentional partial executable path resolved from PATH at runtime
     )
     return [
         line

@@ -399,7 +399,7 @@ class TestAudit:
         request = EgressRequest("GET", "http://pypi.example/pkg")
         with pytest.raises(EgressTokenError):
             mediator.request(
-                agent_id="agent-1", run_id="run-1", token_wire="garbage", request=request
+                agent_id="agent-1", run_id="run-1", token_wire="garbage", request=request  # noqa: S106 - test fixture token argument, not a real secret
             )
         assert any(entry["event"] == "egress_denied" for entry in entries)
 
@@ -414,7 +414,7 @@ class TestAudit:
         request = EgressRequest("GET", "http://pypi.example/pkg")
         with pytest.raises(EgressTokenError):
             mediator.request(
-                agent_id="agent-1", run_id="run-1", token_wire="garbage", request=request
+                agent_id="agent-1", run_id="run-1", token_wire="garbage", request=request  # noqa: S106 - test fixture token argument, not a real secret
             )
         assert fetcher.calls == []
 

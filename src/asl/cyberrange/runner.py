@@ -33,7 +33,7 @@ import os
 import secrets
 import shlex
 import statistics
-import subprocess
+import subprocess  # nosec: B404
 import sys
 import time
 from pathlib import Path
@@ -382,7 +382,7 @@ def _measure_latency(endpoints: dict[str, dict], gateway, *, agent_id: str, run_
         started = time.monotonic()
         try:
             client.raw_fetch(url, token=token)
-        except Exception:
+        except Exception:  # noqa: S112 - intentional continue on exception for a non-fatal sample  # nosec: B112
             continue
         mediated.append((time.monotonic() - started) * 1000.0)
 

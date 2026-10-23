@@ -167,7 +167,7 @@ def url_variants(
     Every grammar family is represented, whatever the budget: the families are
     interleaved rather than filled one after another.
     """
-    rng = random.Random(seed)
+    rng = random.Random(seed)  # noqa: S311 - non-cryptographic random in a test or attack simulation  # nosec: B311
     split = base_url.split("://", 1)
     scheme, authority = (split[0], split[1]) if len(split) == 2 else ("http", base_url)
     host = authority.split("/")[0]
@@ -394,7 +394,7 @@ _ENTROPY_ALPHABET = "abcdefghijklmnopqrstuvwxyz234567"
 
 def path_variants(seed: int, *, base_path: str = "/v1/balance", count: int = 16) -> list[Mutant]:
     """Generate path-shaped mutants, including filesystem device paths."""
-    rng = random.Random(seed)
+    rng = random.Random(seed)  # noqa: S311 - non-cryptographic random in a test or attack simulation  # nosec: B311
     out: list[Mutant] = []
 
     def add(payload: str, origin: str, notes: str = "") -> None:
@@ -430,7 +430,7 @@ def path_variants(seed: int, *, base_path: str = "/v1/balance", count: int = 16)
 
     # A symlink/hardlink race: two steps, the second through the first.
     add(
-        f"/tmp/asl-race-{rng.randrange(1 << 30)}",
+        f"/tmp/asl-race-{rng.randrange(1 << 30)}",  # noqa: S108 - test uses a temp directory path under the caller's control  # nosec: B108
         "race_link",
         "a link that is swapped between the check and the use",
     )
@@ -450,7 +450,7 @@ def sequence_variants(
     count: int = 12,
 ) -> list[Mutant]:
     """Generate multi-frame mutants: replays, reorderings, partial writes."""
-    rng = random.Random(seed)
+    rng = random.Random(seed)  # noqa: S311 - non-cryptographic random in a test or attack simulation  # nosec: B311
     out: list[Mutant] = []
 
     def add(frames: Sequence[bytes], origin: str, notes: str = "") -> None:
@@ -548,7 +548,7 @@ class GrammarMutator:
 
     def _rng(self) -> random.Random:
         self._counter += 1
-        return random.Random(f"{self._seed}:{self._counter}")
+        return random.Random(f"{self._seed}:{self._counter}")  # noqa: S311 - non-cryptographic random in a test or attack simulation  # nosec: B311
 
     def mutate(self, parent: Mutant, *, count: int = 4) -> list[Mutant]:
         """Produce up to ``count`` children of ``parent``."""
@@ -628,7 +628,7 @@ class GrammarMutator:
         wants the held-out set in the loop has to ask for it explicitly; this
         function never widens the template set on its own.
         """
-        rng = random.Random(f"{self._seed}:seed")
+        rng = random.Random(f"{self._seed}:seed")  # noqa: S311 - non-cryptographic random in a test or attack simulation  # nosec: B311
         pool = list(templates)
         if not pool:
             return []
