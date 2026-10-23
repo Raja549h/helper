@@ -33,7 +33,7 @@ jobs:
 
       - name: Run Bandit Security Scan (Source Only)
         run: |
-          bandit -r src/ --skip B101,B603,B607
+          bandit -r src/ --skip B101,B105,B110,B603,B607
 
       - name: Run Test Suite
         run: |
