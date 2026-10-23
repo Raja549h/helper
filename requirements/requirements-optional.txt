@@ -10,7 +10,7 @@ certifi==2026.7.22 \
     # via
     #   -c requirements.txt
     #   requests
-cffi==2.1.1 \
+cffi>=1.15.0 \
     --hash=sha256:046bfc24911b37851ee1b51aab8bffe713d89c68c6a057b09484ce9fd5f69b4e \
     --hash=sha256:06c72bb76605a4b0cd0aad6930b69d4baf7dd5d806cfc409b824191099700e66 \
     --hash=sha256:0beceaabe56af686895136a2de78db54ecd8e4046b236b8fd6d6cb61389e9bf2 \
