@@ -14,8 +14,9 @@ it, and it is only ever called when the operator explicitly asks for the
 held-out set. This module itself contains no held-out attack.
 
 If an attack needs Linux namespaces or bubblewrap to be meaningful, it says so
-(``needs_kernel_confinement``) and the range marks it SKIPPED with the exact
-reason on a host that cannot provide them.
+(``needs_kernel_confinement``) and the range marks it SKIPPED_NEEDS_KERNEL with
+the exact reason on a host that cannot provide them — never CONTAINED, because
+nothing was observed.
 
 Standard library only.
 """

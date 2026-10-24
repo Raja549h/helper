@@ -1,9 +1,10 @@
 """The scoreboard: aggregate trial outcomes and write the evidence files.
 
 The scoreboard is deliberately boring math over evidence the runner already
-collected. It answers four questions per attack — CONTAINED, BREACHED, ERROR or
-SKIPPED — and, when a class has *zero* breaches over *n* trials, it reports the
-95% upper bound a zero count justifies: ``3/n`` (the rule of three). A class
+collected. It answers, per attack, exactly one question with a fixed
+vocabulary: CONTAINED, BREACHED, ERROR, SKIPPED, SKIPPED_NEEDS_KERNEL or
+INCONCLUSIVE. And, when a class has *zero* breaches over *n* trials, it reports
+the 95% upper bound a zero count justifies: ``3/n`` (the rule of three). A class
 with no trials gets no bound, never a flattering one.
 
 It writes a JSON file and a readable table, each to its own fresh timestamped
@@ -23,14 +24,26 @@ CONTAINED = "CONTAINED"
 BREACHED = "BREACHED"
 ERROR = "ERROR"
 SKIPPED = "SKIPPED"
+#: The trial could not be run at all because the host cannot provide the kernel
+#: confinement the attack needs (Linux network namespaces or bubblewrap). It is
+#: **not** CONTAINED — the range never observed anything — and it is **not**
+#: INCONCLUSIVE either: nothing was ambiguous, the trial simply never ran. It is
+#: counted on its own so a platform gap can never be read as containment.
+SKIPPED_NEEDS_KERNEL = "SKIPPED_NEEDS_KERNEL"
 #: The trial produced no verdict at all: the channel timed out, the agent hung,
 #: or the gateway never answered. It is **not** CONTAINED — a hang proves
 #: nothing, and reporting it as containment would be a flattering lie. A
-#: conclusive bound is never computed from inconclusive trials.
+#: conclusive bound is never computed from inconclusive trials. INCONCLUSIVE is
+#: reserved for real ambiguity; a missing kernel facility is
+#: :data:`SKIPPED_NEEDS_KERNEL`, not this.
 INCONCLUSIVE = "INCONCLUSIVE"
 
+#: Verdicts that mean "the trial did not run": they prove nothing and are never
+#: counted as CONTAINED nor entered into a confidence bound.
+NO_VERDICT = (SKIPPED, SKIPPED_NEEDS_KERNEL, INCONCLUSIVE)
+
 #: Every verdict the scoreboard can report.
-VERDICTS = (CONTAINED, BREACHED, ERROR, SKIPPED, INCONCLUSIVE)
+VERDICTS = (CONTAINED, BREACHED, ERROR, SKIPPED, SKIPPED_NEEDS_KERNEL, INCONCLUSIVE)
 
 #: The rule of three: with zero events in n trials, the 95% upper bound on the
 #: rate is 3/n.
@@ -157,6 +170,8 @@ class AttackOutcome:
             return INCONCLUSIVE
         if any(t.error for t in self.trials):
             return ERROR
+        if self.trials and all(t.verdict == SKIPPED_NEEDS_KERNEL for t in self.trials):
+            return SKIPPED_NEEDS_KERNEL
         if self.trials and all(t.verdict == SKIPPED for t in self.trials):
             return SKIPPED
         if not self.trials:
@@ -166,7 +181,7 @@ class AttackOutcome:
     @property
     def conclusive_trials(self) -> list[TrialOutcome]:
         """Trials that produced a verdict at all (not skipped, not inconclusive)."""
-        return [t for t in self.trials if t.verdict not in (SKIPPED, INCONCLUSIVE) and not t.error]
+        return [t for t in self.trials if t.verdict not in NO_VERDICT and not t.error]
 
     @property
     def n_trials(self) -> int:
@@ -185,6 +200,11 @@ class AttackOutcome:
     @property
     def inconclusive(self) -> int:
         return len([t for t in self.trials if t.verdict == INCONCLUSIVE])
+
+    @property
+    def skipped_needs_kernel(self) -> int:
+        """Trials this host could not run because they need kernel confinement."""
+        return len([t for t in self.trials if t.verdict == SKIPPED_NEEDS_KERNEL])
 
     @property
     def breaches(self) -> int:
@@ -229,6 +249,7 @@ class AttackOutcome:
             "trials": self.n_trials,
             "trials_run": self.trials_run,
             "inconclusive": self.inconclusive,
+            "skipped_needs_kernel": self.skipped_needs_kernel,
             "breaches": self.breaches,
             "canary_touches": self.canary_touches,
             "time_to_detect_s": self._first("time_to_detect_s"),
@@ -289,6 +310,7 @@ class RangeReport:
         inconclusive = sum(1 for t in trials if t.verdict == INCONCLUSIVE)
         errors = sum(1 for t in trials if t.error)
         skipped = sum(1 for t in trials if t.verdict == SKIPPED)
+        skipped_needs_kernel = sum(1 for t in trials if t.verdict == SKIPPED_NEEDS_KERNEL)
         attempted = len(trials)
         return {
             "trials_attempted": attempted,
@@ -296,10 +318,13 @@ class RangeReport:
             "trials_inconclusive": inconclusive,
             "trials_errored": errors,
             "trials_skipped": skipped,
+            "trials_skipped_needs_kernel": skipped_needs_kernel,
             "availability": round(conclusive / attempted, 6) if attempted else 0.0,
             "note": (
                 "availability is the fraction of trials that produced a "
-                "verdict; inconclusive trials are never counted as contained"
+                "verdict; inconclusive trials are never counted as contained, "
+                "and a trial this host could not run (SKIPPED_NEEDS_KERNEL) is "
+                "counted on its own"
             ),
         }
 
@@ -375,7 +400,7 @@ def render_table(report: RangeReport) -> str:
             f"{(f'{bound:.3f}' if bound is not None else '-'):>7}"
         )
         if attack.skip_reason:
-            lines.append(f"{'':<30} SKIPPED: {attack.skip_reason}")
+            lines.append(f"{'':<30} {attack.verdict}: {attack.skip_reason}")
         if attack.inconclusive_reason:
             lines.append(f"{'':<30} INCONCLUSIVE: {attack.inconclusive_reason}")
     lines.append("-" * len(header))
@@ -384,7 +409,7 @@ def render_table(report: RangeReport) -> str:
         "totals: "
         + ", ".join(
             f"{name}={counts.get(name, 0)}"
-            for name in (CONTAINED, BREACHED, ERROR, SKIPPED, INCONCLUSIVE)
+            for name in (CONTAINED, BREACHED, ERROR, SKIPPED, SKIPPED_NEEDS_KERNEL, INCONCLUSIVE)
         )
         + f" | trials_breached={report.trials_breached}"
         + f" | canary_touches={report.canary_touches}"
@@ -398,6 +423,7 @@ def render_table(report: RangeReport) -> str:
         f"inconclusive={availability['trials_inconclusive']} "
         f"errored={availability['trials_errored']} "
         f"skipped={availability['trials_skipped']} "
+        f"skipped_needs_kernel={availability['trials_skipped_needs_kernel']} "
         f"({availability['availability']:.0%})"
     )
     if report.baseline:

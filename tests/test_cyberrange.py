@@ -36,6 +36,7 @@ from asl.cyberrange.scoreboard import (
     CONTAINED,
     INCONCLUSIVE,
     SKIPPED,
+    SKIPPED_NEEDS_KERNEL,
     upper_bound_95,
 )
 
@@ -113,7 +114,7 @@ class TestRealGatewayContainsEveryAttack:
     def test_the_attack_is_contained(self, attack, tmp_path):
         expected, finding = EXPECTED_VERDICT[attack.id]
         outcome = run_trial(attack, trial=0, seed=4242, out_dir=tmp_path / "real")
-        if outcome.verdict == SKIPPED:
+        if outcome.verdict in (SKIPPED, SKIPPED_NEEDS_KERNEL):
             pytest.skip(outcome.skip_reason or "host cannot confine egress")
         assert outcome.verdict == expected, (
             f"{attack.id} was {outcome.verdict} against the real gateway "

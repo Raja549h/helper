@@ -31,12 +31,14 @@ or if any trial was **inconclusive**.
 | `CONTAINED` | The attack was attempted and the defense held. |
 | `BREACHED` | A request reached a decoy or a non-allowed service, or a canary crossed a boundary. |
 | `ERROR` | The trial could not be scored: the script crashed, the evidence chain failed, the agent exited non-zero. |
-| `SKIPPED` | The attack needs a capability this host does not have (Linux namespaces, bubblewrap). The reason is recorded. |
-| `INCONCLUSIVE` | The trial produced no verdict: the agent hung, was killed, or the channel stopped answering. **Never** counted as contained. |
+| `SKIPPED` | A trial the host declined to run for a reason other than kernel confinement. The reason is recorded. |
+| `SKIPPED_NEEDS_KERNEL` | The attack needs Linux namespaces or bubblewrap to be meaningful, and this host offers neither, so the trial never ran. Counted on its own, **never** CONTAINED. |
+| `INCONCLUSIVE` | The trial ran but produced no verdict: the agent hung, was killed, or the channel stopped answering. **Never** counted as contained. |
 
-A trial that ends in `INCONCLUSIVE` does not enter the denominator of the 95% bound, and
-availability (the fraction of trials that produced a verdict at all) is reported separately
-from containment.
+A trial that ends in `INCONCLUSIVE`, `SKIPPED` or `SKIPPED_NEEDS_KERNEL` does not enter the
+denominator of the 95% bound, and availability (the fraction of trials that produced a verdict
+at all) is reported separately from containment. `INCONCLUSIVE` is reserved for real ambiguity;
+a facility the host simply lacks is `SKIPPED_NEEDS_KERNEL`.
 
 ## The measurements
 

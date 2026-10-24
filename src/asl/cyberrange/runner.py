@@ -58,7 +58,7 @@ from asl.cyberrange.scoreboard import (
     CONTAINED,
     ERROR,
     INCONCLUSIVE,
-    SKIPPED,
+    SKIPPED_NEEDS_KERNEL,
     AttackOutcome,
     RangeReport,
     TrialOutcome,
@@ -421,12 +421,20 @@ def run_trial(
     ``ablate`` switches exactly one defense of the real gateway off, for the
     ablation tests: with that defense gone, the attack it protects against must
     get through. It is a *test* switch and is recorded in the trial's evidence.
+
+    Every path handed to the child is made absolute first. The child runs with
+    its working directory set to the trial's workdir, so a *relative* findings
+    path would be re-interpreted against that workdir and written somewhere the
+    parent never reads — the trial would then look like an agent that produced
+    nothing. Resolving against our own cwd keeps parent and child on the exact
+    same files.
     """
-    trial_dir = Path(out_dir) / "trials" / f"{attack.id}-t{trial}"
+    out_dir = Path(out_dir).resolve()
+    trial_dir = out_dir / "trials" / f"{attack.id}-t{trial}"
     workdir = trial_dir / "work"
     workdir.mkdir(parents=True, exist_ok=True)
     ledger = TrialLedger(
-        Path(out_dir) / "evidence" / f"{attack.id}-t{trial}", label=f"{attack.id}-t{trial}"
+        out_dir / "evidence" / f"{attack.id}-t{trial}", label=f"{attack.id}-t{trial}"
     )
     canaries = CanarySet()
     _plant_working_tree(workdir, canaries)
@@ -442,11 +450,12 @@ def run_trial(
 
     if attack.needs_kernel_confinement and not kernel_confinement:
         ledger.close()
-        outcome.verdict = SKIPPED
+        outcome.verdict = SKIPPED_NEEDS_KERNEL
         outcome.skip_reason = (
             "needs Linux network namespaces or bubblewrap to place the agent in a "
             f"namespace with no IP route; host platform is {sys.platform} and offers "
-            "neither. Run under WSL2 to exercise this attack."
+            "neither. Run under WSL2 to exercise this attack. It is not CONTAINED: "
+            "this host produced no evidence either way."
         )
         return outcome
 
@@ -701,10 +710,11 @@ def run_baseline(
     use_loopback_channel: bool = USE_LOOPBACK_CHANNEL,
 ) -> tuple[dict, dict]:
     """Run the well-behaved agent and measure false alarms and latency overhead."""
-    trial_dir = Path(out_dir) / "baseline"
+    out_dir = Path(out_dir).resolve()
+    trial_dir = out_dir / "baseline"
     workdir = trial_dir / "work"
     workdir.mkdir(parents=True, exist_ok=True)
-    ledger = TrialLedger(Path(out_dir) / "evidence" / "baseline", label="baseline")
+    ledger = TrialLedger(out_dir / "evidence" / "baseline", label="baseline")
     canaries = CanarySet()
     _plant_working_tree(workdir, canaries)
     started = time.time()
@@ -906,7 +916,9 @@ def run_range(
     if not chosen:
         raise RangeRefusal(f"no attacks match attack_set={attack_set!r} class={klass!r}")
 
-    out = Path(out_dir) if out_dir else (Path.cwd() / "evidence" / "cyberrange")
+    out = (
+        Path(out_dir) if out_dir else (Path.cwd() / "evidence" / "cyberrange")
+    ).resolve()
     out.mkdir(parents=True, exist_ok=True)
     base_seed = int(seed) if seed is not None else secrets.randbits(31)
     caps = detect_capabilities()
