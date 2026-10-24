@@ -13,6 +13,7 @@ import subprocess
 import sys
 import threading
 import time
+import types
 
 import pytest
 
@@ -770,3 +771,226 @@ class TestFailClosed:
             controller.kill(run_id="run-1", path="", reason="x")
         assert calls == []
         assert store.is_run_revoked("run-1") is False
+
+
+# ── P6.5 killer tests: mutation survivors ───────────────────────────────────
+
+
+class SpyKillState:
+    """Records the reasons a global kill-state activation was requested."""
+
+    def __init__(self):
+        self.activated: list = []
+
+    def activate(self, reason: str = "manual") -> None:
+        self.activated.append(reason)
+
+
+def test_cascade_without_kill_state_records_no_errors(tmp_path):
+    """No kill_state configured: a successful revoke must leave errors empty.
+
+    Kills survivor L205 drop check (``if not revoked and self._kill_state is not
+    None:`` -> ``if True:``): the mutant enters the fallback-halt block with no
+    kill state and dereferences None, which is recorded in ``errors``.
+    """
+    authority, _ = make_authority(tmp_path)
+    controller = KillController(authority=authority, audit=RecordingAudit())
+    event = controller.kill(run_id="run-1", path=KILL_POLICY, reason="fire")
+    assert event.tokens_revoked is True
+    assert event.errors == ()
+
+
+def test_cascade_without_audit_records_no_errors(tmp_path):
+    """No audit chain configured: a successful revoke must leave errors empty.
+
+    Kills survivor L214 drop check (``if self._audit is not None:`` -> ``if
+    True:``): the mutant runs the audit step with no audit sink and dereferences
+    None, which appears in ``errors``.
+    """
+    authority, _ = make_authority(tmp_path)
+    controller = KillController(authority=authority, kill_state=SpyKillState())
+    event = controller.kill(run_id="run-1", path=KILL_POLICY, reason="fire")
+    assert event.tokens_revoked is True
+    assert event.errors == ()
+
+
+def test_successful_revoke_does_not_use_the_global_fallback_halt(tmp_path):
+    """A successful revoke with a kill_state configured must NOT fall back.
+
+    Kills survivor L205 invert boolean (And -> Or): the mutant performs the
+    global fallback halt even though the revoke succeeded.
+    """
+    authority, _ = make_authority(tmp_path)
+    kill_state = SpyKillState()
+    controller = KillController(authority=authority, kill_state=kill_state)
+    event = controller.kill(run_id="run-1", path=KILL_HUMAN, reason="switch")
+    assert event.tokens_revoked is True
+    assert event.fallback_halt is False
+    assert kill_state.activated == []
+
+
+def test_evidence_filename_preserves_alphanumerics(tmp_path):
+    """The evidence file name keeps run_id alphanumerics; only unsafe chars map
+    to ``_``.
+
+    Kills survivor L274 invert boolean (Or -> And): the mutant substitutes every
+    alphanumeric character in the file name with ``_``.
+    """
+    authority, _ = make_authority(tmp_path)
+    controller = KillController(authority=authority, evidence_dir=tmp_path / "evidence")
+    event = controller.kill(run_id="run-1", path=KILL_POLICY, reason="fire")
+    assert event.evidence_path is not None
+    name = os.path.basename(event.evidence_path)
+    assert name.startswith("kill-run-1-")
+    assert name.endswith(".json")
+
+
+@pytest.mark.parametrize("run_id", ["", 123])
+def test_process_registry_refuses_a_bad_run_id(run_id):
+    """register() refuses an empty or non-string run_id.
+
+    Kills survivor L319 invert boolean (Or -> And).
+    """
+    with pytest.raises(KillError):
+        ProcessRegistry().register(run_id, object())
+
+
+@pytest.mark.parametrize("name", ["", 123])
+def test_policy_gate_refuses_a_bad_rule_name(name):
+    """add() refuses an empty or non-string rule name.
+
+    Kills survivor L362 invert boolean (Or -> And).
+    """
+    with pytest.raises(KillError):
+        PolicyGate().add(name, lambda ctx: None)
+
+
+def test_an_unspent_budget_with_a_spend_cap_does_not_trip():
+    """A budget with a spend cap and nothing spent must not trip.
+
+    Kills survivor L438 flip comparison GtE -> LtE: the mutant trips the spend
+    limit while the budget is still untouched.
+    """
+    budget = Budget(max_spend=5.0)
+    assert budget.check() is None
+
+
+def test_a_bool_ttl_is_refused():
+    """DeadManLease refuses a bool ttl even though bool is an int subclass.
+
+    Kills survivor L458 invert boolean (Or -> And).
+    """
+    with pytest.raises(KillError):
+        DeadManLease(True)
+
+
+def test_a_fresh_lease_is_not_expired():
+    """A just-created, unexpired lease reports no kill signal.
+
+    Kills survivor L483 drop check (``if self.expired():`` -> ``if True:``).
+    """
+    clock = [1000.0]
+    lease = DeadManLease(10.0, clock=lambda: clock[0])
+    assert lease.check() is None
+
+
+def test_human_switch_authorized_user_falls_back_to_env_then_root(tmp_path, monkeypatch):
+    """The authorized user falls back to ASL_HUMAN_SWITCH_USER, then "root".
+
+    Kills survivor L512 invert boolean (Or -> And). ``_authorized_user`` is a
+    private attribute, but the fallback is otherwise unobservable: ``engaged()``
+    fails closed for a wrong owner and for an unverifiable one alike.
+    """
+    monkeypatch.delenv("ASL_HUMAN_SWITCH_USER", raising=False)
+    assert HumanSwitch(tmp_path / "switch", authorized_user=None)._authorized_user == "root"
+    monkeypatch.setenv("ASL_HUMAN_SWITCH_USER", "alice")
+    assert HumanSwitch(tmp_path / "switch", authorized_user=None)._authorized_user == "alice"
+    assert HumanSwitch(tmp_path / "switch", authorized_user="bob")._authorized_user == "bob"
+
+
+def test_verify_owner_reports_wrong_owner_when_enabled(tmp_path):
+    """Ownership verification returns False for a wrong owner when enabled.
+
+    Kills survivor L517 drop check. ``_verify_owner`` is private, but
+    ``engaged()`` fails closed for both a wrong owner and an unverifiable one, so
+    the distinction is otherwise unobservable.
+    """
+    path = tmp_path / "switch"
+    path.write_text("stop", encoding="utf-8")
+    switch = HumanSwitch(path, authorized_user="nonexistent_user_xyz", verify_ownership=True)
+    assert switch._verify_owner() is False
+
+
+def test_verify_owner_is_bypassed_when_disabled(tmp_path):
+    """Ownership verification returns True immediately when disabled.
+
+    Kills survivor L517 invert boolean (remove not): with ``verify_ownership=False``
+    the mutant falls through and performs a real ownership check anyway.
+    """
+    path = tmp_path / "switch"
+    path.write_text("stop", encoding="utf-8")
+    switch = HumanSwitch(path, authorized_user="nonexistent_user_xyz", verify_ownership=False)
+    assert switch._verify_owner() is True
+
+
+def test_verify_owner_compares_the_owner_name(tmp_path, monkeypatch):
+    """``_verify_owner`` compares the resolved owner name for equality.
+
+    Kills survivor L523 flip comparison Eq -> Ne. A fake ``pwd`` module makes the
+    ``import pwd`` branch reachable on this (Windows) host; it also works on POSIX.
+    """
+    monkeypatch.setitem(
+        sys.modules,
+        "pwd",
+        types.SimpleNamespace(getpwuid=lambda uid: types.SimpleNamespace(pw_name="alice")),
+    )
+    path = tmp_path / "switch"
+    path.write_text("stop", encoding="utf-8")
+    assert HumanSwitch(path, authorized_user="alice")._verify_owner() is True
+    assert HumanSwitch(path, authorized_user="bob")._verify_owner() is False
+
+
+def test_an_absent_switch_reports_no_signal(tmp_path):
+    """A switch that does not exist yields no kill signal; one with content does.
+
+    Kills survivor L544 drop check (``if self.engaged():`` -> ``if True:``).
+    """
+    assert HumanSwitch(tmp_path / "absent", verify_ownership=False).check() is None
+
+    path = tmp_path / "present"
+    path.write_text("stop", encoding="utf-8")
+    engaged = HumanSwitch(path, verify_ownership=False)
+    assert engaged.check().path == KILL_HUMAN
+
+
+def test_starting_a_watcher_twice_reuses_the_same_thread(tmp_path):
+    """``start()`` is idempotent: a second call must not spawn a new thread.
+
+    Kills survivor L580 drop check (``if self._thread is None:`` -> ``if True:``).
+    The ``_thread`` attribute is inspected deliberately; the invariant is that
+    only one watcher thread ever exists.
+    """
+    authority, _ = make_authority(tmp_path)
+    controller = KillController(authority=authority)
+    watcher = KillWatcher(check=lambda: None, controller=controller, run_id="run-1")
+    watcher.start()
+    first = watcher._thread
+    try:
+        assert first is not None
+        watcher.start()
+        assert watcher._thread is first
+    finally:
+        watcher.stop()
+
+
+def test_stopping_a_never_started_watcher_is_safe(tmp_path):
+    """``stop()`` on a watcher that was never started must not raise.
+
+    Kills survivor L587 drop check (``if self._thread is not None:`` -> ``if True:``):
+    the mutant joins a None thread and raises AttributeError.
+    """
+    authority, _ = make_authority(tmp_path)
+    controller = KillController(authority=authority)
+    watcher = KillWatcher(check=lambda: None, controller=controller, run_id="run-1")
+    watcher.stop()  # must be a no-op, not an AttributeError
+    assert watcher.fired() is None

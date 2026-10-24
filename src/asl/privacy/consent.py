@@ -1,3 +1,4 @@
+import contextlib
 import sqlite3
 from datetime import datetime
 from pathlib import Path
@@ -11,7 +12,7 @@ class ConsentStore:
         self._init_db()
 
     def _init_db(self):
-        with sqlite3.connect(self.db_path) as conn:
+        with contextlib.closing(sqlite3.connect(self.db_path)) as conn, conn:
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS consent (
                     item_id TEXT PRIMARY KEY,
@@ -36,7 +37,7 @@ class ConsentStore:
         from datetime import timedelta
 
         expires = (datetime.utcnow() + timedelta(days=days_valid)).isoformat()
-        with sqlite3.connect(self.db_path) as conn:
+        with contextlib.closing(sqlite3.connect(self.db_path)) as conn, conn:
             conn.execute(
                 """
                 INSERT INTO consent (item_id, purpose, destination, payload_hash, opt_in_status, timestamp, expires_at)
@@ -61,7 +62,7 @@ class ConsentStore:
             )
 
     def check_consent(self, item_id: str, destination: str, payload_hash: str) -> bool:
-        with sqlite3.connect(self.db_path) as conn:
+        with contextlib.closing(sqlite3.connect(self.db_path)) as conn, conn:
             cur = conn.execute(
                 "SELECT opt_in_status, destination, payload_hash, expires_at FROM consent WHERE item_id = ?",
                 (item_id,),
@@ -77,5 +78,5 @@ class ConsentStore:
             return False
 
     def revoke_all(self):
-        with sqlite3.connect(self.db_path) as conn:
+        with contextlib.closing(sqlite3.connect(self.db_path)) as conn, conn:
             conn.execute("UPDATE consent SET opt_in_status = 0")

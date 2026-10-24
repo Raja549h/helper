@@ -15,6 +15,7 @@ import os
 import pytest
 
 from asl.core.tokens import SqliteConsumptionStore, TokenAuthority
+from asl.egress import helpers as helpers_mod
 from asl.egress.allowlist import Allowlist
 from asl.egress.errors import EgressDenied, EgressTokenError
 from asl.egress.helpers import PackageMirror
@@ -259,3 +260,98 @@ class TestTheMirrorHasNoAuthorityOfItsOwn:
             assert response.body == b"wheel"
             assert index.count("/pkg") == 1
             assert mirror.denials() == ()
+
+
+# ── P6.5 killer tests: mutation survivors ──
+
+
+class TestHelperGuardsThatMustNotBeRelaxed:
+    """The helper's URL extraction and its package-name checks are load-bearing."""
+
+    def test_record_does_not_treat_an_unknown_request_type_as_a_url(self):
+        """_record turns only a ``.url`` object or a ``str`` into a URL.
+
+        Invariant: a request the helper cannot interpret (an int, a list, ...)
+        is recorded with ``url=None``. Mutating the ``elif isinstance(request,
+        str)`` guard to ``True`` makes the ``else`` unreachable and records the
+        raw object as if it were the requested URL.
+        """
+        helper = helpers_mod.CagedHelper(mediated=None)
+        request = EgressRequest("GET", "http://mirror.example/pkg")
+        helper._record("helper_denied", AGENT, RUN, request, "why")
+        assert helper.denials()[-1]["url"] == "http://mirror.example/pkg"
+        helper._record("helper_denied", AGENT, RUN, "http://plain.example/", "why")
+        assert helper.denials()[-1]["url"] == "http://plain.example/"
+        helper._record("helper_denied", AGENT, RUN, 123, "why")
+        assert helper.denials()[-1]["url"] is None
+
+
+def _bare_mirror() -> PackageMirror:
+    """A mirror with no mediator: package_url never touches the mediated path."""
+    return PackageMirror(mediated=None, index_host="mirror.example", index_port=80)
+
+
+def test_package_url_rejects_an_empty_name():
+    """An empty package name is not a name; package_url must refuse it.
+
+    Invariant: ``package_url("")`` raises and a real name still builds a URL.
+    Inverting the ``or`` chain in the emptiness/length guard to ``and`` accepts
+    the empty name and silently returns a URL.
+    """
+    mirror = _bare_mirror()
+    with pytest.raises(EgressDenied):
+        mirror.package_url("")
+    assert mirror.package_url("wheel-1.0") == "http://mirror.example:80/wheel-1.0"
+
+
+def test_package_url_rejects_a_rejected_character_without_traversal():
+    """A name carrying a rejected character is refused even without ``..``.
+
+    Invariant: any character in the module's reject set rejects the name on its
+    own. Inverting the ``or`` between the reject-set scan and the ``..`` scan to
+    ``and`` accepts a name that carries a rejected character but no ``..``.
+    """
+    mirror = _bare_mirror()
+    rejected = next(ch for ch in helpers_mod._PACKAGE_REJECT if ch.isprintable() and ch != ".")
+    name = f"pkg{rejected}name"
+    assert ".." not in name  # only the rejected character can reject this name
+    with pytest.raises(EgressDenied):
+        mirror.package_url(name)
+    with pytest.raises(EgressDenied):
+        mirror.package_url("pkg..name")
+
+
+class _OneShotConnection:
+    """A minimal connection stand-in: yields the whole response, then EOF."""
+
+    def __init__(self, blob: bytes):
+        self._blob = blob
+        self.sent = b""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info) -> bool:
+        return False
+
+    def sendall(self, data: bytes) -> None:
+        self.sent += data
+
+    def recv(self, _size: int) -> bytes:
+        data, self._blob = self._blob, b""
+        return data
+
+
+def test_direct_get_reports_status_zero_for_a_status_line_with_no_token(monkeypatch):
+    """A one-token status line falls back to status 0, never IndexError.
+
+    Invariant: the status is parsed only when the status line has a second,
+    numeric token. Changing the ``and`` guard to ``or`` makes the parser index
+    ``status_line[1]`` on ``HTTP/1.1`` and raise IndexError.
+    """
+    conn = _OneShotConnection(b"HTTP/1.1\r\n\r\n")
+    monkeypatch.setattr(helpers_mod.socket, "create_connection", lambda *a, **k: conn)
+    mirror = PackageMirror(mediated=None, index_host="127.0.0.1", index_port=1)
+    status, body = mirror.direct_get("http://127.0.0.1:1/")
+    assert status == 0
+    assert body == b""

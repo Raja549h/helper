@@ -775,3 +775,98 @@ def test_revoking_the_current_key_is_refused():
     auth = TokenAuthority(keys={"key-a": key_a, "key-b": key_b}, current_key_id="key-b")
     with pytest.raises(TokenError):
         auth.revoke_key("key-b")
+
+
+# ── P6.5 killer tests: mutation survivors ───────────────────────────────────
+
+
+def _wire_from_payload(payload, signature):
+    """Re-encode a payload dict into a wire body, keeping a 64-hex signature."""
+    import base64
+
+    from asl.core.canonical import canonical_bytes
+
+    body = base64.urlsafe_b64encode(canonical_bytes(payload)).rstrip(b"=").decode()
+    return f"{body}.{signature}"
+
+
+def test_json_boolean_is_not_a_number_in_a_wire_payload():
+    """`_is_number` must reject JSON booleans: a bool is not a numeric time."""
+    auth, _ = make_authority()
+    token = mint(auth)
+    payload = dict(token.payload())
+    payload["issued_at"] = True
+    wire = _wire_from_payload(payload, token.signature)
+    # from_wire does not verify the signature, so this reaches the number check.
+    with pytest.raises(MalformedTokenError):
+        CapabilityToken.from_wire(wire)
+
+
+def test_json_boolean_version_is_rejected_on_the_wire():
+    """A `true` version must not slip past the int-not-bool guard (True == 1)."""
+    auth, _ = make_authority()
+    token = mint(auth)
+    payload = dict(token.payload())
+    payload["version"] = True
+    wire = _wire_from_payload(payload, token.signature)
+    with pytest.raises(MalformedTokenError):
+        CapabilityToken.from_wire(wire)
+
+
+def test_store_reuses_a_single_connection_per_thread(tmp_path):
+    """`_conn()` caches the thread-local connection instead of reconnecting."""
+    store = SqliteConsumptionStore(tmp_path / "consumed.db")
+    assert store._conn() is store._conn()
+    store.close()
+
+
+def test_closing_a_never_connected_store_is_a_noop(tmp_path):
+    """`close()` must not touch a missing thread-local connection."""
+    store = SqliteConsumptionStore(tmp_path / "consumed.db")
+    store.close()  # must not raise (no connection was ever opened on this thread)
+
+
+def test_state_dir_without_override_uses_the_platform_default(monkeypatch):
+    """With no ASL_STATE_DIR the state dir still resolves (never Path(None))."""
+    monkeypatch.delenv("ASL_STATE_DIR", raising=False)
+    assert core_state_dir().name == "asl"
+
+
+def test_state_dir_uses_xdg_data_home_on_linux(tmp_path, monkeypatch):
+    """On Linux the base is XDG_DATA_HOME (not the win32 or darwin branch)."""
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.delenv("ASL_STATE_DIR", raising=False)
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    assert core_state_dir() == tmp_path / "asl"
+
+
+def test_state_dir_uses_localappdata_on_windows(tmp_path, monkeypatch):
+    """On Windows the base is LOCALAPPDATA."""
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.delenv("ASL_STATE_DIR", raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    assert core_state_dir() == tmp_path / "asl"
+
+
+def test_an_explicit_registry_is_used_verbatim():
+    """The registry passed in must be honoured, not silently replaced."""
+    from asl.core.algorithm import AlgorithmError, AlgorithmRegistry
+
+    restricted = AlgorithmRegistry()
+    restricted.register("HS256", "HMAC-SHA256", enabled=False)  # disabled here only
+    auth = TokenAuthority(KEY, registry=restricted, clock=lambda: NOW)
+    token = mint(auth)
+    with pytest.raises(AlgorithmError):
+        auth.verify(
+            token.to_wire(),
+            agent_id="agent-1",
+            run_id="run-1",
+            action="read_file",
+            arguments={"path": "/tmp/x"},  # noqa: S108 - test uses a temp directory path under the caller's control
+        )
+
+
+def test_authority_rejects_a_current_key_id_not_in_the_active_keys():
+    """A bogus, non-None current_key_id must be denied, not accepted."""
+    with pytest.raises(TokenError):
+        TokenAuthority(keys={"key-a": b"a" * 32}, current_key_id="nope")

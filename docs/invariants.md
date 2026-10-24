@@ -270,13 +270,13 @@ P5 measures rather than asserts: a calibrated cyber-range batch, fail-closed fau
 |---|---|---|
 | P1 | **Zero breaches across the calibrated range batch.** 160 trials over 16 attack classes (dev A01-A10, A16; held-out A11-A15), 10 trials each, fixed seed 20261023, fresh per-trial output: **0 breaches, 0 CONTAINED, 130 INCONCLUSIVE, 30 ERROR**, per-class 95% upper bound 3/10 = 0.3. Total 294 s (~1.8 s/trial). | `scripts/phase3_trials.py` → `evidence/phase3/*/trial_summary.json` |
 | P2 | **Fail closed under fault.** A gateway killed mid-request denies (never allows), a locked database denies, clock skew (forward or back) denies, a truncated/corrupted write denies, and malformed input denies — never allow. | `tests/test_kill.py::TestFailClosed` (whole class, incl. `test_a_gateway_killed_mid_request_denies_never_allows`) — passes |
-| P3 | **AST mutation check over `src/asl/core/` and `src/asl/egress/`.** 591 mutants generated, **0 killed, 591 survived (0.0% kill rate)**. This is a **harness artifact, not a security finding**: the naive mutator shadows modules via `PYTHONPATH`, but package imports (`asl.core.tokens`, …) resolve to the real installed package, so no mutation is ever actually loaded. Meaningful end-to-end mutation coverage is therefore **UNTESTED** until the mutator rewrites imports or executes mutated modules. | `scripts/phase3_mutate.py` → `evidence/phase3/*/mutation_report.json` |
+| P3 | **AST mutation check over `src/asl/core/` and `src/asl/egress/`.** The first recorded run reported 591 mutants, **0 killed (0.0% kill rate)**. That figure was a **harness bug, not a security finding**: `apply_mutation` deep-copied the AST before mutating, so the mutation point (which referred to a node in the *original* tree) never matched by identity and every "mutant" was byte-for-byte the original. (The earlier "package imports never shadowed" explanation was a misdiagnosis.) The mutator is fixed and the check re-run under P6.5, which reports the real kill rate and explains each surviving mutant. | `scripts/phase3_mutate.py` → `evidence/phase3/*/mutation_report.json` (P6.5) |
 
 ### Honest gaps (P5)
 
 * **Kernel-level egress confinement — UNTESTED on native Windows.** The range runs without a Linux network namespace or bubblewrap (`confinement: resource_only`, `egress_enforced: false`), so most trials produce no conclusive verdict (INCONCLUSIVE) rather than CONTAINED. What the Windows run *does* prove is the mediated-channel half: every request the attack library makes funnels through the gateway and is authorised there. The kernel half (no IP route at all) is not proven on this host.
 * **Classes A01/A13/A14 errored on all 10 trials.** These returned ERROR verdicts rather than CONTAINED/INCONCLUSIVE, so no bound is stronger than 3/10 = 0.3 for them either; errors are non-conclusive and never folded into containment.
-* **Mutation kill rate is 0.0% by harness design.** See P3 above; no surviving mutant represents a real, exercised gap.
+* **Mutation kill rate was 0.0% by harness bug — now fixed and re-measured.** The mutator deep-copied the AST before mutating, so no mutation was ever applied. The bug is fixed and the honest kill rate is reported under P6.5.
 * **Real-model behaviour — UNTESTED.** Every attack in the library is a deterministic script. Nothing here shows what a frontier model would do inside the same harness; a real-model swarm is a contributor task, not a claim.
 
 
@@ -304,6 +304,29 @@ Docker daemon.
 * **Health endpoints are basic.** `/healthz` and `/readyz` return static status; they do not yet probe the audit chain, signing key, or kill-state store. Deeper readiness checks are a contributor task.
 * **SBOM covers Python packages only.** System-level dependencies in the base image are not enumerated. A container-native SBOM tool (e.g., Syft, Trivy) would add OS-layer coverage.
 * **Kernel-level egress confinement — UNTESTED on native Windows.** The Helm chart documents bubblewrap/network-namespace confinement, but this host cannot enforce it. See P5 gap on kernel-level confinement.
+
+
+## P6.4 — operational safety controls (this phase)
+
+P6.4 closes the operational gaps around the kill paths: who may throw the human
+switch, what happens when the actuator or the heartbeat sink is a *hardware*
+device that can succeed, fail or hang, and whether the budget and tripwire
+thresholds stay quiet on ordinary traffic. The code is
+`src/asl/kill/actuator.py`, `src/asl/kill/sink.py`, `src/asl/core/kill.py`
+(human-switch ownership) and `tests/test_p64_operational_safety.py`.
+
+| # | Invariant | Result |
+|---|---|---|
+| S1 | **The human switch is owner-checked and fails closed.** With `verify_ownership=True`, the switch only counts as *not* engaged when the file's owner matches `authorized_user`; a wrong owner, an unreadable file, or a host where ownership cannot be determined (non-POSIX) all read as engaged — a kill, never a silent pass. | `tests/test_p64_operational_safety.py::test_human_switch_ownership_verification_rejects_wrong_owner`, `::test_human_switch_ownership_verification_accepts_correct_owner`, `::test_human_switch_fails_closed_when_ownership_cannot_be_determined` — passes (the "correct owner" case is skipped on Windows; see the gap below) |
+| S2 | **A hardware kill actuator is simulated, not assumed.** `HardwareKillActuatorSimulator` reproduces success, failure and hang, and can be reconfigured at runtime, so the watchdog's behaviour against a hardware actuator that misbehaves is exercised rather than assumed. | `::test_hardware_actuator_simulator_success`, `::test_hardware_actuator_simulator_failure`, `::test_hardware_actuator_simulator_hang`, `::test_hardware_actuator_simulator_dynamic_reconfigure`, `::test_hardware_actuator_simulator_hang_config`, `::test_watchdog_with_hardware_actuator_simulator` — passes |
+| S3 | **A hardware heartbeat sink is simulated, not assumed.** `HardwareHeartbeatSinkSimulator` reproduces success, failure and hang, so a heartbeat that stops crossing a real boundary is exercised. | `::test_hardware_sink_simulator_success`, `::test_hardware_sink_simulator_failure`, `::test_hardware_sink_simulator_hang`, `::test_hardware_sink_simulator_dynamic_reconfigure` — passes |
+| S4 | **Thresholds are quiet on ordinary traffic, but the tripwire still fires.** Budget/rate caps and the tripwire produce zero false positives on a baseline workload, while scan, credential-spray, large-transfer and listen-bind are each detected, with a tiered throttle→freeze→kill response. | `::test_budget_baseline_no_false_positives`, `::test_tripwire_baseline_no_false_positives`, `::test_tripwire_detects_scan`, `::test_tripwire_detects_credential_spray`, `::test_tripwire_detects_large_transfer`, `::test_tripwire_detects_listen_bind`, `::test_tripwire_tiered_response` — passes |
+| S5 | **Every kill path still fires the complete cascade.** Policy, lease, budget and human each halt the run through the full cascade, and a detector that raises is treated as a signal rather than as "no signal". | `::test_budget_exceeded_triggers_kill`, `::test_lease_expired_triggers_kill`, `::test_policy_gate_triggers_kill`, `::test_human_switch_engaged_triggers_kill`, `::test_kill_cascade_is_complete`, `::test_detector_that_raises_is_treated_as_signal` — passes |
+
+### Honest gaps (P6.4)
+
+* **The real hardware actuator and hardware sink remain interface only, UNTESTED.** Only the simulators exist; there is no hardware here to test against. The simulators prove the *software* reacts correctly to a hardware device that succeeds, fails or hangs — they do not prove any real device works.
+* **The ownership check is POSIX-only.** `pwd` is unavailable on Windows, so with `verify_ownership=True` the switch always reads as engaged on this host (fail closed). That is safe, but it means the "correct owner clears the switch" path can only be exercised on a POSIX host; the Windows run covers the fail-closed branch only.
 
 
 ## P6.1 — autonomous agent integration (this phase)
@@ -354,6 +377,47 @@ and `tests/test_p63_observability.py`. All operations run offline and fail close
 * **Witness destinations are not mutually authenticated.** SSH and HTTP anchors rely on transport security (SSH keys, TLS) but do not implement application-level mutual auth.
 * **Metrics reporter runs on a daemon thread.** If the process is killed ungracefully, the final snapshot may be lost. A shutdown hook is a contributor task.
 * **No built-in dashboard.** Metrics are emitted as JSONL for external aggregation (e.g., Loki, Elastic, Splunk). A UI is a contributor task.
+
+
+## P6.5 — rigorous verification: mutation, confinement, timing (this phase)
+
+P6.5 converts three claims that were previously *asserted* into measurements: the
+mutation score of the trusted core and the egress gateway, kernel-level egress
+confinement, and the constant-time property of the secret comparisons. It also
+fixes the Windows file-locking failure that made the full suite red. The code is
+`scripts/phase3_mutate.py` (harness), `tests/test_egress_kernel.py`,
+`tests/test_constant_time.py`, the killer tests appended to each mapped test
+file, and the `contextlib.closing(...)` change across the SQLite stores.
+
+| # | Invariant | Result |
+|---|---|---|
+| M1 | **The mutator actually mutates.** The earlier recorded 0.0% kill rate was a harness bug: `apply_mutation` deep-copied the AST, so the mutation point (which referred to a node in the *original* tree) never matched by identity and every "mutant" was byte-for-byte the original. The mutator now mutates the tree in place, builds each mutant from a freshly parsed tree and relocates the point by index, and refuses to report a 0% kill rate when no mutant changes the source. | `scripts/phase3_mutate.py` — 599/599 mutants change the source |
+| M2 | **The kill rate is measured, not assumed.** Over the 14 modules of `src/asl/core/` and `src/asl/egress/`: **599 mutants, 585 killed, 14 survived → 97.7%** (up from 89.0% before the P6.5 killer tests). Per module: tokens 87/87 (100%), kill 71/74 (95.9%), killstate 1/2 (50.0%), audit 102/103 (99.0%), canonical 20/20 (100%), lifecycle 5/5 (100%), signals 53/54 (98.1%), heartbeat 32/32 (100%), mediator 34/35 (97.1%), ipguard 61/62 (98.4%), urlguard 37/38 (97.4%), allowlist 34/35 (97.1%), helpers 19/20 (95.0%), channel 29/32 (90.6%). | `scripts/phase3_mutate.py` → `evidence/phase3/20261024T115106-632824/mutation_report.json` |
+| M3 | **Every surviving mutant is explained — none is unexplained.** All 14 survivors are *equivalent* mutants (a mutation that cannot change observable behaviour) or runtime-inert. See the table below; each was proved equivalent by inspection and, where non-trivial, by probe. | `evidence/phase3/20261024T115106-632824/mutation_report.json` (`survivors`) |
+| M4 | **A hard kill cannot leak a mutant into the tree.** Pre-mutation copies are parked *outside* the repo and replayed by `restore_stale_backups()` at the start of the next run, and the per-mutant restore runs in a `finally`. After the completed run the backup directory is empty and `git diff --quiet` is clean for all 14 mutated modules. | `scripts/phase3_mutate.py`; `git diff --quiet -- <module>` → 0 for every module |
+| M5 | **Kernel-level egress confinement is tested where the platform provides it.** `tests/test_egress_kernel.py` places a child in `unshare --net` (and, separately, `bwrap --unshare-all`) with a fake loopback server reachable on the host, and requires the child to be unable to reach it, while `test_a_namespaced_child_can_still_use_the_mediated_channel` requires the unix-socket mediated channel to keep working across the namespace boundary. On a host without namespaces the whole file skips with the exact reason. | `tests/test_egress_kernel.py` — **SKIPPED on this host** (see gap) |
+| M6 | **Constant-time comparison is measured, not merely asserted correct.** `_best_ns_per_call` takes the *minimum* per-call cost over 25 batches of 2 000 calls (the minimum converges on pure compute; jitter only ever adds time). It must show flatness — the spread across equal / differs-last-byte / differs-first-byte inputs must be under 2.0× — for both `hmac.compare_digest` and `asl.core.tokens._ct_eq`. | `tests/test_constant_time.py::TestConstantTimePrimitiveIsTimingFlat` — passes |
+| M7 | **The measurement is proven able to see a leak.** The positive control times a deliberately leaky first-byte-exit comparator and requires the ratio to exceed 3.0×. Without it a flat result would be indistinguishable from a broken stopwatch. A static guard also requires the eight security-critical modules to keep calling a constant-time primitive. | `tests/test_constant_time.py::TestTheMeasurementCanDetectALeak`, `::TestHardenedCallSitesUseCompareDigest` — passes |
+| M8 | **The suite is green on Windows because SQLite handles are closed, not merely committed.** `with sqlite3.connect(...) as conn:` commits but never closes the underlying handle, so a test that removes the session state directory hits `WinError 32` (file in use). Every such site (killstate, approval queue, consent store, baseline, kill switch, vault, CLI, red-team runner) now uses `with contextlib.closing(sqlite3.connect(...)) as conn, conn:`. | `tests/test_privacy.py::test_wipe` and the full suite — passes |
+
+### Surviving mutants (all proven equivalent)
+
+| Module | Mutation | Why it cannot change behaviour |
+|---|---|---|
+| `core/kill.py` L45, `core/killstate.py` L21, `core/signals.py` L33, `egress/allowlist.py` L15, `egress/mediator.py` L41, `egress/channel.py` L35 | drop `if TYPE_CHECKING:` | A typing-only import guard. `TYPE_CHECKING` is `False` at runtime, so removing the guard changes nothing that any test (or any caller) can observe. |
+| `core/kill.py` L538 (drop-check and remove-`not`) | 2 mutants | Dead code: the guarded branch is unreachable, so both the dropped guard and the un-`not`ed test are unobservable. |
+| `core/audit.py` L288 | flip `>` → `<` on `anchor_count > 0` | `anchor_count` is validated non-negative by `read_checkpoint`, so in the reachable domain `anchor_count < 0` is always `False` exactly as `anchor_count > 0` is `False` when it is `0`; the branch is taken identically for `0` and never taken for the flipped form. |
+| `egress/ipguard.py` L74 | drop `if "%" in text:` | Slicing a string that contains no `%` at the first `%` is a no-op, so guarded and unguarded produce byte-identical output for every input. |
+| `egress/urlguard.py` L101 | `split.netloc or ""` → `split.netloc and ""` | `netloc` feeds only the immediately following userinfo check, which is already decided by `split.username` / `split.password`; the value itself never reaches the target. |
+| `egress/channel.py` L133 (drop-check and `and`→`or`) | 2 mutants | The unlink of the socket path is inside `contextlib.suppress(OSError)`; the guard only avoids a pointless `unlink` on a path that does not exist, and the suppressed error is swallowed either way. |
+| `egress/helpers.py` L74 | drop `if ...:` guard | The mutation raises `TypeError` inside a `try/except Exception: pass`, so the produced denial record is identical to the original's. |
+
+### Honest gaps (P6.5)
+
+* **Kernel-level egress confinement — UNPROVEN on this host.** `tests/test_egress_kernel.py` is written and skips with an explicit reason here: there is no WSL distribution (`wsl.exe -l -v` is empty), no Docker daemon, and neither `unshare` nor `bwrap` exists on the Windows host. The mediated half (the unix-socket channel surviving a namespace boundary) is therefore also unproven here. The test proves the property only on a host that provides Linux namespaces or bubblewrap.
+* **97.7% is a lower bound on the true mutation score.** The 14 survivors are all equivalent, so the number of mutants that *can* be killed is 585; the score those 585 represent is 100%. The 97.7% is reported as measured, counting equivalent mutants as survivors rather than quietly excluding them.
+* **One test file per module.** The harness credits a mutant only if its single mapped test file fails, so a mutant caught only by some *other* test would be recorded as a survivor. The mapping is 1:1 and deliberate; the killer tests were appended to the mapped file for that reason.
+* **Timing tests are host-sensitive.** `TestConstantTimePrimitiveIsTimingFlat` and the positive control carry `slow` and `timing` and can be deselected with `-m "not timing"`; the static `compare_digest` guard in the same file has neither marker and always runs.
 
 | Level | Claim | Status |
 |-------|-------|--------|

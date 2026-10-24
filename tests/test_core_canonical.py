@@ -53,6 +53,15 @@ def test_rejects_positive_and_negative_infinity():
         canonical_json({"x": -math.inf})
 
 
+def test_accepts_finite_floats():
+    # The refusal must target only NaN and Infinity: a guard that refused every
+    # float would still pass the two rejection tests above, so this is the test
+    # that pins it. (Mutation-killer for the ``if isnan or isinf`` guard.)
+    assert canonical_json({"x": 1.5}) == '{"x":1.5}'
+    assert canonical_json({"x": -0.25}) == '{"x":-0.25}'
+    assert canonical_json([0.0, 2.0]) == "[0.0,2.0]"
+
+
 def test_rejects_non_string_object_keys():
     with pytest.raises(CanonicalizationError):
         canonical_json({1: "a"})

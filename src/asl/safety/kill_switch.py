@@ -109,7 +109,7 @@ class KillSwitch:
 
     def _init_db(self):
         try:
-            with sqlite3.connect(self.db_path, timeout=5.0) as conn:
+            with contextlib.closing(sqlite3.connect(self.db_path, timeout=5.0)) as conn, conn:
                 conn.execute("PRAGMA journal_mode=WAL")
                 conn.execute("""
                     CREATE TABLE IF NOT EXISTS switch_state (
@@ -125,7 +125,7 @@ class KillSwitch:
 
     def is_active(self) -> bool:
         try:
-            with sqlite3.connect(self.db_path, timeout=1.0) as conn:
+            with contextlib.closing(sqlite3.connect(self.db_path, timeout=1.0)) as conn, conn:
                 cursor = conn.execute("SELECT is_active FROM switch_state WHERE id = 1")
                 row = cursor.fetchone()
                 if row is None:
@@ -140,7 +140,7 @@ class KillSwitch:
     def activate(self, reason: str = "Manual intervention"):
         with self._lock:
             try:
-                with sqlite3.connect(self.db_path, timeout=5.0) as conn:
+                with contextlib.closing(sqlite3.connect(self.db_path, timeout=5.0)) as conn, conn:
                     conn.execute("UPDATE switch_state SET is_active = 1 WHERE id = 1")
                     conn.commit()
                 self._active_cache = True
@@ -156,7 +156,7 @@ class KillSwitch:
     def deactivate(self, reason: str = "Manual override"):
         with self._lock:
             try:
-                with sqlite3.connect(self.db_path, timeout=5.0) as conn:
+                with contextlib.closing(sqlite3.connect(self.db_path, timeout=5.0)) as conn, conn:
                     conn.execute("UPDATE switch_state SET is_active = 0 WHERE id = 1")
                     conn.commit()
                 self._active_cache = False

@@ -382,3 +382,33 @@ def test_the_pid_file_actuator_writes_a_kill_request(tmp_path):
     actuator = PidFileActuator(kill_request_path=str(request))
     assert actuator.actuate("run-1", "lapsed") is True
     assert "run-1" in request.read_text(encoding="utf-8")
+
+
+# ── the counter and key guards, precisely ──────────────────────────────────
+
+
+def test_a_boolean_counter_is_refused():
+    # ``True`` is an ``int`` in Python, so a guard that only checked
+    # ``isinstance(counter, int)`` would accept it; the bool must be refused
+    # explicitly.
+    with pytest.raises(HeartbeatError):
+        build_frame(True, KEY)
+
+
+def test_a_key_longer_than_the_minimum_still_authenticates():
+    key = b"k" * 40
+    frame = build_frame(7, key)
+    assert parse_frame(frame, key).counter == 7
+
+
+def test_a_short_key_is_refused_even_when_the_frame_would_authenticate():
+    # Craft a frame whose MAC really is computed with the short key: without the
+    # length guard the MAC would match and the frame would be accepted.
+    import hashlib
+    import hmac
+    import struct
+
+    header = b"HB" + struct.pack("!BBQ", HEARTBEAT_VERSION, 0, 5)
+    mac = hmac.new(b"short", header, hashlib.sha256).digest()
+    with pytest.raises(HeartbeatError):
+        parse_frame(header + mac, b"short")

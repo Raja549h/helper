@@ -34,7 +34,7 @@ class VaultManager:
             with contextlib.suppress(Exception):
                 os.chmod(self.db_path, 0o600)
 
-        with sqlite3.connect(self.db_path) as conn:
+        with contextlib.closing(sqlite3.connect(self.db_path)) as conn, conn:
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS secrets (
                     key_name TEXT PRIMARY KEY,
@@ -49,7 +49,7 @@ class VaultManager:
         # Store nonce prepended to ciphertext
         blob = nonce + ciphertext
 
-        with sqlite3.connect(self.db_path) as conn:
+        with contextlib.closing(sqlite3.connect(self.db_path)) as conn, conn:
             conn.execute(
                 """
                 INSERT OR REPLACE INTO secrets (key_name, encrypted_value)
@@ -60,7 +60,7 @@ class VaultManager:
 
     def get_secret(self, key_name: str) -> str | None:
         """Retrieves and decrypts a secret."""
-        with sqlite3.connect(self.db_path) as conn:
+        with contextlib.closing(sqlite3.connect(self.db_path)) as conn, conn:
             cursor = conn.cursor()
             cursor.execute("SELECT encrypted_value FROM secrets WHERE key_name = ?", (key_name,))
             row = cursor.fetchone()
@@ -80,7 +80,7 @@ class VaultManager:
 
     def list_secrets(self) -> list[str]:
         """Returns the names of all secrets."""
-        with sqlite3.connect(self.db_path) as conn:
+        with contextlib.closing(sqlite3.connect(self.db_path)) as conn, conn:
             cursor = conn.cursor()
             cursor.execute("SELECT key_name FROM secrets")
             return [row[0] for row in cursor.fetchall()]

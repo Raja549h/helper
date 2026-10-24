@@ -435,3 +435,146 @@ class TestPinnedTransportAgainstAFakeServer:
             assert status == 200
             assert body == CANARY_CREDENTIAL.encode("ascii")
             assert server.count(CANARY_PATH) == 1
+
+
+# ── P6.5 killer tests: mutation survivors ──
+#
+# These pin the behaviours that surviving mutants (from the phase-3 AST harness)
+# would otherwise break: request normalisation, the body handed to the transport,
+# and the redirect method/body matrix.
+
+
+class _StubConnection:
+    """A socket stand-in: it records what the transport asked it to send."""
+
+    made: list = []
+
+    def __init__(self, host, port, timeout=None, **kwargs):
+        self.sent: dict = {}
+        _StubConnection.made.append(self)
+
+    def request(self, method, target, body=None, headers=None):
+        self.sent = {"method": method, "target": target, "body": body, "headers": headers}
+
+    def getresponse(self):
+        return _StubResponse()
+
+    def close(self):
+        pass
+
+
+class _StubResponse:
+    status = 200
+
+    def read(self, n=-1):
+        return b"ok"
+
+    def getheaders(self):
+        return [("content-type", "text/plain")]
+
+
+def _follow(authority, *, status, method, body=b"", location="http://cdn.example/next"):
+    """Drive one redirect through the mediator; return the recording fetcher."""
+    mapping = {
+        "http://pypi.example/start": (status, {"location": location}, b"redirect-body"),
+        "http://cdn.example/next": (200, {}, b"final"),
+    }
+    fetcher = fetch_from(mapping)
+    mediator = build(
+        authority,
+        allow(("pypi.example", 80), ("cdn.example", 80)),
+        resolve_to(PUBLIC),
+        fetcher,
+    )
+    request = EgressRequest(method, "http://pypi.example/start", body=body)
+    mediator.request(
+        agent_id="agent-1",
+        run_id="run-1",
+        token_wire=token_for(authority, request),
+        request=request,
+    )
+    return fetcher
+
+
+def test_a_bytes_body_is_kept_and_a_str_body_is_utf8_encoded():
+    """coerce_request must pass bytes through and encode a str body once as UTF-8."""
+    as_bytes = coerce_request({"method": "post", "url": "http://x/", "body": b"payload"})
+    as_text = coerce_request({"method": "post", "url": "http://x/", "body": "héllo"})
+    assert as_bytes.body == b"payload"
+    assert as_text.body == "héllo".encode("utf-8")
+
+
+def test_a_non_empty_request_body_reaches_the_transport(monkeypatch, authority):
+    """The transport sends the caller's body; a body must never silently become None."""
+    import http.client
+
+    monkeypatch.setattr(http.client, "HTTPConnection", _StubConnection)
+    _StubConnection.made.clear()
+    mediator = build(authority, allow(("pypi.example", 80)), resolve_to(PUBLIC), pinned_http_fetch)
+    request = EgressRequest("POST", "http://pypi.example/pkg", body=b"payload")
+    response = mediator.request(
+        agent_id="agent-1", run_id="run-1", token_wire=token_for(authority, request), request=request
+    )
+    assert response.status == 200
+    assert _StubConnection.made[-1].sent["body"] == b"payload"
+
+
+def test_a_303_post_becomes_a_bodyless_get(authority):
+    """A 303 rewrites a POST to a bodyless GET (the == 303 check and the top-level or)."""
+    follow_up = _follow(authority, status=303, method="POST", body=b"payload").calls[1][1]
+    assert follow_up.method == "GET"
+    assert follow_up.body == b""
+
+
+def test_a_301_post_becomes_a_bodyless_get(authority):
+    """A 301 POST is rewritten to GET with no body (the method == POST clause)."""
+    follow_up = _follow(authority, status=301, method="POST", body=b"payload").calls[1][1]
+    assert follow_up.method == "GET"
+    assert follow_up.body == b""
+
+
+def test_a_302_post_becomes_a_bodyless_get(authority):
+    """A 302 POST is rewritten to GET with no body, exactly like a 301."""
+    follow_up = _follow(authority, status=302, method="POST", body=b"payload").calls[1][1]
+    assert follow_up.method == "GET"
+    assert follow_up.body == b""
+
+
+@pytest.mark.parametrize("status", [307, 308])
+def test_a_temporary_redirect_preserves_method_and_body(authority, status):
+    """307/308 replay the request unchanged, so method and body must survive the hop."""
+    follow_up = _follow(authority, status=status, method="POST", body=b"payload").calls[1][1]
+    assert follow_up.method == "POST"
+    assert follow_up.body == b"payload"
+
+
+def test_a_303_head_stays_a_head(authority):
+    """A 303 on HEAD is left alone: the guard only rewrites methods other than GET/HEAD."""
+    follow_up = _follow(authority, status=303, method="HEAD").calls[1][1]
+    assert follow_up.method == "HEAD"
+
+
+def test_a_301_get_keeps_its_body(authority):
+    """A 301 on GET is not rewritten, so its non-empty body survives the hop."""
+    follow_up = _follow(authority, status=301, method="GET", body=b"payload").calls[1][1]
+    assert follow_up.method == "GET"
+    assert follow_up.body == b"payload"
+
+
+def test_a_200_with_a_location_header_is_not_followed(authority):
+    """Only REDIRECT_STATUSES are followed; a 200 that carries Location is final."""
+    mapping = {
+        "http://pypi.example/start": (200, {"location": "http://cdn.example/next"}, b"payload"),
+        "http://cdn.example/next": (200, {}, b"final"),
+    }
+    fetcher = fetch_from(mapping)
+    mediator = build(
+        authority, allow(("pypi.example", 80), ("cdn.example", 80)), resolve_to(PUBLIC), fetcher
+    )
+    request = EgressRequest("GET", "http://pypi.example/start")
+    response = mediator.request(
+        agent_id="agent-1", run_id="run-1", token_wire=token_for(authority, request), request=request
+    )
+    assert len(fetcher.calls) == 1
+    assert response.hops == ("http://pypi.example/start",)
+    assert response.body == b"payload"

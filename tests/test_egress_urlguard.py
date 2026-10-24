@@ -9,6 +9,7 @@ Where the standard library has an opinion about the host, our parser is required
 to agree with it or refuse — never to silently disagree.
 """
 
+import socket
 from urllib.parse import urlsplit
 
 import pytest
@@ -22,6 +23,7 @@ from asl.egress.urlguard import (
     DEFAULT_PORTS,
     Target,
     parse_target,
+    resolve_with_getaddrinfo,
     validate_target,
 )
 
@@ -331,6 +333,21 @@ class TestLoopbackTargets:
         # It never even parses, which is the strongest possible refusal.
         with pytest.raises(EgressDenied):
             parse_target("http://[::ffff:127.0.0.1]:8000/")
+
+
+class TestTheGatewaysOwnResolver:
+    """The resolver deduplicates and skips entries with no address."""
+
+    def test_duplicate_answers_collapse_and_empty_sockaddrs_are_skipped(self, monkeypatch):
+        from asl.egress import urlguard
+
+        infos = [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", (PUBLIC, 80)),
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", (PUBLIC, 80)),
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ()),
+        ]
+        monkeypatch.setattr(urlguard.socket, "getaddrinfo", lambda *a, **k: infos)
+        assert resolve_with_getaddrinfo("x.example", 80) == [PUBLIC]
 
 
 class TestHypothesisAgainstTheStdlib:

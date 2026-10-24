@@ -13,7 +13,6 @@ it "survives" when pytest still passes.
 from __future__ import annotations
 
 import ast
-import copy
 import json
 import os
 import subprocess
@@ -44,6 +43,33 @@ TARGETS: dict[str, str] = {
 }
 
 PYTHON = "C:\\asl\\.venv\\Scripts\\python.exe"
+if not os.path.exists(PYTHON):  # fall back to the interpreter running this script
+    PYTHON = sys.executable
+
+#: Where the pre-mutation copy of each target is parked while it is mutated. A
+#: hard kill (SIGKILL / terminal closed / session lost) skips the ``finally``
+#: restore in :func:`run_tests_with_module` and would otherwise leave a mutated
+#: module on disk -- which then breaks every unrelated test. Backups live outside
+#: the repo and are replayed by :func:`restore_stale_backups` on the next run.
+_BACKUP_DIR = Path(tempfile.gettempdir()) / "asl_mutation_backups"
+
+
+def _backup_path(module_rel: str) -> Path:
+    return _BACKUP_DIR / (module_rel.replace("/", "__") + ".orig")
+
+
+def restore_stale_backups() -> None:
+    """Undo a mutant that a previous, hard-killed run left in the source tree."""
+    if not _BACKUP_DIR.exists():
+        return
+    for backup in sorted(_BACKUP_DIR.glob("*.orig")):
+        module_rel = backup.name[: -len(".orig")].replace("__", "/")
+        target = Path("C:\\asl") / module_rel
+        if target.exists():
+            target.write_text(backup.read_text(encoding="utf-8"), encoding="utf-8")
+            print(f"RESTORED stale mutant left by an interrupted run: {module_rel}")
+        backup.unlink()
+
 
 FLIP_MAP = {
     ast.Eq: ast.NotEq,
@@ -58,34 +84,45 @@ FLIP_MAP = {
 class MutationPoint:
     """One place in the AST where a mutation can be applied."""
 
-    def __init__(self, kind: str, node: ast.AST, desc: str):
+    def __init__(self, kind: str, node: ast.AST, desc: str, op_index: int = 0):
         self.kind = kind  # "compare", "if", "boolop", "unaryop_not"
         self.node = node
         self.desc = desc
+        #: For "compare" points: which operator in ``node.ops`` to flip. A single
+        #: Compare node may hold several flippable operators (e.g. ``a < b < c``);
+        #: without this index every such point would mutate the first operator,
+        #: producing duplicate mutants and under-counting coverage.
+        self.op_index = op_index
         self.line = node.lineno
         self.col = node.col_offset
 
 
 def find_mutation_points(tree: ast.Module) -> list[MutationPoint]:
-    """Walk the AST and collect every mutation point."""
+    """Walk the AST and collect every mutation point.
+
+    The order of the returned list is deterministic for a given source, which
+    is what lets :func:`mutate_source` relocate a point in a freshly parsed
+    tree by index.
+    """
     points: list[MutationPoint] = []
 
     class Walker(ast.NodeVisitor):
         def visit_Compare(self, node: ast.Compare) -> None:
-            for op in node.ops:
+            for i, op in enumerate(node.ops):
                 if type(op) in FLIP_MAP:
                     points.append(
                         MutationPoint(
                             "compare",
                             node,
-                            f"flip comparison {type(op).__name__}",
+                            f"L{node.lineno} flip comparison {type(op).__name__}",
+                            op_index=i,
                         )
                     )
             self.generic_visit(node)
 
         def visit_If(self, node: ast.If) -> None:
             points.append(
-                MutationPoint("if", node, "drop check (if test -> True)")
+                MutationPoint("if", node, f"L{node.lineno} drop check (if test -> True)")
             )
             self.generic_visit(node)
 
@@ -94,7 +131,7 @@ def find_mutation_points(tree: ast.Module) -> list[MutationPoint]:
                 MutationPoint(
                     "boolop",
                     node,
-                    f"invert boolean ({type(node.op).__name__} -> "
+                    f"L{node.lineno} invert boolean ({type(node.op).__name__} -> "
                     f"{'Or' if isinstance(node.op, ast.And) else 'And'})",
                 )
             )
@@ -103,7 +140,11 @@ def find_mutation_points(tree: ast.Module) -> list[MutationPoint]:
         def visit_UnaryOp(self, node: ast.UnaryOp) -> None:
             if isinstance(node.op, ast.Not):
                 points.append(
-                    MutationPoint("unaryop_not", node, "invert boolean (remove not)")
+                    MutationPoint(
+                        "unaryop_not",
+                        node,
+                        f"L{node.lineno} invert boolean (remove not)",
+                    )
                 )
             self.generic_visit(node)
 
@@ -112,10 +153,15 @@ def find_mutation_points(tree: ast.Module) -> list[MutationPoint]:
 
 
 def apply_mutation(tree: ast.Module, point: MutationPoint) -> ast.Module:
-    """Return a deep copy of ``tree`` with exactly one mutation applied at
-    ``point``."""
-    tree = copy.deepcopy(tree)
+    """Apply exactly one mutation to ``tree`` and return it.
 
+    ``point`` must come from ``tree`` itself: the transformers match their
+    target node by object identity, so ``tree`` is mutated **in place**. The
+    previous version deep-copied the tree before visiting, which meant
+    ``point.node`` no longer referred to any node in the copy, identity
+    matching always failed, and every returned "mutant" was byte-for-byte the
+    original -- the cause of the recorded 0% kill rate.
+    """
     class OneShot(ast.NodeTransformer):
         def __init__(self, target: MutationPoint):
             self.target = target
@@ -125,10 +171,8 @@ def apply_mutation(tree: ast.Module, point: MutationPoint) -> ast.Module:
             if self.applied or node is not self.target.node:
                 return self.generic_visit(node)
             self.applied = True
-            for i, op in enumerate(node.ops):
-                if type(op) in FLIP_MAP:
-                    node.ops[i] = FLIP_MAP[type(op)]()
-                    return node
+            i = self.target.op_index
+            node.ops[i] = FLIP_MAP[type(node.ops[i])]()
             return node
 
         def visit_If(self, node: ast.If) -> ast.AST:
@@ -160,12 +204,18 @@ def apply_mutation(tree: ast.Module, point: MutationPoint) -> ast.Module:
 
 
 def mutate_source(source: str) -> list[tuple[str, str]]:
-    """Return [(description, mutated_source_code), ...] for every mutation point."""
-    tree = ast.parse(source)
-    points = find_mutation_points(tree)
+    """Return [(description, mutated_source_code), ...] for every mutation point.
+
+    Each mutant is produced from a freshly parsed copy of ``source`` and the
+    target point is relocated by index, so the AST passed to
+    :func:`apply_mutation` owns the node the point refers to.
+    """
+    points = find_mutation_points(ast.parse(source))
     results: list[tuple[str, str]] = []
-    for point in points:
-        mutated = apply_mutation(tree, point)
+    for index, point in enumerate(points):
+        tree = ast.parse(source)
+        target = find_mutation_points(tree)[index]
+        mutated = apply_mutation(tree, target)
         results.append((point.desc, ast.unparse(mutated)))
     return results
 
@@ -183,6 +233,9 @@ def run_tests_with_module(
     Returns (killed, output). killed=True means pytest FAILED (mutant killed).
     """
     original = module_path.read_text(encoding="utf-8")
+    backup = _backup_path(module_rel)
+    backup.parent.mkdir(parents=True, exist_ok=True)
+    backup.write_text(original, encoding="utf-8")
     killed = False
     output = ""
     try:
@@ -190,6 +243,10 @@ def run_tests_with_module(
         env = os.environ.copy()
         env["ASL_STATE_DIR"] = str(tmp_dir / "state")
         env["ASL_INSECURE_KEYRING_FALLBACK"] = "1"
+        # Make the mutated tree authoritative: put src/ ahead of the editable
+        # install so the subprocess imports the file we just overwrote and never
+        # a cached/installed copy of the package.
+        env["PYTHONPATH"] = str(Path("C:\\asl") / "src")
         # nosec: S603 - this script's subprocess runs pytest with a fully-controlled
         # command (a constant interpreter and a fixed test path); no untrusted input.
         result = subprocess.run(  # noqa: S603
@@ -207,12 +264,18 @@ def run_tests_with_module(
         output = "TIMEOUT"
     finally:
         module_path.write_text(original, encoding="utf-8")
+        try:
+            backup.unlink()
+        except OSError:
+            pass
     return killed, output
 
 
 def main() -> int:
+    restore_stale_backups()
     results: dict[str, dict] = {}
     total_mutants = 0
+    total_effective = 0
     total_killed = 0
 
     tmp_dir = Path(tempfile.mkdtemp(prefix="asl_mutant_"))
@@ -230,7 +293,20 @@ def main() -> int:
 
         source = module_path.read_text(encoding="utf-8")
         mutants = mutate_source(source)
+
+        # A mutant that does not change the parsed source is a harness bug, not
+        # a surviving mutant: it would inflate the denominator and fake a low
+        # kill rate. Flag it loudly rather than reporting it as "SURVIVED".
+        baseline = ast.unparse(ast.parse(source))
+        effective = [m for m in mutants if m[1] != baseline]
+        if mutants and not effective:
+            print(
+                f"\n!! HARNESS ERROR {module_rel}: 0/{len(mutants)} mutants change "
+                "the source; refusing to report a 0% kill rate as a result."
+            )
+            return 2
         print(f"\n=== {module_rel} ({len(mutants)} mutants) ===")
+        total_effective += len(effective)
 
         module_results: list[dict] = []
         killed_count = 0
@@ -266,10 +342,19 @@ def main() -> int:
         }
 
     overall = total_killed / total_mutants * 100 if total_mutants else 0
+    survivors = [
+        {"module": module_rel, "desc": detail["desc"]}
+        for module_rel, summary in results.items()
+        for detail in summary["details"]
+        if not detail["killed"]
+    ]
     print("\n========== OVERALL ==========")
     print(f"Total mutants: {total_mutants}")
+    print(f"Effective mutants (source changed): {total_effective}")
     print(f"Killed: {total_killed}")
     print(f"Survived: {total_mutants - total_killed}")
+    for survivor in survivors:
+        print(f"  survived: {survivor['module']} {survivor['desc']}")
     print(f"Kill rate: {overall:.1f}%")
 
     stamp = time.strftime("%Y%m%dT%H%M%S", time.gmtime()) + f"-{int((time.time() % 1) * 1e6):06d}"
@@ -280,9 +365,11 @@ def main() -> int:
         json.dumps(
             {
                 "total_mutants": total_mutants,
+                "total_effective_mutants": total_effective,
                 "total_killed": total_killed,
                 "total_survived": total_mutants - total_killed,
                 "overall_kill_rate": overall,
+                "survivors": survivors,
                 "modules": results,
             },
             indent=2,

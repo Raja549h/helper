@@ -1,3 +1,4 @@
+import contextlib
 import os
 import sqlite3
 
@@ -15,7 +16,7 @@ class BehaviorBaseline:
 
     def _init_db(self):
         os.makedirs(os.path.dirname(os.path.abspath(self.db_path)), exist_ok=True)
-        with sqlite3.connect(self.db_path) as conn:
+        with contextlib.closing(sqlite3.connect(self.db_path)) as conn, conn:
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS tool_counts (
                     agent_id TEXT,
@@ -42,7 +43,7 @@ class BehaviorBaseline:
 
     def register_success(self, agent_id: str, tool_name: str):
         """Called when a tool successfully executes (low risk or approved)."""
-        with sqlite3.connect(self.db_path) as conn:
+        with contextlib.closing(sqlite3.connect(self.db_path)) as conn, conn:
             # Update single count
             conn.execute(
                 """
@@ -87,7 +88,7 @@ class BehaviorBaseline:
         score = 0
         reasons = []
 
-        with sqlite3.connect(self.db_path) as conn:
+        with contextlib.closing(sqlite3.connect(self.db_path)) as conn, conn:
             # Check if agent has history
             cursor = conn.execute(
                 "SELECT SUM(count) FROM tool_counts WHERE agent_id = ?", (agent_id,)

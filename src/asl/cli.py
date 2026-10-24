@@ -3,6 +3,7 @@ CLI entry point for ASL using Click.
 Provides commands for administration, approvals, and emergency controls.
 """
 
+import contextlib
 import getpass
 import json
 import os
@@ -31,7 +32,7 @@ def _get_queue():
 
 def _show_request(req_id: str):
     queue = _get_queue()
-    with sqlite3.connect(queue.db_path) as conn:
+    with contextlib.closing(sqlite3.connect(queue.db_path)) as conn, conn:
         cursor = conn.cursor()
         cursor.execute(
             "SELECT tool_name, payload, status FROM approval_queue WHERE id = ?", (req_id,)

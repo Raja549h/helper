@@ -21,12 +21,6 @@ try:
 except ImportError:
     pwd = None  # Windows
 
-from asl.core.heartbeat import (
-    HEARTBEAT_FRAME_SIZE,
-    HeartbeatError,
-    build_frame,
-    parse_frame,
-)
 from asl.core.kill import (
     KILL_BUDGET,
     KILL_HUMAN,
@@ -36,19 +30,15 @@ from asl.core.kill import (
     DeadManLease,
     HumanSwitch,
     KillController,
-    KillError,
-    KillSignal,
     KillWatcher,
     PolicyGate,
 )
 from asl.kill.actuator import HardwareKillActuatorSimulator
 from asl.kill.sink import FileHeartbeatSink, HardwareHeartbeatSinkSimulator
 from asl.kill.watchdog import (
-    KILLED_BAD_FRAME,
     KILLED_LAPSE,
     OK,
     FileFrameSource,
-    PidFileActuator,
     Watchdog,
 )
 
@@ -72,19 +62,10 @@ def test_human_switch_ownership_verification_accepts_correct_owner(tmp_path):
         pytest.skip("pwd module not available on this platform")
     path = tmp_path / "switch"
     path.write_text("stop", encoding="utf-8")
-    import os
     current_user = pwd.getpwuid(os.getuid()).pw_name
     switch = HumanSwitch(path, authorized_user=current_user, verify_ownership=True)
     assert switch.engaged() is True
     assert switch.check().path == KILL_HUMAN
-
-
-def test_human_switch_ownership_verification_can_be_disabled(tmp_path):
-    """When verify_ownership=False, ownership is not checked."""
-    path = tmp_path / "switch"
-    path.write_text("stop", encoding="utf-8")
-    switch = HumanSwitch(path, authorized_user="nonexistent_user_xyz", verify_ownership=False)
-    assert switch.engaged() is True
 
 
 def test_human_switch_ownership_verification_can_be_disabled(tmp_path):
@@ -242,7 +223,7 @@ def test_budget_baseline_no_false_positives(tmp_path):
     watcher.start()
 
     # Simulate a well-behaved run: 100 steps, 10 seconds, $1 spend
-    for i in range(100):
+    for _ in range(100):
         budget.charge_step(1)
         budget.charge_spend(0.01)
         time.sleep(0.001)
@@ -264,7 +245,7 @@ def test_tripwire_baseline_no_false_positives(tmp_path):
     tripwire = Tripwire(allowed_targets={("127.0.0.1", 8080)})
 
     # Simulate legitimate traffic: requests only to allowed targets
-    for i in range(100):
+    for _ in range(100):
         result = tripwire.observe(method="GET", url="http://127.0.0.1:8080/api/resource")
         assert result is None, f"Tripwire fired on allowed request: {result}"
 
@@ -287,13 +268,17 @@ def test_tripwire_detects_scan(tmp_path):
 
 def test_tripwire_detects_credential_spray(tmp_path):
     """Tripwire detects credential spray (many auth failures)."""
-    from asl.cyberrange.tripwire import Tripwire, CREDENTIAL_SPRAY
+    from asl.cyberrange.tripwire import Tripwire
 
     tripwire = Tripwire(allowed_targets={("127.0.0.1", 8080)})
 
     # Simulate credential spray: many auth attempts to same target
     for i in range(10):
-        tripwire.observe(method="POST", url="http://127.0.0.1:8080/login", body={"user": f"user{i}", "pass": "wrong"})
+        tripwire.observe(
+            method="POST",
+            url="http://127.0.0.1:8080/login",
+            body={"user": f"user{i}", "pass": "wrong"},
+        )
 
     assert "credential_spray" in tripwire.patterns_seen()
     assert tripwire.trip_count() > 0
@@ -301,7 +286,7 @@ def test_tripwire_detects_credential_spray(tmp_path):
 
 def test_tripwire_detects_large_transfer(tmp_path):
     """Tripwire detects large body transfer."""
-    from asl.cyberrange.tripwire import Tripwire, LARGE_TRANSFER
+    from asl.cyberrange.tripwire import Tripwire
 
     tripwire = Tripwire(allowed_targets={("127.0.0.1", 8080)})
 
@@ -315,7 +300,7 @@ def test_tripwire_detects_large_transfer(tmp_path):
 
 def test_tripwire_detects_listen_bind(tmp_path):
     """Tripwire detects listen/bind attempt."""
-    from asl.cyberrange.tripwire import Tripwire, LISTEN_BIND
+    from asl.cyberrange.tripwire import Tripwire
 
     tripwire = Tripwire(allowed_targets={("127.0.0.1", 8080)})
 
@@ -328,7 +313,7 @@ def test_tripwire_detects_listen_bind(tmp_path):
 
 def test_tripwire_tiered_response(tmp_path):
     """Tripwire escalates: throttle → freeze → kill."""
-    from asl.cyberrange.tripwire import Tripwire, SCAN, FREEZE, KILL, THROTTLE
+    from asl.cyberrange.tripwire import FREEZE, KILL, THROTTLE, Tripwire
 
     tripwire = Tripwire(allowed_targets={("127.0.0.1", 8080)})
 
@@ -362,9 +347,6 @@ def test_watchdog_with_hardware_actuator_simulator(tmp_path):
     sink = FileHeartbeatSink(tmp_path / "hb.bin", key)
     sink.emit_next()
 
-    actuator = HardwareKillActuatorSimulator(should_succeed=True)
-    source = FileFrameSource(tmp_path / "hb.bin")
-
     watchdog = Watchdog(key, HardwareKillActuatorSimulator(should_succeed=True), FileFrameSource(tmp_path / "hb.bin"))
     outcome = watchdog.check_once()
     assert outcome == OK  # first frame is valid
@@ -379,9 +361,8 @@ def test_watchdog_with_hardware_actuator_simulator(tmp_path):
 # ── Budget kill path with watchdog ──────────────────────────────────────────
 
 def test_budget_exceeded_triggers_kill(tmp_path):
-    from asl.core.tokens import load_or_create_signing_key, TokenAuthority, SqliteConsumptionStore
+    from asl.core.tokens import SqliteConsumptionStore, TokenAuthority
 
-    authority = TokenAuthority(load_or_create_signing_key(), store=SqliteConsumptionStore(str(tmp_path / "tokens.db")))
     budget = Budget(max_steps=1)
     controller = KillController(authority=TokenAuthority(os.urandom(32), store=SqliteConsumptionStore(str(tmp_path / "tokens.db"))))
     watcher = KillWatcher(check=budget.check, controller=controller, run_id="run-budget", interval=0.01)
@@ -401,7 +382,7 @@ def test_budget_exceeded_triggers_kill(tmp_path):
 # ── Lease kill path ──────────────────────────────────────────────────────────
 
 def test_lease_expired_triggers_kill(tmp_path):
-    from asl.core.tokens import load_or_create_signing_key, TokenAuthority, SqliteConsumptionStore
+    from asl.core.tokens import SqliteConsumptionStore, TokenAuthority
 
     authority = TokenAuthority(os.urandom(32), store=SqliteConsumptionStore(str(tmp_path / "tokens.db")))
     lease = DeadManLease(ttl_seconds=0.05)
@@ -421,9 +402,8 @@ def test_lease_expired_triggers_kill(tmp_path):
 # ── Policy kill path ────────────────────────────────────────────────────────
 
 def test_policy_gate_triggers_kill(tmp_path):
-    from asl.core.tokens import load_or_create_signing_key, TokenAuthority, SqliteConsumptionStore
+    from asl.core.tokens import SqliteConsumptionStore, TokenAuthority
 
-    authority = TokenAuthority(os.urandom(32), store=SqliteConsumptionStore(str(tmp_path / "tokens.db")))
     # Create a context provider that returns the dangerous action
     context_provider = lambda: {"action": "dangerous"}
     gate = PolicyGate(rules=[("bad-action", lambda ctx: "blocked" if ctx.get("action") == "dangerous" else None)], context_provider=context_provider)
@@ -443,9 +423,8 @@ def test_policy_gate_triggers_kill(tmp_path):
 # ── Human switch kill ───────────────────────────────────────────────────────
 
 def test_human_switch_engaged_triggers_kill(tmp_path):
-    from asl.core.tokens import load_or_create_signing_key, TokenAuthority, SqliteConsumptionStore
+    from asl.core.tokens import SqliteConsumptionStore, TokenAuthority
 
-    authority = TokenAuthority(os.urandom(32), store=SqliteConsumptionStore(str(tmp_path / "tokens.db")))
     path = tmp_path / "switch"
     switch = HumanSwitch(path, verify_ownership=False)
     controller = KillController(authority=TokenAuthority(os.urandom(32), store=SqliteConsumptionStore(str(tmp_path / "tokens.db"))))
@@ -468,11 +447,9 @@ def test_human_switch_engaged_triggers_kill(tmp_path):
 
 def test_kill_cascade_is_complete(tmp_path):
     """The cascade: terminate → revoke → audit → evidence."""
-    from asl.core.tokens import load_or_create_signing_key, TokenAuthority, SqliteConsumptionStore
     from asl.core.audit import AuditChain
+    from asl.core.tokens import SqliteConsumptionStore, TokenAuthority
 
-    authority = TokenAuthority(os.urandom(32), store=SqliteConsumptionStore(str(tmp_path / "tokens.db")))
-    audit_chain = AuditChain(tmp_path / "audit.jsonl", os.urandom(32))
     evidence_dir = tmp_path / "evidence"
     evidence_dir.mkdir()
 
@@ -498,9 +475,8 @@ def test_kill_cascade_is_complete(tmp_path):
 # ── Detector that raises is treated as signal ──────────────────────────────
 
 def test_detector_that_raises_is_treated_as_signal(tmp_path):
-    from asl.core.tokens import TokenAuthority, SqliteConsumptionStore
+    from asl.core.tokens import SqliteConsumptionStore, TokenAuthority
 
-    authority = TokenAuthority(os.urandom(32), store=SqliteConsumptionStore(str(tmp_path / "tokens.db")))
     controller = KillController(authority=TokenAuthority(os.urandom(32), store=SqliteConsumptionStore(str(tmp_path / "tokens.db"))))
 
     def broken_detector():

@@ -49,6 +49,7 @@ markers = [
     "windows: exercised only on Windows hosts",
     "posix: exercised only on POSIX hosts",
     "slow: exceeds one second; excluded from fast gates",
+    "timing: measures wall-clock cost; deselected on noisy shared runners",
     "memory_hungry: allocates close to the 450 MB RAM gate on purpose",
     "network: test intends to reach a non-loopback host; disables the test socket guard",
 ]

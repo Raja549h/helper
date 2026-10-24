@@ -10,14 +10,18 @@ import pytest
 from click.testing import CliRunner
 
 from asl.core.audit import (
+    AUDIT_LOG_ENV,
     GENESIS_HASH,
     AuditChain,
     AuditError,
     ChainIntegrityError,
     CheckpointError,
+    _checkpoint_hmac,
+    default_audit_log_path,
     read_checkpoint,
     verify_chain,
 )
+from asl.core.canonical import canonical_bytes
 from asl.core.tokens import load_or_create_signing_key
 
 KEY = b"a" * 32
@@ -300,3 +304,148 @@ def test_cli_audit_checkpoint_exports_locally(tmp_path, monkeypatch):
     assert result.exit_code == 0, result.output
     assert out.exists()
     assert "exported" in result.output.lower()
+
+
+# ── the individual guards, each on its own ─────────────────────────────────
+#
+# Every test below isolates one guard: it feeds the single input that the guard
+# exists to refuse and checks the specific refusal. A dropped or relaxed guard
+# lets the input through, so these are what make the guards observable.
+
+
+def _rewrite_entry(path: Path, index: int, mutate) -> None:
+    lines = _lines(path)
+    entry = json.loads(lines[index])
+    mutate(entry)
+    lines[index] = json.dumps(entry, sort_keys=True, separators=(",", ":")).encode()
+    _write_lines(path, lines)
+
+
+def _write_checkpoint_doc(path: Path, doc: dict) -> None:
+    path.write_bytes(canonical_bytes(doc) + b"\n")
+
+
+def test_default_log_path_falls_back_when_no_override_is_set(tmp_path, monkeypatch):
+    monkeypatch.delenv(AUDIT_LOG_ENV, raising=False)
+    monkeypatch.setenv("ASL_STATE_DIR", str(tmp_path))
+    assert default_audit_log_path().name == "core_audit.jsonl"
+
+
+def test_a_boolean_timestamp_is_not_a_number(chain):
+    chain.append("e1")
+    _rewrite_entry(chain.log_path, 0, lambda entry: entry.__setitem__("timestamp", True))
+    status = chain.verify()
+    assert status.ok is False
+    assert any("timestamp or event is invalid" in e for e in status.errors)
+
+
+def test_a_string_key_is_refused_as_an_audit_key(tmp_path):
+    with pytest.raises(AuditError):
+        verify_chain(tmp_path / "log.jsonl", "a" * 32)
+
+
+def test_a_key_longer_than_the_minimum_is_accepted(tmp_path):
+    path = tmp_path / "log.jsonl"
+    long_key = b"k" * 40
+    chain = AuditChain(path, long_key)
+    chain.append("e1")
+    assert verify_chain(path, long_key).ok is True
+
+
+def test_a_checkpoint_with_an_extra_top_level_key_is_rejected(chain):
+    chain.append("e1")
+    doc = chain.checkpoint_document()
+    doc["extra"] = 1
+    _write_checkpoint_doc(chain.checkpoint_path, doc)
+    with pytest.raises(CheckpointError):
+        read_checkpoint(chain.checkpoint_path, KEY)
+
+
+def _tampered_checkpoint(chain, **changes):
+    doc = chain.checkpoint_document()
+    doc["checkpoint"].update(changes)
+    doc["hmac"] = _checkpoint_hmac(KEY, doc["checkpoint"])  # keep the HMAC authentic
+    _write_checkpoint_doc(chain.checkpoint_path, doc)
+    return doc
+
+
+def test_a_negative_checkpoint_count_is_rejected(chain):
+    chain.append("e1")
+    _tampered_checkpoint(chain, count=-1)
+    with pytest.raises(CheckpointError):
+        read_checkpoint(chain.checkpoint_path, KEY)
+
+
+def test_a_checkpoint_head_of_the_wrong_length_is_rejected(chain):
+    chain.append("e1")
+    _tampered_checkpoint(chain, head_hash="")
+    with pytest.raises(CheckpointError):
+        read_checkpoint(chain.checkpoint_path, KEY)
+
+
+def test_a_checkpoint_with_a_mismatched_key_id_is_rejected(chain):
+    chain.append("e1")
+    _tampered_checkpoint(chain, key_id="not-the-verifying-key")
+    with pytest.raises(CheckpointError):
+        read_checkpoint(chain.checkpoint_path, KEY)
+
+
+def test_an_entry_with_the_wrong_fields_is_reported_not_crashed(chain):
+    chain.append("e1")
+    _write_lines(
+        chain.log_path, [json.dumps({"foo": 1}, sort_keys=True, separators=(",", ":")).encode()]
+    )
+    status = chain.verify()
+    assert status.ok is False
+    assert any("wrong entry shape" in e for e in status.errors)
+
+
+def test_a_non_integer_seq_is_reported(chain):
+    chain.append("e1")
+    _rewrite_entry(chain.log_path, 0, lambda entry: entry.__setitem__("seq", "1"))
+    status = chain.verify()
+    assert status.ok is False
+    assert any("seq is not an integer" in e for e in status.errors)
+
+
+def test_non_string_hashes_are_reported(chain):
+    chain.append("e1")
+    _rewrite_entry(chain.log_path, 0, lambda entry: entry.__setitem__("prev_hash", 0))
+    status = chain.verify()
+    assert status.ok is False
+    assert any("hashes must be strings" in e for e in status.errors)
+
+
+def test_an_entry_key_id_mismatch_is_reported(chain):
+    chain.append("e1")
+    _rewrite_entry(
+        chain.log_path, 0, lambda entry: entry.__setitem__("key_id", "not-the-verifying-key")
+    )
+    status = chain.verify()
+    assert status.ok is False
+    assert any("entry key id does not match" in e for e in status.errors)
+
+
+def test_a_log_that_grew_after_the_checkpoint_still_verifies(tmp_path):
+    """Appending past the published checkpoint is fine: the anchored prefix is intact."""
+    chain = AuditChain(tmp_path / "log.jsonl", KEY)
+    chain.append("e1")
+    chain.append("e2")
+    published = tmp_path / "published.checkpoint"
+    chain.write_checkpoint(published)  # anchored at count=2
+    chain.append("e3")
+    chain.append("e4")
+    status = verify_chain(chain.log_path, KEY, checkpoint_path=published)
+    assert status.count == 4
+    assert status.ok is True
+
+
+def test_an_empty_log_anchored_at_count_zero_verifies_clean(tmp_path):
+    """A checkpoint taken before the first append anchors zero entries, so an empty
+    log matches it exactly — it must not be reported as a missing checkpoint entry."""
+    chain = AuditChain(tmp_path / "log.jsonl", KEY)
+    chain.log_path.write_bytes(b"")
+    chain.write_checkpoint()  # anchored at count=0
+    status = verify_chain(chain.log_path, KEY, checkpoint_path=chain.checkpoint_path)
+    assert status.count == 0
+    assert status.ok is True

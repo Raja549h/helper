@@ -105,3 +105,52 @@ class TestAllowlistFromConfig:
 
     def test_none_means_the_empty_allowlist(self):
         assert len(allowlist_from_config(None)) == 0
+
+
+# ── entry shape: exactly two or three items, never anything else ────────────
+#
+# These pin the accepted shapes exactly. The tests above only exercise the
+# shapes that *are* accepted, so a guard that accepted everything would still
+# pass them; the cases below are the ones that fail when a shape guard is
+# dropped or its comparison is flipped.
+
+
+class TestEntryCoercionIsStrict:
+    def test_a_three_item_entry_carries_its_loopback_flag(self):
+        rules = Allowlist([("a.example", 80, True)])
+        entry = rules.match("a.example", 80)
+        assert entry is not None
+        assert entry.allow_loopback is True
+
+    def test_a_four_item_entry_is_refused(self):
+        with pytest.raises(ValueError):
+            Allowlist([("a.example", 80, False, "extra")])
+
+    def test_a_non_sequence_entry_is_refused_with_a_value_error(self):
+        # A number is neither an AllowEntry nor a sequence. It must be refused
+        # as an unreadable entry, not probed with ``len()`` and turned into a
+        # TypeError.
+        with pytest.raises(ValueError):
+            Allowlist([123])
+
+
+class TestContainsIsStrictAboutShapes:
+    def test_a_three_item_key_is_not_contained(self):
+        rules = Allowlist([("a.example", 80)])
+        assert ("a.example", 80, "extra") not in rules
+
+    def test_a_one_item_key_is_not_contained(self):
+        rules = Allowlist([("a.example", 80)])
+        assert ("a.example",) not in rules
+
+    def test_a_bare_string_is_not_contained(self):
+        rules = Allowlist([("a.example", 80)])
+        assert "a.example" not in rules
+
+
+class TestConfigParsingRefusesNonDecimalPorts:
+    def test_a_port_with_a_sign_is_refused(self):
+        # ``int("+80")`` is 80, but only a plain decimal port is a valid config
+        # entry; a guard that merely tried ``int()`` would let this through.
+        with pytest.raises(ValueError):
+            allowlist_from_config(["a.example:+80"])

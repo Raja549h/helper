@@ -4,11 +4,13 @@ provider plug point (built-in tripwire / budget, and an external monitor).
 Guards the P2.5b risk-signal invariant (see docs/invariants.md).
 """
 
+import base64
 import contextlib
 import socket
 
 import pytest
 
+from asl.core.canonical import canonical_bytes
 from asl.core.signals import (
     RiskSignal,
     Severity,
@@ -433,3 +435,114 @@ def test_the_provider_base_class_is_a_plug_point():
     provider = SignalProvider()
     with pytest.raises(NotImplementedError):
         provider.poll(run_id="run-1")
+
+
+# ── payload field guards: every field must be present and well-formed ───────
+#
+# ``from_wire`` refuses a payload whose field set is wrong, or whose provider
+# or run_id is empty, or whose key is too short. Each guard below is the only
+# thing standing between a malformed signal and an accepted one, so each has a
+# case that only it catches.
+
+
+def _wire(payload: dict, signature: str = "0" * 64) -> str:
+    body = base64.urlsafe_b64encode(canonical_bytes(payload)).rstrip(b"=")
+    return f"{body.decode('ascii')}.{signature}"
+
+
+def _valid_payload(**overrides) -> dict:
+    payload = {
+        "version": 1,
+        "provider": "tripwire",
+        "severity": 0,
+        "reason": "r",
+        "run_id": "run-1",
+        "issued_at": 0.0,
+        "expires_at": 1.0,
+    }
+    payload.update(overrides)
+    return payload
+
+
+def test_a_wire_payload_with_the_wrong_fields_is_refused():
+    with pytest.raises(SignalError):
+        RiskSignal.from_wire(_wire({"version": 1}))
+
+
+def test_a_wire_payload_with_an_empty_provider_is_refused():
+    with pytest.raises(SignalError):
+        RiskSignal.from_wire(_wire(_valid_payload(provider="")))
+
+
+def test_a_wire_payload_with_a_non_string_provider_is_refused():
+    with pytest.raises(SignalError):
+        RiskSignal.from_wire(_wire(_valid_payload(provider=123)))
+
+
+def test_a_wire_payload_with_an_empty_run_id_is_refused():
+    with pytest.raises(SignalError):
+        RiskSignal.from_wire(_wire(_valid_payload(run_id="")))
+
+
+def test_a_provider_key_longer_than_the_minimum_is_accepted():
+    authority = SignalAuthority({"tripwire": b"k" * 40})
+    assert "tripwire" in authority.providers()
+
+
+def test_a_current_provider_without_a_key_is_refused():
+    with pytest.raises(SignalError):
+        SignalAuthority({"tripwire": KEY_A}, current_provider="missing")
+
+
+# ── the combiner's optional/missing/wrong-run and max paths ────────────────
+
+
+def test_an_optional_provider_with_no_signal_is_ignored_not_killed():
+    authority = make_authority()
+    combiner = SignalCombiner(authority, optional_providers=("external",), clock=lambda: NOW)
+    result = combiner.combine(run_id="run-1", signals={"external": None})
+    assert result.severity == Severity.NONE
+    assert result.killed_by_fault is False
+    assert result.ignored
+
+
+def test_an_optional_provider_signalling_another_run_is_ignored_not_killed():
+    authority = make_authority()
+    signal = authority.sign(
+        provider="external",
+        severity=Severity.KILL,
+        reason="x",
+        run_id="other-run",
+        issued_at=NOW,
+        expires_at=NOW + 30,
+    )
+    combiner = SignalCombiner(authority, optional_providers=("external",), clock=lambda: NOW)
+    result = combiner.combine(run_id="run-1", signals={"external": signal})
+    assert result.severity == Severity.NONE
+    assert result.killed_by_fault is False
+
+
+def test_a_weaker_signal_after_a_kill_does_not_lower_the_verdict():
+    """The maximum is taken over the inputs, not the last one seen."""
+    authority = make_authority()
+    kill = authority.sign(
+        provider="tripwire",
+        severity=Severity.KILL,
+        reason="k",
+        run_id="run-1",
+        issued_at=NOW,
+        expires_at=NOW + 30,
+    )
+    none = authority.sign(
+        provider="budget",
+        severity=Severity.NONE,
+        reason="n",
+        run_id="run-1",
+        issued_at=NOW,
+        expires_at=NOW + 30,
+    )
+    combiner = SignalCombiner(
+        authority, required_providers=("tripwire", "budget"), clock=lambda: NOW
+    )
+    result = combiner.combine(run_id="run-1", signals={"tripwire": kill, "budget": none})
+    assert result.severity == Severity.KILL

@@ -11,6 +11,7 @@ Standard library only.
 
 from __future__ import annotations
 
+import contextlib
 import sqlite3
 import threading
 from abc import ABC, abstractmethod
@@ -72,7 +73,7 @@ class SqliteKillStateStore(KillStateStore):
         return sqlite3.connect(self.db_path, timeout=5.0)
 
     def _init_db(self) -> None:
-        with self._connect() as conn:
+        with contextlib.closing(self._connect()) as conn, conn:
             conn.execute(
                 "CREATE TABLE IF NOT EXISTS kill_state ("
                 "id INTEGER PRIMARY KEY CHECK (id = 1), "
@@ -83,7 +84,7 @@ class SqliteKillStateStore(KillStateStore):
 
     def is_active(self) -> bool:
         try:
-            with self._connect() as conn:
+            with contextlib.closing(self._connect()) as conn, conn:
                 row = conn.execute("SELECT is_active FROM kill_state WHERE id = 1").fetchone()
         except sqlite3.Error:
             return True  # cannot read the flag: halt
@@ -98,7 +99,7 @@ class SqliteKillStateStore(KillStateStore):
         self._set(0, reason)
 
     def _set(self, value: int, reason: str) -> None:
-        with self._lock, self._connect() as conn:
+        with self._lock, contextlib.closing(self._connect()) as conn, conn:
             conn.execute(
                 "UPDATE kill_state SET is_active = ?, reason = ? WHERE id = 1",
                 (value, reason),

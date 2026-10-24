@@ -14,6 +14,7 @@ from asl.egress.errors import EgressDenied
 from asl.egress.ipguard import (
     blocked_reason,
     categories,
+    has_host_rejects,
     is_alternate_numeric_form,
     is_forbidden,
     parse_ip_literal,
@@ -234,3 +235,19 @@ class TestHostDecoration:
     def test_strips_brackets_zone_and_root_dot(self):
         assert strip_host_decorations("[fe80::1%25eth0]") == "fe80::1"
         assert strip_host_decorations("host.example.edu.") == "host.example.edu"
+
+
+class TestHasHostRejects:
+    """The two clauses are independent: a forbidden *character* or a *control*
+    character each make a host unusable, so both must fire on their own."""
+
+    def test_each_forbidden_character_is_rejected(self):
+        for host in ("evil\\host", "a/b", "a@b", "a#b", "a?b", "a%62", "a b"):
+            assert has_host_rejects(host), host
+
+    def test_a_control_character_alone_is_rejected(self):
+        for host in ("\x01", "\x1f", "\x7f"):
+            assert has_host_rejects(host), host
+
+    def test_an_ordinary_host_is_clear(self):
+        assert not has_host_rejects("example.com")

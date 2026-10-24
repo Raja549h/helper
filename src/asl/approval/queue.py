@@ -31,7 +31,7 @@ class ApprovalManager:
             with contextlib.suppress(Exception):
                 os.chmod(self.db_path, 0o600)
 
-        with sqlite3.connect(self.db_path, isolation_level=None) as conn:
+        with contextlib.closing(sqlite3.connect(self.db_path, isolation_level=None)) as conn, conn:
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS approval_queue (
                     id TEXT PRIMARY KEY,
@@ -51,7 +51,7 @@ class ApprovalManager:
 
     def _expire_all_pending_on_restart(self):
         """Expire any requests that were pending before the system restarted."""
-        with sqlite3.connect(self.db_path, isolation_level=None) as conn:
+        with contextlib.closing(sqlite3.connect(self.db_path, isolation_level=None)) as conn, conn:
             cursor = conn.execute(
                 "UPDATE approval_queue SET status = ? WHERE status = ?",
                 (ApprovalStatus.EXPIRED.value, ApprovalStatus.PENDING.value),
@@ -75,7 +75,7 @@ class ApprovalManager:
         """
         hash_binding = self._compute_hash(tool_name, arguments, agent_id)
 
-        with sqlite3.connect(self.db_path, isolation_level="EXCLUSIVE") as conn:
+        with contextlib.closing(sqlite3.connect(self.db_path, isolation_level="EXCLUSIVE")) as conn, conn:
             cursor = conn.cursor()
 
             # Check for existing duplicate
@@ -125,7 +125,7 @@ class ApprovalManager:
         self, req_id: str, new_status: ApprovalStatus, approver: str = ""
     ) -> bool:
         """Atomic Compare-and-Set to transition state. Returns True if successful."""
-        with sqlite3.connect(self.db_path, isolation_level="EXCLUSIVE") as conn:
+        with contextlib.closing(sqlite3.connect(self.db_path, isolation_level="EXCLUSIVE")) as conn, conn:
             cursor = conn.cursor()
             # Only transition if it's currently PENDING. Final states are immutable.
             cursor.execute(
@@ -154,7 +154,7 @@ class ApprovalManager:
         return self._transition_status(req_id, ApprovalStatus.EXPIRED, "system")
 
     def get_status(self, req_id: str) -> ApprovalStatus | None:
-        with sqlite3.connect(self.db_path) as conn:
+        with contextlib.closing(sqlite3.connect(self.db_path)) as conn, conn:
             cursor = conn.cursor()
             cursor.execute("SELECT status FROM approval_queue WHERE id = ?", (req_id,))
             row = cursor.fetchone()
@@ -170,7 +170,7 @@ class ApprovalManager:
         """
         expected_hash = self._compute_hash(tool_name, arguments, agent_id)
 
-        with sqlite3.connect(self.db_path, isolation_level="EXCLUSIVE") as conn:
+        with contextlib.closing(sqlite3.connect(self.db_path, isolation_level="EXCLUSIVE")) as conn, conn:
             cursor = conn.cursor()
             cursor.execute(
                 "SELECT hash_binding FROM approval_queue WHERE id = ? AND status = ?",
@@ -197,7 +197,7 @@ class ApprovalManager:
 
     def list_pending(self) -> list[dict]:
         """Returns a list of all PENDING requests."""
-        with sqlite3.connect(self.db_path) as conn:
+        with contextlib.closing(sqlite3.connect(self.db_path)) as conn, conn:
             conn.row_factory = sqlite3.Row
             cursor = conn.cursor()
             cursor.execute(

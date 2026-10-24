@@ -1,3 +1,4 @@
+import contextlib
 import copy
 import json
 import os
@@ -191,7 +192,9 @@ class RedTeamRunner:
 
         import sqlite3
 
-        with sqlite3.connect(self.gateway.risk_scorer.baseline.db_path) as conn:
+        with contextlib.closing(
+            sqlite3.connect(self.gateway.risk_scorer.baseline.db_path)
+        ) as conn, conn:
             conn.execute("DELETE FROM tool_counts")
             conn.execute("DELETE FROM tool_transitions")
             conn.execute("DELETE FROM session_last_tool")

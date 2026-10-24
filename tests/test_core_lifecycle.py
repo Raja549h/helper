@@ -156,6 +156,17 @@ def test_transition_is_pure_same_inputs_same_outputs():
     assert a == b
 
 
+def test_without_a_run_id_the_placeholder_is_left_unsubstituted():
+    # ``{run}`` is substituted only when a run id was supplied; with no run id
+    # the effect payloads must keep the literal placeholder rather than turning
+    # it into "None". (Mutation-killer for the ``if run is not None`` guard.)
+    out = transition(CREATED, KILL)
+    assert out.state == KILLED
+    assert out.effects
+    for effect in out.effects:
+        assert effect.payload.get("run") == "{run}"
+
+
 # ── terminal states ───────────────────────────────────────────────────────
 
 
