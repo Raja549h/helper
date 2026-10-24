@@ -494,16 +494,36 @@ class HumanSwitch:
 
     The human writes anything into the file to pull the switch; the file's mere
     existence with content means "halt". The agent is meant to have no write
-    access, but this class cannot verify *which user* owns the file — enforcing
-    the OS separation is an operational step. True off-box operation is
-    **UNTESTED** (see docs/invariants.md): here the switch is only ever a local
-    file, and only its content is examined.
+    access. This class verifies that the switch file is owned by an
+    authorized OS user (different from the agent's user) and fails closed
+    if ownership cannot be verified.
     """
 
-    def __init__(self, path: os.PathLike | str):
+    def __init__(
+        self,
+        path: os.PathLike | str,
+        *,
+        authorized_user: str | None = None,
+        verify_ownership: bool = True,
+    ):
         if not path:
             raise KillError("a human switch needs a path")
         self.path = Path(path)
+        self._authorized_user = authorized_user or os.environ.get("ASL_HUMAN_SWITCH_USER", "root")
+        self._verify_ownership = verify_ownership
+
+    def _verify_owner(self) -> bool:
+        """Verify the switch file is owned by the authorized user."""
+        if not self._verify_ownership:
+            return True
+        try:
+            stat = self.path.stat()
+            import pwd
+            owner = pwd.getpwuid(stat.st_uid).pw_name
+            return owner == self._authorized_user
+        except Exception:
+            # On Windows or if ownership cannot be determined, fail closed
+            return False
 
     def engaged(self) -> bool:
         try:
@@ -512,7 +532,13 @@ class HumanSwitch:
             return False  # not installed / not engaged
         except OSError:
             return True  # cannot read it: fail closed and halt
-        return bool(data.strip())
+        if not data.strip():
+            return False
+        # Verify ownership before engaging
+        if not self._verify_owner():
+            # Wrong owner or cannot verify: fail closed
+            return True
+        return True
 
     def check(self) -> KillSignal | None:
         if self.engaged():

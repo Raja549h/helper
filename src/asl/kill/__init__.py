@@ -6,8 +6,8 @@
               whose heartbeat stopped
 """
 
-from asl.kill.actuator import SoftwareKillActuator
-from asl.kill.sink import FileHeartbeatSink
+from asl.kill.actuator import HardwareKillActuatorSimulator, SoftwareKillActuator
+from asl.kill.sink import FileHeartbeatSink, HardwareHeartbeatSinkSimulator
 from asl.kill.watchdog import (
     KILLED_BAD_FRAME,
     KILLED_LAPSE,
@@ -21,7 +21,9 @@ from asl.kill.watchdog import (
 
 __all__ = [
     "SoftwareKillActuator",
+    "HardwareKillActuatorSimulator",
     "FileHeartbeatSink",
+    "HardwareHeartbeatSinkSimulator",
     "Watchdog",
     "FileFrameSource",
     "SocketFrameSource",

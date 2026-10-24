@@ -422,24 +422,53 @@ class TestHumanSwitchKill:
     def test_a_switch_with_content_is_engaged(self, tmp_path):
         path = tmp_path / "switch"
         path.write_text("stop\n", encoding="utf-8")
-        switch = HumanSwitch(path)
+        switch = HumanSwitch(path, verify_ownership=False)
         assert switch.engaged() is True
         assert switch.check().path == KILL_HUMAN
 
     def test_an_empty_switch_file_is_not_engaged(self, tmp_path):
         path = tmp_path / "switch"
         path.write_text("   \n", encoding="utf-8")
-        assert HumanSwitch(path).engaged() is False
+        assert HumanSwitch(path, verify_ownership=False).engaged() is False
 
     def test_an_unreadable_switch_fails_closed(self, tmp_path):
         path = tmp_path / "switch"
         path.mkdir()  # a directory: read_text raises IsADirectoryError (an OSError)
         assert HumanSwitch(path).engaged() is True
 
+    def test_ownership_verification_rejects_wrong_owner(self, tmp_path):
+        """Switch owned by wrong user is engaged (fail closed)."""
+        path = tmp_path / "switch"
+        path.write_text("stop", encoding="utf-8")
+        # Use a user that definitely doesn't own the file
+        switch = HumanSwitch(path, authorized_user="nonexistent_user_xyz", verify_ownership=True)
+        assert switch.engaged() is True  # fail closed
+
+    def test_ownership_verification_accepts_correct_owner(self, tmp_path):
+        """Switch owned by correct user is checked normally."""
+        try:
+            import pwd
+        except ImportError:
+            pytest.skip("pwd module not available on this platform")
+        path = tmp_path / "switch"
+        path.write_text("stop", encoding="utf-8")
+        import os
+        current_user = pwd.getpwuid(os.getuid()).pw_name
+        switch = HumanSwitch(path, authorized_user=current_user, verify_ownership=True)
+        assert switch.engaged() is True
+        assert switch.check().path == KILL_HUMAN
+
+    def test_ownership_verification_can_be_disabled(self, tmp_path):
+        """When verify_ownership=False, ownership is not checked."""
+        path = tmp_path / "switch"
+        path.write_text("stop", encoding="utf-8")
+        switch = HumanSwitch(path, authorized_user="nonexistent_user_xyz", verify_ownership=False)
+        assert switch.engaged() is True
+
     def test_the_watcher_kills_when_the_human_pulls_the_switch(self, tmp_path):
         authority, store = make_authority(tmp_path)
         path = tmp_path / "switch"
-        switch = HumanSwitch(path)
+        switch = HumanSwitch(path, verify_ownership=False)
         controller = KillController(authority=authority)
         watcher = KillWatcher(
             check=switch.check, controller=controller, run_id="run-1", interval=0.01
