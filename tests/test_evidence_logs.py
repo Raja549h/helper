@@ -23,6 +23,7 @@ APPEND_EXEMPTIONS = {
     "src/asl/approval/queue.py": "creates the empty approval database file; writes go through sqlite",
     "src/asl/vault/store.py": "creates the empty vault database file; writes go through sqlite",
     "tests/test_reporting.py": "deliberately appends to a simulated audit log to prove tamper detection",
+    "src/asl/risk/metrics.py": "alerts log and metrics reporter append to JSONL files; these are append-only logs by design",
 }
 
 SKIP_DIRS = {

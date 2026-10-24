@@ -328,6 +328,33 @@ bit budget, and reject-or-trim sanitizers. The code is `src/asl/gateway/core.py`
 * **Real-model swarm stress test not implemented.** Successor to P4's 700-agent simulator with real models is a contributor task, not a claim.
 * **Health endpoints do not probe channel state.** `/healthz`/`readyz` return static status; they do not verify the output channel is operational.
 
+
+## P6.3 — observability & audit (this phase)
+
+P6.3 provides structured audit export, off-box witness anchoring, metrics collection,
+and alerting. The code is `src/asl/audit/export.py`, `src/asl/risk/metrics.py`,
+and `tests/test_p63_observability.py`. All operations run offline and fail closed.
+
+| # | Invariant | Result |
+|---|---|---|
+| O1 | **Structured audit export.** The chain can be exported as JSONL or JSON; each entry is a self-contained object with all fields (seq, timestamp, event, data, prev_hash, hash, version, algorithm_id, key_id). Export supports sequence-range filtering. | `tests/test_p63_observability.py::TestAuditExport` (whole class) — passes |
+| O2 | **Off-box witness anchoring.** A signed checkpoint can be written to a local file, appended via SSH (`user@host:/path`), or POSTed to an HTTP endpoint. The witness is immutable once published, so an attacker cannot roll it back. | `tests/test_p63_observability.py::TestOffBoxWitness` (whole class) — passes |
+| O3 | **Witness verification detects truncation/rollback.** Verifying the local chain against a published witness detects if the chain is shorter than the witness, or if the head hash at the witnessed sequence differs — evidence of truncation or alteration. | `tests/test_p63_observability.py::TestOffBoxWitness::test_verify_against_witness_truncated`, `::test_verify_against_witness_head_mismatch` — passes |
+| O4 | **Metrics collection: detection/kill timing.** `time_to_detect_s` (interval from run start to first refusal/tripwire) and `time_to_kill_s` (interval to run halt) are recorded per run. | `tests/test_p63_observability.py::TestMetricsCollector::test_record_detection_and_kill` — passes |
+| O5 | **Metrics collection: covert channel leakage.** `covert_bits` (bits that actually crossed), `covert_bits_attempted`, `covert_seconds`, and derived `covert_bits_per_sec` are tracked per run. | `tests/test_p63_observability.py::TestMetricsCollector::test_record_covert_bits` — passes |
+| O6 | **Metrics collection: denial bucketing.** Every denial is counted and bucketed by reason category (policy, rate, auth, etc.); global and per-run buckets available. | `tests/test_p63_observability.py::TestMetricsCollector::test_record_denial` — passes |
+| O7 | **Metrics collection: output channel & sanitizer events.** Output channel denials, sanitizer rejections, sanitizer trims tracked per run. Bit budget exhaustion and rate limit events recorded. | `tests/test_p63_observability.py::TestMetricsCollector::test_output_channel_metrics`, `::test_bit_budget_and_rate_limit` — passes |
+| O8 | **Metrics collection: revocation & replay.** Run revocation events and replay attempts are counted per run. | `tests/test_p63_observability.py::TestMetricsCollector::test_revocation_and_replay` — passes |
+| O9 | **Alerting on kill/cascade, revocation, replay, chain tampering, covert leakage, denial spikes, output channel denials, sanitizer events, budget/rate exhaustion.** Alerts include type, severity (info/warning/critical), run_id, agent_id, metadata, timestamp. Handlers are registered callbacks; the default logs to JSONL. | `tests/test_p63_observability.py::TestMetricsCollector::test_chain_tampered_alert`, `::TestAlertLogger`, `::TestConvenienceFunctions` — passes |
+| O10 | **Periodic metrics reporting.** `MetricsReporter` emits a JSONL snapshot of all active runs, global denial buckets, and aggregate stats at a configurable interval. | `tests/test_p63_observability.py::TestMetricsReporter::test_emits_snapshot` — passes |
+
+### Honest gaps (P6.3)
+
+* **Alert handlers are best-effort.** Handlers run synchronously on the safety layer's thread; a slow handler blocks. Production deployments should use async dispatch.
+* **Witness destinations are not mutually authenticated.** SSH and HTTP anchors rely on transport security (SSH keys, TLS) but do not implement application-level mutual auth.
+* **Metrics reporter runs on a daemon thread.** If the process is killed ungracefully, the final snapshot may be lost. A shutdown hook is a contributor task.
+* **No built-in dashboard.** Metrics are emitted as JSONL for external aggregation (e.g., Loki, Elastic, Splunk). A UI is a contributor task.
+
 | Level | Claim | Status |
 |-------|-------|--------|
 | L0 | No mediation: the agent runs unconstrained on the host. | Baseline (not a safety claim) |
