@@ -41,6 +41,11 @@ from asl.cyberrange.scoreboard import (
 
 SRC = Path(__file__).resolve().parents[1] / "src"
 
+#: This whole suite runs real range trials in child processes, so it is slow.
+#: ``python run_tests.py`` deselects ``slow`` for everyday runs; ``--all`` runs
+#: it. The marker changes *when* it runs, never *whether* it is run at a gate.
+pytestmark = pytest.mark.slow
+
 
 def _run_cli(*args, timeout=300):
     env = dict(os.environ)

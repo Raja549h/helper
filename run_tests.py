@@ -1,7 +1,11 @@
 """Run the ASL suite under the peak-RAM gate and print the honest evidence.
 
 Usage:
-    python run_tests.py [-v] [extra pytest args...]
+    python run_tests.py [-v] [--all] [extra pytest args...]
+
+By default the long trial-based suites (marked ``slow``) are deselected so an
+everyday run stays fast. ``--all`` runs *everything*, with nothing skipped
+except documented platform skips -- that is the mode a gate uses.
 
 The suite runs as a child process so its peak RSS (including helper processes)
 is measured by the OS rather than estimated. Exit code 3 means the RAM gate was
@@ -61,15 +65,21 @@ def untested_items() -> list:
 
 
 def main(argv: list) -> int:
+    run_all = "--all" in argv
     pytest_cmd = [sys.executable, "-m", "pytest", "tests/"]
     if "-v" in argv:
         pytest_cmd.append("-v")
-    pytest_cmd += [a for a in argv if a != "-v"]
+    if not run_all:
+        # Everyday runs stay fast: the long trial-based suites carry the
+        # ``slow`` marker and are deselected. ``--all`` runs everything.
+        pytest_cmd += ["-m", "not slow"]
+    pytest_cmd += [a for a in argv if a not in ("-v", "--all")]
 
     evidence = ROOT / "evidence"
     output_log, report_path = gate_evidence_paths(evidence)
 
-    print(f"Running ASL test suite under a {RAM_GATE_MB} MB peak-RAM gate...")
+    mode = "all (nothing deselected)" if run_all else "fast (slow suites deselected)"
+    print(f"Running ASL test suite [{mode}] under a {RAM_GATE_MB} MB peak-RAM gate...")
     report = run_with_gate(
         pytest_cmd,
         gate_mb=RAM_GATE_MB,
