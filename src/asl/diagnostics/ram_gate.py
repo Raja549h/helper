@@ -99,6 +99,43 @@ def _windows_peak_rss(pid: int) -> int | None:
         kernel32.CloseHandle(handle)
 
 
+#: Windows ``OpenProcess`` errors that mean "there is no such process", as
+#: opposed to "the process is there but we may not look at it". Only the latter
+#: is an unknown the gate must refuse; a process that has exited is simply gone.
+_WIN_ERROR_INVALID_PARAMETER = 87
+_WIN_ERROR_NOT_FOUND = 1168
+
+
+def _windows_process_alive(pid: int) -> bool:
+    """Whether the pid still names a live process.
+
+    Any failure other than "no such process" — including an unreadable one —
+    counts as *alive*: the gate must stay closed on doubt.
+    """
+    PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+    kernel32 = _windows_kernel32()
+    handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if handle:
+        kernel32.CloseHandle(handle)
+        return True
+    return ctypes.get_last_error() not in (
+        _WIN_ERROR_INVALID_PARAMETER,
+        _WIN_ERROR_NOT_FOUND,
+    )
+
+
+def process_alive(pid: int) -> bool:
+    """Whether the pid still names a live process.
+
+    Used to tell a *gone* process from an *unreadable* one: a child that exited
+    between the process-list snapshot and the RSS read contributes nothing and
+    must not be mistaken for a host that cannot be measured at all.
+    """
+    if os.name == "nt":
+        return _windows_process_alive(pid)
+    return Path(f"/proc/{pid}").exists()
+
+
 def _proc_status_field(pid: int, field: str) -> int | None:
     try:
         with open(f"/proc/{pid}/status", encoding="utf-8") as handle:
@@ -240,7 +277,14 @@ def _closure(pairs, root: int) -> list[int]:
 
 
 def tree_rss(pid: int | None = None) -> int | None:
-    """Sum of the process and its descendants' RSS. None when either is unknown."""
+    """Sum of the process and its descendants' RSS. None when either is unknown.
+
+    A child that has *exited* since the process list was read is not an unknown:
+    it is no longer there and contributes nothing. Only a process that still
+    exists but cannot be read keeps the sample unknown, which is what the gate
+    refuses on — a measurement that might have missed a live helper proves
+    nothing.
+    """
     pid = pid or os.getpid()
     total = current_rss(pid)
     if total is None:
@@ -251,6 +295,8 @@ def tree_rss(pid: int | None = None) -> int | None:
     for child in children:
         value = current_rss(child)
         if value is None:
+            if not process_alive(child):
+                continue
             return None
         total += value
     return total

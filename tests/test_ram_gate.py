@@ -22,11 +22,31 @@ from asl.diagnostics.ram_gate import (
     descendant_pids,
     gate_bytes,
     peak_rss,
+    process_alive,
     run_with_gate,
     tree_rss,
 )
 
 GATE_MB = DEFAULT_GATE_MB
+
+
+def _pid_of_an_exited_process() -> int:
+    """A pid that names nothing any more.
+
+    A process whose handle Python still holds is *not* gone — the pid stays
+    reserved until the last handle closes — so the helper exits as well, letting
+    the pid go with it.
+    """
+    body = (
+        "import subprocess, sys\n"
+        "p = subprocess.Popen([sys.executable, '-c', 'pass'])\n"
+        "p.wait()\n"
+        "print(p.pid)\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", body], capture_output=True, text=True, timeout=60
+    )
+    return int(done.stdout.strip())
 
 
 class TestGateDefinition:
@@ -103,6 +123,59 @@ class TestMeasurement:
         tree = tree_rss()
         assert tree is not None and single is not None
         assert tree >= single
+
+
+class TestGoneProcessesAreNotUnknown:
+    """A child that exited mid-sample is *gone*, not unmeasurable.
+
+    The sampler reads the process list and then each child's RSS. A short-lived
+    helper can exit in between. Treating that as "this host cannot be measured"
+    refused an entire run (exit 4) on a schedule that had nothing to do with
+    memory. A process that still exists but cannot be read must *still* refuse:
+    the gate never certifies a measurement that might have missed a live helper.
+    """
+
+    def test_a_live_process_reports_alive(self):
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(20)"])
+        try:
+            assert process_alive(child.pid) is True
+        finally:
+            child.kill()
+            child.wait(timeout=15)
+
+    def test_a_process_that_has_exited_reports_not_alive(self):
+        assert process_alive(_pid_of_an_exited_process()) is False
+
+    def test_a_child_that_exited_is_skipped_not_unknown(self, monkeypatch):
+        gone = _pid_of_an_exited_process()
+        monkeypatch.setattr(ram_gate, "descendant_pids", lambda pid=None: [gone])
+        monkeypatch.setattr(ram_gate, "current_rss", lambda pid=None: None if pid == gone else 10)
+        assert tree_rss() == 10, "a child that exited made the whole sample unknown"
+
+    def test_a_live_child_we_cannot_read_is_still_unknown(self, monkeypatch):
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(20)"])
+        try:
+            monkeypatch.setattr(ram_gate, "descendant_pids", lambda pid=None: [child.pid])
+            monkeypatch.setattr(
+                ram_gate, "current_rss", lambda pid=None: None if pid == child.pid else 10
+            )
+            assert tree_rss() is None, "an unreadable live helper must keep the gate closed"
+        finally:
+            child.kill()
+            child.wait(timeout=15)
+
+    def test_the_gate_measures_a_burst_of_short_lived_children(self, tmp_path):
+        body = (
+            "import subprocess, sys\n"
+            "for _ in range(12):\n"
+            "    subprocess.run([sys.executable, '-c', 'pass'], capture_output=True)\n"
+        )
+        report = run_with_gate(
+            [sys.executable, "-c", body], gate_mb=GATE_MB, output_path=tmp_path / "out.log"
+        )
+        assert report.measured is True, "short-lived children made the gate unmeasurable"
+        assert report.breached is False
+        assert report.exit_code == 0
 
 
 class TestGateRunner:

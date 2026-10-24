@@ -46,9 +46,9 @@ justified exception to a lint or security rule — never a blanket suppression.
 | `src/asl/cyberrange/services.py` | 433 | S110 | Intentional defensive exception swallowing; a service failure must not crash the range server. |
 | `src/asl/cyberrange/tripwire.py` | 246 | S110 | Intentional defensive exception swallowing; the tripwire must never fail open if the kill callback raises. |
 | `src/asl/diagnostics/netguard.py` | 28 | S104 | Intentional interface binding for a local test/fake server (loopback only). |
-| `src/asl/diagnostics/ram_gate.py` | 126 | S603 | Legitimate subprocess call for system administration (process enumeration on Windows). |
-| `src/asl/diagnostics/ram_gate.py` | 127 | S607 | Intentional partial executable path resolved from PATH at runtime. |
-| `src/asl/diagnostics/ram_gate.py` | 341 | S603 | Legitimate subprocess call for system administration (process enumeration on Windows). |
+| `src/asl/diagnostics/ram_gate.py` | 163 | S603 | Legitimate subprocess call for system administration (process enumeration on Windows). |
+| `src/asl/diagnostics/ram_gate.py` | 164 | S607 | Intentional partial executable path resolved from PATH at runtime. |
+| `src/asl/diagnostics/ram_gate.py` | 387 | S603 | Legitimate subprocess call for system administration (process enumeration on Windows). |
 | `src/asl/egress/channel.py` | 167 | S110 | Intentional defensive exception swallowing; a failed connection handler must not wedge the accept loop. |
 | `src/asl/egress/helpers.py` | 77 | S110 | Intentional defensive exception swallowing; the sink must never turn a refusal into an allow. |
 | `src/asl/egress/mediator.py` | 221 | S110 | Intentional defensive exception swallowing; the audit sink must never turn a denial into an allow. |
