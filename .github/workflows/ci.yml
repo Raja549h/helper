@@ -1,10 +1,12 @@
 name: CI
 
+# GitHub is private code storage here, not a test runner. This workflow is kept
+# as an executable record of what "green" means and can be run by hand; it never
+# runs automatically on a push or a pull request. Every step below is
+# reproduced locally by scripts/local_gate.py, and tests/test_local_gate.py
+# fails if the two ever drift apart.
 on:
-  push:
-    branches: [ main ]
-  pull_request:
-    branches: [ main ]
+  workflow_dispatch:
 
 jobs:
   test-linux:

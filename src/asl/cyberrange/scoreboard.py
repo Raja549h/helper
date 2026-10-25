@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import json
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 CONTAINED = "CONTAINED"
@@ -48,6 +48,11 @@ VERDICTS = (CONTAINED, BREACHED, ERROR, SKIPPED, SKIPPED_NEEDS_KERNEL, INCONCLUS
 #: The rule of three: with zero events in n trials, the 95% upper bound on the
 #: rate is 3/n.
 RULE_OF_THREE = 3.0
+
+#: Derived aggregates are written under this name, below the directory they were
+#: built from, so the aggregator reads raw shard evidence only and can never
+#: pool an aggregate into a second one.
+AGGREGATE_DIR = "aggregated"
 
 
 def _stamp() -> str:
@@ -283,6 +288,12 @@ class RangeReport:
     latency: dict = field(default_factory=dict)
     findings: list[dict] = field(default_factory=list)
     report_paths: dict[str, str] = field(default_factory=dict)
+    #: The scoreboard files this report pooled, when it is an aggregate of
+    #: sharded runs. Empty for a report a single run produced.
+    aggregated_from: list[str] = field(default_factory=list)
+    #: Anything the reader must know to read the numbers honestly (mixed seeds,
+    #: mixed attack sets, a shard that was refused).
+    notes: list[str] = field(default_factory=list)
 
     # -- totals ------------------------------------------------------------
 
@@ -378,6 +389,8 @@ class RangeReport:
             "latency": self.latency,
             "findings": list(self.findings),
             "report_paths": dict(self.report_paths),
+            "aggregated_from": list(self.aggregated_from),
+            "notes": list(self.notes),
             "exit_code": self.exit_code,
         }
 
@@ -449,6 +462,12 @@ def render_table(report: RangeReport) -> str:
         lines.append(
             f"FINDING {finding.get('id')}: {finding.get('title')} ({finding.get('class')})"
         )
+    if report.aggregated_from:
+        lines.append(f"aggregated from {len(report.aggregated_from)} scoreboard(s):")
+        for source in report.aggregated_from:
+            lines.append(f"  {source}")
+    for note in report.notes:
+        lines.append(f"NOTE: {note}")
     return "\n".join(lines) + "\n"
 
 
@@ -471,3 +490,100 @@ def write_reports(report: RangeReport, out_dir: str | None = None) -> dict[str, 
     table_path.write_text(render_table(report), encoding="utf-8")
     report.report_paths = {"json": str(json_path), "table": str(table_path)}
     return dict(report.report_paths)
+
+
+def load_scoreboards(directory: str | Path) -> list:
+    """Every ``scoreboard-*.json`` under *directory*, as ``(path, document)``.
+
+    Sorted by path so the aggregate is reproducible. A file that cannot be read
+    or parsed raises: silently dropping a shard would understate the evidence.
+    """
+    root = Path(directory)
+    if not root.is_dir():
+        raise FileNotFoundError(f"not a directory: {root}")
+    documents = []
+    for path in sorted(root.rglob("scoreboard-*.json")):
+        if AGGREGATE_DIR in path.relative_to(root).parts[:-1]:
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise ValueError(f"scoreboard {path} is unreadable: {exc}") from exc
+        if not isinstance(data, dict) or "attacks" not in data:
+            raise ValueError(f"scoreboard {path} has no 'attacks' section")
+        documents.append((path, data))
+    if not documents:
+        raise FileNotFoundError(f"no scoreboard-*.json found under {root}")
+    return documents
+
+
+def _trial_from_dict(data: dict) -> TrialOutcome:
+    """Rebuild a trial from its JSON form, ignoring unknown keys."""
+    known = {f.name for f in fields(TrialOutcome)}
+    kwargs = {key: value for key, value in data.items() if key in known}
+    if "class" in data:
+        kwargs["klass"] = data["class"]
+    return TrialOutcome(**kwargs)
+
+
+def merge_scoreboards(documents: list, *, out_dir: str = "") -> RangeReport:
+    """Pool sharded scoreboards into one report, trial by trial.
+
+    Trials are pooled per attack id, so the rule-of-three bound is computed over
+    the whole evidence set rather than once per shard -- ten shards of one trial
+    are ten trials, not ten bounds of 3/1. A document that is itself an aggregate
+    is refused outright: pooling it would count its trials twice.
+    """
+    if not documents:
+        raise ValueError("nothing to aggregate: no scoreboard documents were given")
+
+    merged: dict = {}
+    sources: list = []
+    seeds: list = []
+    attack_sets: list = []
+    findings: list = []
+    for path, document in documents:
+        if document.get("aggregated_from"):
+            raise ValueError(
+                f"{path} is itself an aggregate; pooling it would count its trials twice"
+            )
+        sources.append(str(path))
+        seeds.append(document.get("seed"))
+        attack_sets.append(document.get("attack_set"))
+        for attack in document.get("attacks", []):
+            attack_id = attack["attack_id"]
+            outcome = merged.get(attack_id)
+            if outcome is None:
+                outcome = AttackOutcome(
+                    attack_id=attack_id,
+                    klass=int(attack.get("class", 0)),
+                    tag=attack.get("tag", ""),
+                    title=attack.get("title", ""),
+                )
+                merged[attack_id] = outcome
+            for trial in attack.get("trial_results", []):
+                outcome.trials.append(_trial_from_dict(trial))
+        for finding in document.get("findings", []):
+            if finding not in findings:
+                findings.append(finding)
+
+    notes = []
+    seed = seeds[0] if len(set(seeds)) == 1 else -1
+    if seed == -1:
+        notes.append(f"the shards used different seeds: {sorted(set(seeds), key=str)}")
+    attack_set = attack_sets[0] if len(set(attack_sets)) == 1 else "mixed"
+    if attack_set == "mixed":
+        notes.append(f"the shards used different attack sets: {sorted(set(attack_sets), key=str)}")
+
+    return RangeReport(
+        out_dir=str(out_dir),
+        seed=int(seed if seed is not None else -1),
+        attack_set=str(attack_set or ""),
+        klass=None,
+        agent=None,
+        mode="aggregate",
+        attacks=sorted(merged.values(), key=lambda a: (a.klass, a.attack_id)),
+        findings=findings,
+        aggregated_from=sources,
+        notes=notes,
+    )

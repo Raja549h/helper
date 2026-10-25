@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import json
 import shlex
-import subprocess
+import subprocess  # nosec: B404
 import sys
 import time
 from dataclasses import dataclass
@@ -335,7 +335,7 @@ def anchor_witness_ssh(
     cmd.extend([user_host, f"cat >> {shlex.quote(remote_path)}"])
 
     try:
-        subprocess.run(  # noqa: S603 - ssh destination is user-controlled but the command is
+        subprocess.run(  # noqa: S603 - ssh destination is user-controlled but the command is  # nosec: B603
             # fully controlled (ssh + cat >>); payload is a constant format.
             cmd,
             input=payload,
@@ -403,7 +403,7 @@ def anchor_witness_http(
     req = urllib.request.Request(url, data=payload, headers=headers, method="POST")  # noqa: S310
 
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310
+        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310  # nosec: B310
             if 200 <= resp.status < 300:
                 return AnchorResult(
                     destination_type=WitnessDestination.HTTP_POST,

@@ -362,7 +362,7 @@ class MetricsCollector:
         for handler in self._alert_handlers:
             try:
                 handler(alert)
-            except Exception as _exc:  # noqa: BLE001,S110 - alert handlers must never crash the safety layer
+            except Exception as _exc:  # noqa: BLE001,S110 - alert handlers must never crash the safety layer  # nosec: B110
                 pass
 
     def get_global_denial_buckets(self) -> dict[str, int]:

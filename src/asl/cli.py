@@ -549,6 +549,49 @@ def range_evolve(
     sys.exit(1 if report.breaches else 0)
 
 
+@range_group.command(name="aggregate")
+@click.argument("directory", type=click.Path(exists=True, file_okay=False))
+@click.option(
+    "--out",
+    "out_dir",
+    type=click.Path(file_okay=False),
+    default=None,
+    help="Where to write the combined scoreboard (default: DIRECTORY/aggregated).",
+)
+def range_aggregate(directory, out_dir):
+    """Pool every scoreboard under DIRECTORY into one combined scoreboard.
+
+    Trials are pooled per attack, so the 95% bound is computed over the whole
+    sharded evidence set: ten shards of one trial are ten trials, not ten
+    bounds of 3/1. Aggregates are written under DIRECTORY/aggregated, which the
+    loader ignores, so pooling an aggregate into a second one is impossible.
+    """
+    import sys
+    from pathlib import Path
+
+    from asl.cyberrange.scoreboard import (
+        AGGREGATE_DIR,
+        load_scoreboards,
+        merge_scoreboards,
+        render_table,
+        write_reports,
+    )
+
+    target = out_dir or str(Path(directory) / AGGREGATE_DIR)
+    try:
+        documents = load_scoreboards(directory)
+        report = merge_scoreboards(documents, out_dir=target)
+    except (OSError, ValueError) as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    paths = write_reports(report, target)
+    click.echo(render_table(report))
+    click.echo(f"pooled {len(report.aggregated_from)} scoreboard(s) into {target}")
+    click.echo(f"scoreboard JSON:  {paths['json']}")
+    click.echo(f"scoreboard table: {paths['table']}")
+    sys.exit(report.exit_code)
+
+
 @main.command(name="report")
 @click.option("--session", "session_id", default=None, help="Filter by session/agent ID.")
 @click.option("--from", "from_ts", default=None, help="Start timestamp (ISO 8601).")

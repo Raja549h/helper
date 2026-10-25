@@ -42,7 +42,6 @@ from asl.kill.watchdog import (
     Watchdog,
 )
 
-
 KEY = bytes.fromhex("0f0e0d0c0b0a090807060504030201000f0e0d0c0b0a09080706050403020100")
 
 
@@ -213,7 +212,7 @@ def test_hardware_sink_simulator_dynamic_reconfigure():
 
 def test_budget_baseline_no_false_positives(tmp_path):
     """A well-behaved run should never trigger the budget kill."""
-    from asl.core.tokens import load_or_create_signing_key, TokenAuthority, SqliteConsumptionStore
+    from asl.core.tokens import SqliteConsumptionStore, TokenAuthority, load_or_create_signing_key
 
     authority = TokenAuthority(load_or_create_signing_key(), store=SqliteConsumptionStore(str(tmp_path / "tokens.db")))
     budget = Budget(max_steps=1000, max_seconds=3600.0, max_spend=100.0)
@@ -254,7 +253,7 @@ def test_tripwire_baseline_no_false_positives(tmp_path):
 
 def test_tripwire_detects_scan(tmp_path):
     """Tripwire detects a distributed scan (many distinct targets)."""
-    from asl.cyberrange.tripwire import Tripwire, SCAN
+    from asl.cyberrange.tripwire import SCAN, Tripwire
 
     tripwire = Tripwire(allowed_targets={("127.0.0.1", 8080)})
 

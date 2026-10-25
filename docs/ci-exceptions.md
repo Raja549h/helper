@@ -26,6 +26,9 @@ justified exception to a lint or security rule — never a blanket suppression.
 
 | File | Line | Rule | Reason |
 |------|------|------|--------|
+| `src/asl/audit/export.py` | 338 | S603 | Legitimate subprocess call for system administration (ssh append to the off-box witness); no shell, command is fully controlled. |
+| `src/asl/audit/export.py` | 403 | S310 | Intentional URL opening to the operator-configured HTTP witness endpoint. |
+| `src/asl/audit/export.py` | 406 | S310 | Intentional URL opening to the operator-configured HTTP witness endpoint. |
 | `src/asl/audit/logger.py` | 49 | S110 | Intentional defensive exception swallowing; the audit sink must never turn a denial into an allow. |
 | `src/asl/cli.py` | 167 | S603 | Legitimate subprocess call for system administration (SSH tail for off-box witness verification). |
 | `src/asl/cli.py` | 230 | S603 | Legitimate subprocess call for system administration (SSH cat for off-box witness shipping). |
@@ -67,6 +70,7 @@ justified exception to a lint or security rule — never a blanket suppression.
 | `src/asl/reporting/generator.py` | 256 | S110 | Intentional defensive exception swallowing; report generation must not crash on bad red-team data. |
 | `src/asl/reporting/generator.py` | 296 | S607 | Intentional partial executable path resolved from PATH at runtime. |
 | `src/asl/reporting/generator.py` | 300 | S110 | Intentional defensive exception swallowing; report generation must not crash when Docker is absent. |
+| `src/asl/risk/metrics.py` | 365 | BLE001, S110 | Intentional defensive exception swallowing; an alert handler must never crash the safety layer. |
 | `src/asl/safety/denial.py` | 127 | S110 | Intentional defensive exception swallowing; the audit sink must never turn a denial into an allow. |
 | `src/asl/safety/host_decoy.py` | 44 | S110 | Intentional defensive exception swallowing; a decoy probe failure must not crash the decoy listener. |
 | `src/asl/safety/hyperv_kill.py` | 33 | S603 | Legitimate subprocess call for system administration (Hyper-V kill). |
@@ -87,6 +91,9 @@ justified exception to a lint or security rule — never a blanket suppression.
 
 | File | Line | Rule | Reason |
 |------|------|------|--------|
+| `src/asl/audit/export.py` | 24 | B404 | Subprocess import is intentional for system administration commands. |
+| `src/asl/audit/export.py` | 338 | B603 | Legitimate subprocess call for system administration (ssh append to the off-box witness); no shell, command is fully controlled. |
+| `src/asl/audit/export.py` | 406 | B310 | Intentional URL opening to the operator-configured HTTP witness endpoint. |
 | `src/asl/cli.py` | 163 | B404 | Subprocess import is intentional for system administration commands. |
 | `src/asl/cli.py` | 221 | B404 | Subprocess import is intentional for system administration commands. |
 | `src/asl/cli.py` | 372 | B404 | Subprocess import is intentional for system administration commands. |
@@ -107,6 +114,7 @@ justified exception to a lint or security rule — never a blanket suppression.
 | `src/asl/reporting/generator.py` | 249 | B603 | Docker version check is a trusted system command. |
 | `src/asl/reporting/generator.py` | 249 | B607 | Intentional partial executable path resolved from PATH at runtime. |
 | `src/asl/reporting/generator.py` | 293 | B404 | Subprocess import is intentional for system administration commands. |
+| `src/asl/risk/metrics.py` | 365 | B110 | Intentional defensive exception swallowing; an alert handler must never crash the safety layer. |
 | `src/asl/safety/hyperv_kill.py` | 12 | B404 | Subprocess import is intentional for system administration commands. |
 | `src/asl/safety/supervisor.py` | 1 | B404 | Subprocess import is intentional for system administration commands. |
 | `src/asl/sandbox/docker.py` | 2 | B404 | Subprocess import is intentional for system administration commands. |
@@ -114,3 +122,68 @@ justified exception to a lint or security rule — never a blanket suppression.
 | `src/asl/sandbox/docker.py` | 180 | B602 | Shell=True gated behind `--unsafe-local` opt-in; the run is marked UNSAFE. |
 | `src/asl/sandbox/process.py` | 15 | B404 | Subprocess import is intentional for system administration commands. |
 | `src/asl/sandbox/process.py` | 368 | B603 | Legitimate subprocess call for system administration. |
+
+## CI checks and their local commands
+
+GitHub is private code storage; it is not a test runner. `.github/workflows/ci.yml`
+is `workflow_dispatch`-only — it is an executable record of what "green" means,
+and it never runs on a push or a pull request. Every check it contains is
+reproduced locally by `scripts/local_gate.py`, and
+`tests/test_local_gate.py` fails if a step stops being mapped or if a local
+command drifts from the CI line it quotes.
+
+Run one with `--only <id>`, or all of them with no arguments.
+
+| Job / CI step | `--only` id | Local command |
+|---------------|-------------|---------------|
+| `test-linux` / Run Tests (skip policy) | `pytest-linux` | `bash -lc "<.venv-linux>/bin/python -m pytest tests/ -q -p no:cacheprovider"` inside WSL |
+| `test-linux` / Check skip policy | `skip-policy-linux` | `<.venv-linux>/bin/python scripts/check_skip_policy.py` inside WSL |
+| `static-analysis` / Ruff lint | `ruff` | `<.venv>/Scripts/python.exe -m ruff check . --select E9,F,B` |
+| `static-analysis` / Bandit security scan | `bandit` | `<.venv>/Scripts/python.exe -m bandit -ii -q -r src/asl/` |
+| `static-analysis` / Vendored semgrep scan | `semgrep` | `semgrep --config ci/semgrep/asl.yml --error src/asl/` |
+| `static-analysis` / Gitleaks detect | `gitleaks` | `gitleaks detect --config .gitleaks.toml --no-banner -v` |
+| `test-windows` / Run Tests | `pytest-windows` | `<.venv>/Scripts/python.exe -m pytest tests/ -q -p no:cacheprovider` |
+| `test-windows` / Check skip policy | `skip-policy-windows` | `<.venv>/Scripts/python.exe scripts/check_skip_policy.py` |
+| `offline-supply-chain` / Locks must reproduce offline | `locks` | `<.venv>/Scripts/python.exe scripts/check_locks.py` |
+| `offline-supply-chain` / Build hash-verified wheelhouse | `wheelhouse` | `bash scripts/build_wheelhouse.sh --linux` inside WSL |
+| `offline-supply-chain` / Tamper check | `tamper-check` | the CI script, preserved line for line in `local_gate.TAMPER_CHECK` |
+| `offline-supply-chain` / Restore wheelhouse and install offline | `install-offline` | `rm -rf wheelhouse-linux && bash scripts/build_wheelhouse.sh --linux && bash scripts/install_offline.sh --optional` inside WSL |
+| `offline-supply-chain` / Run the suite under the RAM gate | `ram-gate-suite` | `<.venv>/Scripts/python.exe run_tests.py` with `ASL_RAM_GATE_MB=450`, `PYTHONPATH=src` |
+| `iac-validation` / Terraform format check | `terraform-fmt` | `terraform fmt -check` in `eval-containment/terraform` |
+| `iac-validation` / Terraform validate | `terraform-validate` | `terraform init -backend=false -no-color -input=false` then `terraform validate -no-color` |
+| `iac-validation` / IaC hardening check (no network) | `iac-manifests` | `<.venv>/Scripts/python.exe -m pytest tests/test_iac_manifests.py -q -p no:cacheprovider` |
+| `iac-validation` / Checkov scan | `checkov` | `checkov -d eval-containment --framework terraform,kubernetes --config-file .checkov.yaml` |
+
+The remaining 17 workflow steps have no local equivalent because they *are* the
+runner. They are listed explicitly in `local_gate.INFRA_STEPS` with a reason, and
+the parity test requires that list to stay exact:
+
+- `actions/checkout@v4` (all five jobs) — locally the repository is already here.
+- `actions/setup-python@v5` (all five jobs) — locally `.venv` (Windows) and
+  `.venv-linux` (WSL, built by `scripts/wsl_setup.ps1`) provide the interpreter.
+- `test-linux` / Install system dependencies (Linux sandbox) — `bubblewrap`,
+  installed by `scripts/wsl_setup.ps1`.
+- `test-linux` / Install dependencies, `test-windows` / Install dependencies —
+  locally `.venv` already carries the `dev` and `vault` extras.
+- `static-analysis` / Install lint tools — `ruff` and `bandit` come from `.venv`;
+  `semgrep` and `gitleaks` are resolved per check.
+- `iac-validation` / Install Terraform, `iac-validation` / Set up Python test
+  deps — `terraform` is resolved per check; `pyyaml` comes from `.venv`.
+- `offline-supply-chain` / Upload RAM gate evidence — an artifact upload is not a
+  check; locally the report stays in `evidence/`.
+
+### A check that does not run is never a pass
+
+`scripts/local_gate.py` exits 0 only when every mapped check ran and passed, 1
+when a check that ran failed, and **2 when a check could not run on this host**.
+A check that could not run is printed as `BLOCKED` with the exact remedy
+(`run scripts/wsl_setup.ps1`, or the name of the missing tool) and its log is not
+written, because there is nothing to log. It is never reported as green.
+
+On a stock Windows host with no WSL distribution, no `semgrep`, no `gitleaks`,
+no `terraform` and no `checkov`, ten of the seventeen checks are BLOCKED: the
+five that need the Linux side (`pytest-linux`, `skip-policy-linux`, `wheelhouse`,
+`tamper-check`, `install-offline`) and the five that need a missing tool
+(`semgrep`, `gitleaks`, `terraform-fmt`, `terraform-validate`, `checkov`). That
+is the honest state of the gate on that host, not a passing gate.
+

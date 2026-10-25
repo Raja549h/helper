@@ -13,6 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -107,6 +108,8 @@ def test_signing_key_outside_repo() -> None:
 
 def test_signing_key_mode_0600() -> None:
     """When the signing key exists outside the repo, it must be mode 0600."""
+    if sys.platform == "win32":
+        pytest.skip("Windows does not enforce Unix-style file permissions")
     from asl.core.tokens import core_key_path
 
     key_path = core_key_path()
