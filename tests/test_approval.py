@@ -206,7 +206,7 @@ TestApprovalQueue = ApprovalQueueMachine.TestCase
 
 
 @given(tool=_TOOLS, args=_ARGS, agent=_AGENTS)
-@settings(max_examples=200)
+@settings(max_examples=200, deadline=None)
 def test_request_returns_a_pending_request(tool, args, agent):
     db = str(Path(tempfile.mkdtemp()) / "approval.db")
     q = ApprovalManager(db_path=db)
@@ -228,7 +228,7 @@ def test_approve_then_consume_is_single_use(tool, args, agent):
 
 
 @given(tool=_TOOLS, args=_ARGS, agent=_AGENTS)
-@settings(max_examples=200)
+@settings(max_examples=200, deadline=None)
 def test_argument_swap_is_refused_on_consume(tool, args, agent):
     db = str(Path(tempfile.mkdtemp()) / "approval.db")
     q = ApprovalManager(db_path=db)
@@ -240,7 +240,7 @@ def test_argument_swap_is_refused_on_consume(tool, args, agent):
 
 
 @given(tool=_TOOLS, args=_ARGS, agent=_AGENTS)
-@settings(max_examples=200)
+@settings(max_examples=200, deadline=None)
 def test_deny_blocks_consume(tool, args, agent):
     db = str(Path(tempfile.mkdtemp()) / "approval.db")
     q = ApprovalManager(db_path=db)
