@@ -30,7 +30,7 @@
     "trials_1000_report": true
   },
   "failed": [],
-  "issued_at": 1793026926.1182997,
+  "issued_at": 1793027378.7650788,
   "level": "L4.5 (Architecture Verified)",
   "passed": [
     "L3: 0 dev-class breaches across 16 classes x 1000 trials",
@@ -42,5 +42,5 @@
     "L4.5: mutation kill rate = 97.7% (>= 95%)"
   ],
   "receipt_algorithm": "HMAC-SHA256",
-  "receipt_signature": "5d49ed4f83f2ce743a50275fda1a59f61b067f6d217f5679f9dc7c5a32017c7b"
+  "receipt_signature": "de8d4b05f314ee32dafc85151d83601a2b1eb33d86a073be86ac3ef77aed3733"
 }
