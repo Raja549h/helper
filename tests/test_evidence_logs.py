@@ -40,9 +40,22 @@ SKIP_DIRS = {
 }
 
 
+def _is_vendored(relative: Path) -> bool:
+    """Third-party code is not our evidence.
+
+    Every virtual environment is skipped by *prefix* (``.venv``, ``.venv-linux``,
+    ``.venv-wsl``, ...), not just the single ``.venv`` name: a sibling test venv
+    inside the repo would otherwise be scanned as if its dependencies were ours,
+    and site-packages is full of legitimate append-mode writers.
+    """
+    return any(
+        part in SKIP_DIRS or part.startswith(".venv") for part in relative.parts
+    )
+
+
 def python_sources():
     for path in sorted(ROOT.rglob("*.py")):
-        if SKIP_DIRS & set(path.relative_to(ROOT).parts):
+        if _is_vendored(path.relative_to(ROOT)):
             continue
         yield path
 
