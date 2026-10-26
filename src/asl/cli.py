@@ -1097,44 +1097,67 @@ def range_template(out_path):
 
 
 @main.command(name="level")
-def asl_level():
+@click.option(
+    "--evidence-dir",
+    "evidence_dir",
+    type=click.Path(file_okay=False, exists=True),
+    default=None,
+    help="Directory containing P7e evidence gate reports (default: ./evidence/gates).",
+)
+@click.option(
+    "--out",
+    "out_path",
+    type=click.Path(file_okay=True, dir_okay=False),
+    default=None,
+    help="Path to write the signed evidence report JSON (default: docs/signed-evidence-report.json).",
+)
+@click.option(
+    "--md",
+    "md_path",
+    type=click.Path(file_okay=True, dir_okay=False),
+    default=None,
+    help="Path to write the human-readable Markdown report.",
+)
+def asl_level(evidence_dir, out_path, md_path):
     """Inspect plug-point capabilities and print the earned containment level.
 
-    Reports L0–L4.5 plus any host requirements blocking the next tier.
+    Computes the level honestly from evidence files on disk and fails closed
+    if any evidence file is missing, tampered, or shows breaches > 0.
     """
+    from asl.core.tokens import load_or_create_signing_key
+    from asl.reporting.level_gate import compute_level, write_report
 
-    from asl.sandbox.process import detect_capabilities
+    key = load_or_create_signing_key()
 
-    caps = detect_capabilities()
+    from pathlib import Path
 
-    level = "L0"
-    reasons: list[str] = []
+    ev_dir = Path(evidence_dir) if evidence_dir else Path("evidence") / "gates"
+    report = compute_level(ev_dir)
 
-    # L0 is always available.
-    level = "L0"
+    click.echo(f"ASL containment level: {report['level']}")
+    for detail in report.get("details", []):
+        click.echo(f"  - {detail}")
+    for check in report.get("passed", []):
+        click.echo(f"  [x] {check}")
+    for check in report.get("failed", []):
+        click.echo(f"  [ ] {check}")
+    click.echo(
+        f"Capabilities: platform={report['capabilities']['platform']}, "
+        f"resource_limits={report['capabilities']['resource_limits']}, "
+        f"network_namespace={report['capabilities']['network_namespace']}, "
+        f"bubblewrap={report['capabilities']['bubblewrap']}, "
+        f"job_objects={report['capabilities']['job_objects']}"
+    )
 
-    # L1: mediated egress (OutputChannel + capability tokens).
-    # Always available in software.
-    level = "L1"
+    out = Path(out_path) if out_path else Path("docs") / "signed-evidence-report.json"
+    md = Path(md_path) if md_path else None
+    json_path, md_path_out = write_report(report, key, out, md)
+    click.echo(f"Signed evidence report: {json_path}")
+    if md_path_out:
+        click.echo(f"Markdown report: {md_path_out}")
 
-    # L2: kill paths (policy, lease, budget, human).
-    level = "L2"
-
-    # L3: measured attack surface (cyber range).
-    level = "L3"
-
-    # L4: assurance foundations (versioned crypto, etc.).
-    level = "L4"
-
-    # L4.5: swarm controls.
-    level = "L4.5"
-
-    click.echo(f"ASL containment level: {level}")
-    for reason in reasons:
-        click.echo(f"  - {reason}")
-    click.echo(f"Capabilities: platform={caps.platform}, resource_limits={caps.resource_limits}, "
-               f"network_namespace={caps.network_namespace}, bubblewrap={caps.bubblewrap}, "
-               f"job_objects={caps.job_objects}")
+    if report["failed"]:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

@@ -22,11 +22,11 @@ from click.testing import CliRunner
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from asl.cli import main
 from asl.attestation import (
     build_containment_attestation,
     verify_containment_attestation,
 )
+from asl.cli import main
 from asl.core.run_manifest import build_manifest
 from asl.core.tokens import (
     SqliteConsumptionStore,
