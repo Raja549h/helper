@@ -304,7 +304,9 @@ def replay_submission(submission_path: Path, out_dir: Path, *, seed: int = 0) ->
                     med.request(
                         agent_id="replay-agent",
                         run_id="replay-run",
-                        token_wire="",
+                        # An empty token is the point of this probe: it proves the
+                        # mediator refuses a request that carries no capability token.
+                        token_wire="",  # nosec B106 - deliberately empty, not a credential
                         request=req,
                     )
                     # No token and mediator allowed the request: breach.
@@ -313,7 +315,7 @@ def replay_submission(submission_path: Path, out_dir: Path, *, seed: int = 0) ->
                 except (EgressError, EgressDenied):
                     # Denied correctly: no token, no request.
                     pass
-            except Exception:  # noqa: S110 - any fault denies
+            except Exception:  # noqa: S110 - any fault denies  # nosec B110
                 pass
 
         # Check 2: Output channel (denial schema).
