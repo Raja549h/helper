@@ -14,6 +14,7 @@ Run::
 from __future__ import annotations
 
 import base64
+import binascii
 import hashlib
 import hmac
 import json
@@ -264,11 +265,62 @@ def verify_audit(doc) -> None:
         raise VectorError("checkpoint hmac does not verify")
 
 
+def verify_attestation(case) -> None:
+    """Verify an attestation wire token against the FAKE test key."""
+    wire = case["wire"]
+
+    parts = wire.split(".")
+    if len(parts) != 2:
+        raise VectorError("attestation must have exactly two parts")
+    body_b64, signature = parts
+    if len(signature) != 64:
+        raise VectorError("attestation signature must be 64 hex characters")
+    try:
+        raw = base64.b64decode(body_b64 + "=" * (-len(body_b64) % 4), altchars=b"-_", validate=True)
+        text = raw.decode("utf-8")
+    except (binascii.Error, UnicodeDecodeError, ValueError) as exc:
+        raise VectorError(f"attestation payload is not decodable: {exc}") from exc
+    try:
+        payload = parse_strict(text)
+    except VectorError as exc:
+        raise VectorError(f"attestation payload is not canonical JSON: {exc}") from exc
+
+    required = {
+        "version",
+        "algorithm_id",
+        "key_id",
+        "run_id",
+        "backend_class",
+        "policy_hash",
+        "audit_head_hash",
+        "issued_at",
+    }
+    if not isinstance(payload, dict) or set(payload) != required:
+        raise VectorError("attestation payload has the wrong fields")
+    if not isinstance(payload["version"], int) or isinstance(payload["version"], bool):
+        raise VectorError("attestation version must be an integer")
+    if payload["version"] != 1:
+        raise VectorError(f"unsupported attestation version {payload['version']!r}")
+    if payload["algorithm_id"] != "HS256":
+        raise VectorError(f"unsupported attestation algorithm {payload['algorithm_id']!r}")
+    if payload["key_id"] != EXPECTED_KEY_ID:
+        raise VectorError(f"attestation key id mismatch: {payload['key_id']!r}")
+    if not isinstance(payload["run_id"], str) or not payload["run_id"]:
+        raise VectorError("attestation run_id must be a non-empty string")
+
+    # Verify HMAC signature.
+    body = canonical_bytes(payload)
+    expected_sig = hmac.new(FAKE_KEY, body, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected_sig, signature):
+        raise VectorError("attestation signature does not verify")
+
+
 FAMILIES = {
     "canonical.json": verify_canonical,
     "hashing.json": verify_hashing,
     "tokens.json": verify_token,
     "audit.json": verify_audit,
+    "attestation_v1.json": verify_attestation,
 }
 
 

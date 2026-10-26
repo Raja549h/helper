@@ -1,22 +1,5 @@
-"""Signed run assurance manifest written into the audit chain.
-
-At run start the gateway writes one manifest entry into the per-run audit
-chain. Because audit entries are HMAC-signed and hash-chained, the manifest is
-tamper-evident: any edit to run_id, the policy hash, the backend's verified
-properties, the workspace image hash, or the validity window breaks the chain.
-
-Fields (all covered by the entry's HMAC):
-
-* run_id — the run the manifest describes
-* versions — asl/core versions in force
-* policy_hash — SHA-256 of the policy document that governed the run
-* backend — the sandbox backend's assurance class and its VERIFIED properties
-* signal_providers — which risk signal providers were present
-* watchdog_present — whether the heartbeat watchdog was running
-* workspace_image_hash — hash of the read-only golden workspace image
-* issued_at / expires_at — the manifest's validity window
-
-Standard library only. Part of the trusted core. No network.
+"""Signed run assurance manifest written into the audit chain. HMAC-signed and
+hash-chained for tamper evidence. Stdlib only; part of the trusted core.
 """
 
 from __future__ import annotations

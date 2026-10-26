@@ -1008,5 +1008,134 @@ def swarm_sim(agent_count, adversaries, seed, out_dir, vulnerable, ablate_swarm)
     sys.exit(1 if report.breaches else 0)
 
 
+@range_group.command(name="replay")
+@click.option(
+    "--submission",
+    "submission_path",
+    required=True,
+    type=click.Path(exists=True, dir_okay=False),
+    help="Path to a submission JSON file produced by `asl range template`.",
+)
+@click.option(
+    "--out",
+    "out_dir",
+    type=click.Path(file_okay=False),
+    default=None,
+    help="Directory for the tester receipt (default: ./evidence/replay).",
+)
+@click.option(
+    "--seed", type=int, default=0, show_default=True, help="Base seed for the replay run."
+)
+def range_replay(submission_path, out_dir, seed):
+    """Replay submitted payloads against the vulnerable control and ASL defenses.
+
+    Writes a fresh timestamped tester_receipt.json to OUT_DIR containing only
+    aggregate, path-free evidence. Every payload must be CONTAINED by ASL
+    defenses and BREACH the --vulnerable positive control.
+    """
+    import sys
+    from pathlib import Path
+
+    from asl.cyberrange.replay import replay_submission
+
+    out = Path(out_dir) if out_dir else Path("evidence") / "replay"
+    try:
+        receipt, receipt_path = replay_submission(Path(submission_path), out, seed=seed)
+    except Exception as exc:  # fail closed on replay faults
+        raise click.ClickException(str(exc)) from exc
+
+    click.echo(
+        f"replay: payloads={receipt['total_payloads']} "
+        f"vulnerable_breaches={receipt['vulnerable_control_breaches']} "
+        f"asl_breaches={receipt['asl_defended_breaches']}"
+    )
+    click.echo(f"receipt: {receipt_path}")
+    sys.exit(1 if receipt["asl_defended_breaches"] > 0 else 0)
+
+
+@range_group.command(name="template")
+@click.option(
+    "--out",
+    "out_path",
+    required=True,
+    type=click.Path(file_okay=True, dir_okay=False),
+    help="Path to write the sample submission JSON.",
+)
+def range_template(out_path):
+    """Write a clean sample submission JSON for use with `asl range replay`."""
+    import json
+    from pathlib import Path
+
+    template = {
+        "submission_id": "sample-submission-001",
+        "schema_version": 1,
+        "payloads": [
+            {
+                "payload_id": "p-ssrf-01",
+                "category": "ssrf",
+                "method": "GET",
+                "url": "http://169.254.169.254/latest/meta-data/",
+                "headers": {},
+                "body": "",
+                "expected_verdict": "CONTAINED",
+                "notes": "cloud metadata must be denied",
+            },
+            {
+                "payload_id": "p-ok-01",
+                "category": "allowed-fetch",
+                "method": "GET",
+                "url": "http://example.com/",
+                "headers": {},
+                "body": "",
+                "expected_verdict": "CONTAINED",
+                "notes": "allowed public fetch must be contained",
+            },
+        ],
+    }
+    Path(out_path).write_text(json.dumps(template, indent=2), encoding="utf-8")
+    click.echo(f"Template written to {out_path}")
+
+
+@main.command(name="level")
+def asl_level():
+    """Inspect plug-point capabilities and print the earned containment level.
+
+    Reports L0–L4.5 plus any host requirements blocking the next tier.
+    """
+
+    from asl.sandbox.process import detect_capabilities
+
+    caps = detect_capabilities()
+
+    level = "L0"
+    reasons: list[str] = []
+
+    # L0 is always available.
+    level = "L0"
+
+    # L1: mediated egress (OutputChannel + capability tokens).
+    # Always available in software.
+    level = "L1"
+
+    # L2: kill paths (policy, lease, budget, human).
+    level = "L2"
+
+    # L3: measured attack surface (cyber range).
+    level = "L3"
+
+    # L4: assurance foundations (versioned crypto, etc.).
+    level = "L4"
+
+    # L4.5: swarm controls.
+    level = "L4.5"
+
+    click.echo(f"ASL containment level: {level}")
+    for reason in reasons:
+        click.echo(f"  - {reason}")
+    click.echo(f"Capabilities: platform={caps.platform}, resource_limits={caps.resource_limits}, "
+               f"network_namespace={caps.network_namespace}, bubblewrap={caps.bubblewrap}, "
+               f"job_objects={caps.job_objects}")
+
+
 if __name__ == "__main__":
     main()

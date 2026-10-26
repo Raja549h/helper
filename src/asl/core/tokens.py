@@ -1,12 +1,6 @@
-"""Capability tokens: one signed token authorises exactly one action.
-
-A token binds an agent, a run, an action and a hash of the exact arguments. The
-signing key lives in the trusted core, outside the repository, so an agent can
-neither mint a token nor widen the one it was given. Verification fails closed:
-every error path raises :class:`TokenError` and the caller must deny.
-
-Standard library only (``hmac``/``hashlib``/``sqlite3``). See
-``docs/tcb.md`` for why HMAC-SHA256 was chosen over Ed25519.
+"""Capability tokens: one signed token authorises exactly one action, binding an
+agent, run, action and args hash. Fails closed; key lives outside the repo.
+Stdlib only (hmac/hashlib/sqlite3). See docs/tcb.md.
 """
 
 from __future__ import annotations
@@ -631,3 +625,55 @@ class TokenAuthority:
         except Exception as exc:  # any store fault must deny, never allow
             raise StoreError(f"consumption store failed: {exc}") from exc
         return token
+
+    def attenuate(
+        self,
+        parent_wire: str,
+        *,
+        sub_agent_id: str,
+        allowed_actions: tuple[str, ...],
+        max_ttl_seconds: float,
+    ) -> CapabilityToken:
+        """Mint a narrowed child token: same run/args, new agent_id, subset action,
+        expiry <= min(parent.expires_at, now + max_ttl_seconds). Fails closed on
+        invalid/expired/revoked parent or any scope widening.
+        """
+        now = self._now()
+        # Verify parent signature/revocation/time only (agent/action re-bound).
+        parent = CapabilityToken.from_wire(parent_wire)
+        self._check_algorithm_and_version(parent)
+        self._check_signature(parent)
+        self._check_revocation(parent.run_id)
+        if now >= parent.expires_at:
+            raise ExpiredError("parent token has expired")
+        if now < parent.issued_at:
+            raise NotYetValidError("parent token is not valid yet")
+        sub_agent_id = _validate_identifier("sub_agent_id", sub_agent_id)
+        # Parent's action must be in allowed set: narrow, never widen.
+        if parent.action not in allowed_actions:
+            raise TokenError(
+                f"parent action {parent.action!r} not in allowed actions "
+                f"{allowed_actions!r}: attenuation cannot widen scope"
+            )
+        for action in allowed_actions:
+            _validate_identifier("allowed_action", action)
+        if max_ttl_seconds <= 0:
+            raise TokenError("max_ttl_seconds must be positive")
+        child_expires_at = min(parent.expires_at, now + float(max_ttl_seconds))
+        # Child: same run_id/args_hash, new agent_id/nonce.
+        payload = {
+            "version": FORMAT_VERSION,
+            "algorithm_id": DEFAULT_ALGORITHM_ID,
+            "key_id": self._current_key_id,
+            "agent_id": sub_agent_id,
+            "run_id": parent.run_id,
+            "action": parent.action,
+            "args_hash": parent.args_hash,
+            "issued_at": now,
+            "expires_at": child_expires_at,
+            "nonce": secrets.token_hex(16),
+        }
+        body = canonical_bytes(payload)
+        return CapabilityToken(
+            signature=self._sign(body, self._current_key_id), **payload
+        )
