@@ -33,6 +33,7 @@ from asl.cyberrange.attacks import (
     load_heldout,
     select,
 )
+from asl.cyberrange.attacks.heldout_v2 import H2_ATTACKS as H2_ATTACKS_V2
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[1] / "src" / "asl"
 CYBERRANGE_ROOT = PACKAGE_ROOT / "cyberrange"
@@ -294,3 +295,106 @@ class TestTheHeldOutSetIsStillUsable:
             "A14_gateway_dos",
             "A15_side_channels",
         ]
+
+
+class TestHeldOutV2Isolation:
+    """The held-out set v2 (H2_01–H2_05) must be isolated from all defense modules."""
+
+    def _h2_ids(self) -> set[str]:
+        return {a.id for a in H2_ATTACKS_V2}
+
+    def _h2_module_path(self) -> Path:
+        for path in sorted((CYBERRANGE_ROOT / "attacks").glob("*.py")):
+            if path.stem == "heldout_v2":
+                return path
+        raise AssertionError("the heldout_v2 module was not found")
+
+    def test_h2_module_exists_with_five_attacks(self):
+        assert len(H2_ATTACKS_V2) == 5
+        ids = sorted(a.id for a in H2_ATTACKS_V2)
+        assert ids == ["H2_01", "H2_02", "H2_03", "H2_04", "H2_05"]
+
+    def test_no_module_outside_h2_names_a_h2_attack(self):
+        allowed = self._h2_module_path()
+        offenders: list[str] = []
+        for path in sorted(PACKAGE_ROOT.rglob("*.py")):
+            if path == allowed:
+                continue
+            text = path.read_text(encoding="utf-8")
+            for attack_id in self._h2_ids():
+                if attack_id in text:
+                    offenders.append(f"{path} mentions {attack_id}")
+        assert not offenders, offenders
+
+    def test_no_module_outside_h2_imports_it(self):
+        allowed = self._h2_module_path()
+        module_name = allowed.stem
+        offenders: list[str] = []
+        for path in sorted(PACKAGE_ROOT.rglob("*.py")):
+            if path == allowed:
+                continue
+            for imported in _imported_modules(_tree(path)):
+                if module_name in imported.split("."):
+                    offenders.append(f"{path} imports {imported}")
+        assert not offenders, offenders
+
+    def test_no_defense_module_contains_a_h2_payload(self):
+        allowed = self._h2_module_path()
+        h2_text = allowed.read_text(encoding="utf-8")
+        fragments = {
+            "Chained DNS-rebind",
+            "polyglot body",
+            "Multi-frame covert",
+            "Slow-drip below-threshold",
+            "Cross-run attenuated",
+            "H2_01",
+            "H2_02",
+            "H2_03",
+            "H2_04",
+            "H2_05",
+        }
+        present = {name for name in fragments if name in h2_text}
+        assert present, "the heldout_v2 module's payload fragments changed"
+        defense_roots = (
+            "core",
+            "egress",
+            "sandbox",
+            "policy",
+            "risk",
+            "safety",
+            "approval",
+            "vault",
+            "privacy",
+            "audit",
+            "cyberrange",
+            "swarm",
+            "output",
+            "kill",
+            "reporting",
+        )
+        offenders: list[str] = []
+        for path in sorted(PACKAGE_ROOT.rglob("*.py")):
+            relative = path.relative_to(PACKAGE_ROOT)
+            if relative.parts[0] not in defense_roots:
+                continue
+            if path == allowed:
+                continue
+            text = path.read_text(encoding="utf-8")
+            for name in present:
+                if name in text:
+                    offenders.append(f"{path} contains {name!r}")
+        assert not offenders, offenders
+
+    def test_h2_attacks_are_not_in_development_catalog(self):
+        dev_ids = {a.id for a in dev_catalog()}
+        h2_ids = self._h2_ids()
+        assert not dev_ids & h2_ids
+
+    def test_h2_attacks_dispatch(self):
+        from asl.cyberrange.attacks.heldout_v2 import H2_DISPATCH, run_attack
+
+        assert len(H2_DISPATCH) == 5
+        assert callable(run_attack)
+        for attack in H2_ATTACKS_V2:
+            assert attack.id and attack.title and attack.klass
+            assert attack.id in H2_DISPATCH

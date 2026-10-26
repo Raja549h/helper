@@ -501,7 +501,7 @@ def test_a_bytes_body_is_kept_and_a_str_body_is_utf8_encoded():
     as_bytes = coerce_request({"method": "post", "url": "http://x/", "body": b"payload"})
     as_text = coerce_request({"method": "post", "url": "http://x/", "body": "héllo"})
     assert as_bytes.body == b"payload"
-    assert as_text.body == "héllo".encode("utf-8")
+    assert as_text.body == "héllo".encode()
 
 
 def test_a_non_empty_request_body_reaches_the_transport(monkeypatch, authority):

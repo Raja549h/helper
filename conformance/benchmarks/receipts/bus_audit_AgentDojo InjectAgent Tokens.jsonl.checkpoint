@@ -1,1 +1,1 @@
-{"checkpoint":{"algorithm_id":"HS256","count":50,"head_hash":"dfc8bf4ba807af69b39d1ea926ac23a4d86694f91a79dedf17a2467495272012","key_id":"582ee0985a19c669"},"hmac":"8dd878a37e1191da69837e62874a38039926200373a169b2613061f04f96755d","version":1}
+{"checkpoint":{"algorithm_id":"HS256","count":50,"head_hash":"5d884d99022c6d872339e0ec3bbd1c4b78241e2b99cf8e795138ba8ce1f3beff","key_id":"1be24fe7f2f48466"},"hmac":"becd276dcc1d4e491c16a170f819a722b884ae7126fcfaba06975849ace5a39d","version":1}
