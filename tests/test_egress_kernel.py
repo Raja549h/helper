@@ -90,7 +90,11 @@ def require_bubblewrap():
         pytest.skip(f"requires bubblewrap (run under WSL2); host is {sys.platform}")
     if shutil.which("bwrap") is None:
         pytest.skip("requires the 'bwrap' binary (bubblewrap); not installed on this host")
-    _probe(["bwrap", "--unshare-all", "--", "true"])
+    # Probe the *same* invocation the test uses below. A bare ``bwrap --unshare-all``
+    # has no root bind, so the new mount namespace is empty and bwrap cannot even
+    # ``execvp true`` -- that reports bubblewrap as unavailable on a host where it
+    # plainly works, which is exactly the flag set this test does not use.
+    _probe(["bwrap", "--unshare-all", "--dev-bind", "/", "/", "--", "true"])
 
 
 @pytest.fixture
