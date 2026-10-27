@@ -13,6 +13,7 @@ breached, 4 means the gate could not be measured, anything else is pytest's own
 exit status.
 """
 
+import contextlib
 import os
 import shutil
 import sys
@@ -65,6 +66,13 @@ def untested_items() -> list:
 
 
 def main(argv: list) -> int:
+    # This console's encoding is cp1252: if a report line contains a character
+    # it cannot encode, the gate summary print crashes AFTER the suite ran and
+    # the exit code lies about it. Print with lossy replacement instead — the
+    # evidence files on disk keep full fidelity; this panel only mirrors them.
+    for stream in (sys.stdout, sys.stderr):
+        with contextlib.suppress(Exception):
+            stream.reconfigure(errors="replace")
     run_all = "--all" in argv
     pytest_cmd = [sys.executable, "-m", "pytest", "tests/"]
     if "-v" in argv:

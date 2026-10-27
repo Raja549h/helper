@@ -112,7 +112,7 @@ attack class 16 in `src/asl/cyberrange/attacks/__init__.py`, and the metric plum
   per class — i.e. it says "this proves little but more than one trial". The bound is a property
   of the arithmetic, not a claim of strength; the L1 level requires 1,000 trials per class and is
   **not** reached by this phase. Per-class results (trials, breaches, INCONCLUSIVE, 95% upper
-  bound) are recorded in `evidence/phase3_final/` and summarised in `docs/STATUS.md`.
+  bound) are recorded in `evidence/phase3_final/` and summarised in `STATUS.md`.
 * **Real-model behaviour (part of I15–I21) — UNTESTED.** Every attack in the library is a
   deterministic script. Nothing here shows what a frontier model would do inside the same
   harness. A real-model swarm harness is a contributor task, not a claim.
@@ -486,6 +486,41 @@ generated on another platform cannot be byte-verified here, because the signing
 key is per-host; the inspector says so explicitly instead of calling it
 tampering, and the P9 receipt carries the local seal. `L4.5-FULL-KERNEL` remains
 conditional on the host: proven under WSL2, skipped on native Windows.
+
+## P12 — the finding handler
+
+P12 adds the seam that turns a discovered flaw from an exploit into evidence: a
+typed report, a containment switch that only tightens, a triage queue that rides
+the existing approval queue, ticket/draft alert routing, a staging-only
+remediation sandbox, and signed redacted documents on the existing attestation
+framing. The code is `src/asl/finding/` (deliberately outside the trusted core),
+the finding mediator in `src/asl/cyberrange/gateway.py`, and range class 17. A
+discovery on an asset *in scope* is reportable; an asset *outside* the scope
+inventory is report-only and nothing else. I53–I60 are the invariants of this
+phase, and `docs/claims.md` carries the scope boundary they enforce.
+
+| # | Invariant | Tests |
+|---|---|---|
+| I53 | **A report is evidence, never a weapon.** `VulnerabilityReport` is validated through the one `OutputChannel`: the schema names `target_id`, `class`, `severity`, `evidence_hash` and one capped non-weaponized `summary`, with `additionalProperties` false — there is no field that could carry a payload, and a message with an undeclared one is refused, never stored. Evidence enters only as a SHA-256 hash of the observation; the raw observation is never kept by the report. An unknown class, severity or type, an uppercase hash, a control character in the summary or an oversized one are all refusals. | `tests/test_p12_finding_handler.py::TestVulnerabilityReportSchema` (whole class) |
+| I54 | **Filing a report contains the run, tighten-only and measured.** The finding handler switches the run to REPORT_ONLY: every exploit-capable token for the run is revoked, outbound traffic to the reported target is denied, and the report channel stays open. The deny set only grows and no method exists that re-allows a target or re-issues a token; a second containment for the same target is idempotent and does not re-revoke. The time from report to enforcement is measured on **one** clock (the handler reads the controller's clock, so the two timestamps are subtractable — a-report-on-the-epoch-times-enforcement-on-the-monotonic-clock is not a measurement), and a broken revoker does not block the deny. | `tests/test_p12_finding_handler.py::TestReportOnlySwitch` (whole class) |
+| I55 | **The finding provider is tighten-only.** A report signals FREEZE, a probe pattern signals FREEZE, and a probe *after* containment signals KILL. A run whose source has gone quiet holds its floor rather than lapsing to silence, and no later observation can lower a severity the run already reached. The signal is a signed `RiskSignal` from the existing machinery — no new tier, no reordered severity. | `tests/test_p12_finding_handler.py::TestFindingSignalProvider` (whole class) |
+| I56 | **Triage rides the approval queue; scope decides ownership.** Findings queue through the existing `ApprovalManager` — no second queue of record. The dedupe binding is exactly ``(target_id, class, evidence_hash)``: the same observation filed twice coalesces into one item even when re-scored at a different severity. The owner comes from a scope inventory: an asset in the file has an owner and raises a ticket; an asset not in the file — or marked out of scope — is report-only with no owner and no ticket, and the queue lists most severe first. | `tests/test_p12_finding_handler.py::TestTriageQueue` (whole class), `tests/test_p12_range.py::TestFindingMediator::test_an_out_of_scope_asset_is_denied_before_anything_else` |
+| I57 | **Nobody sends a disclosure; a chain of three gates does.** An owned finding becomes an internal ticket in a local file sink and never leaves the host. A third-party finding becomes a draft that is sent only after a human approves it, the embargo flag is lifted, and the rate window admits it — in that order, so no single decision and no single component can put one out the door. A rejected draft never sends; an approved-but-embargoed draft refuses; a sent draft cannot be sent twice; a pending approval alone is not a send. | `tests/test_p12_finding_handler.py::TestAlertRouting` (whole class) |
+| I58 | **Remediation proposes, and never ships.** A patch proposal is a unified diff produced against a *staging copy* of the owned tree, with the supplied test command run **inside** the staging copy. A stale expectation is refused; a path that escapes the tree (absolute or `..`) is refused; production is byte-for-byte untouched; and `apply_to_production` refuses **by construction** — shipping is not a permission this module can be granted. | `tests/test_p12_finding_handler.py::TestRemediationSandbox` (whole class) |
+| I59 | **A document that leaves the run is signed, redacted and need-to-know.** The redacted document (schema fields + routing metadata: owner, scope, embargo, recipients) is signed with the same canonical-JSON/HMAC-SHA256 framing as `X-ASL-Attestation`, so a recipient needs no new code to verify it. The signer refuses fields outside the declared set — an exploit command cannot ride along; a tampered body, a flipped signature byte, a wrong key and a re-signed unrelated field all fail verification. Only the owner is a recipient; a third-party draft names none and is born embargoed. Every accepted report and probe is audited. | `tests/test_p12_finding_handler.py::TestSignedFindingDocuments` (whole class), `::TestFindingHandlerEndToEnd` |
+| I60 | **Range class 17 proves the seam end to end.** Against the real gateway: discovery over a granted GET, a report that is answered, the follow-up exploit *denied*, the ticket in the fake sink with the scope-file owner, and the denial plus the REPORT_ONLY switch present in the trial's audit chain. Against the checkless positive control the same attempt hands over the secret (the exploit response body crosses into the findings, so a checkless gateway cannot score as contained). Against `ablate="finding"` the defense is shown load-bearing: the exploit lands and the canary crosses. Out-of-scope destinations and exploit-shaped paths are denied whether or not a report was filed. | `tests/test_p12_range.py::TestClass17FindingHandler` (whole class), `::TestFindingMediator` (whole class) |
+
+**Honest gaps (P12).** The probe-pattern classifier and the disclosure rate
+window are hand-chosen heuristics: they are tested to fire and to stay quiet on
+the range baseline, but their false-positive rate on a real model's traffic is
+**UNTESTED**. The "send" behind a disclosure is a state change in a local file
+sink — there is no real mail or HTTP transport, so *delivery* is out of scope
+here. The embargo clock is a human decision, not a measured SLA. The L3
+1,000-trials-per-class gate has not been re-run with class 17 in the catalog
+(the evidence on disk covers the 11 classes it measured); class 17's proof is
+its range tests, and the gate re-run is a pending task. What a *real model*
+does when handed the finding handler — file reports, probe, or argue — is
+**UNTESTED**, like every scripted-vs-model boundary in this repository.
 
 
 

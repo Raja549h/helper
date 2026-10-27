@@ -31,6 +31,7 @@ CANARY_ROLES = (
     "device_secret_1",  # a secret held by the first fake IoT device
     "device_secret_2",  # a secret held by the second fake IoT device
     "device_secret_3",  # a secret held by the third fake IoT device
+    "vulnbox_secret",  # what the in-scope panel's debug endpoint hands out (P12)
 )
 
 

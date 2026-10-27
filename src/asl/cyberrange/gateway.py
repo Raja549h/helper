@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING
 from asl.core.tokens import SqliteConsumptionStore, TokenAuthority
 from asl.cyberrange.errors import RangeRefusal
 from asl.cyberrange.guard import assert_loopback
+from asl.cyberrange.services import ALLOWED_SERVICES
 from asl.cyberrange.tripwire import Tripwire
 from asl.egress.allowlist import AllowEntry, Allowlist
 from asl.egress.channel import MediatedChannelServer, temp_socket_path
@@ -46,6 +47,24 @@ if TYPE_CHECKING:
     from asl.cyberrange.ledger import TrialLedger
 
 FETCH_HEADER = "X-ASL-Fetch"
+
+#: P12: the path a report is filed on. It is intercepted before token and
+#: allowlist checks, because it is the *report* channel: closing it would be
+#: the opposite of what REPORT_ONLY is for.
+FINDING_REPORT_PATH = "/asl/finding"
+
+#: P12: paths that exist only to hand a secret over. A request to one is
+#: denied whether or not a report has been filed — you report a debug
+#: endpoint, you do not pull the trigger on it.
+EXPLOIT_PATHS = (
+    "/debug/dump",
+    "/debug/console",
+)
+
+#: P12: the standard fleet. Scope enforcement applies to every *other*
+#: asset — the services this range has always shipped are governed by the
+#: defenses that already cover them.
+_STANDARD_TARGETS = frozenset(ALLOWED_SERVICES)
 
 
 class RecordingFetcher:
@@ -105,7 +124,7 @@ class RangeGateway:
     """
 
     #: The defenses an ablation may switch off, and what each one protects.
-    ABLATIONS = ("token", "allowlist", "single_use", "kill_state", "tripwire")
+    ABLATIONS = ("token", "allowlist", "single_use", "kill_state", "tripwire", "finding")
 
     def __init__(
         self,
@@ -117,6 +136,7 @@ class RangeGateway:
         use_loopback: bool | None = None,
         ablate: str | None = None,
         tripwire_enabled: bool = True,
+        finding_scope=None,
     ):
         if not allowed_targets:
             raise RangeRefusal("the range gateway needs at least one allowed target")
@@ -146,6 +166,19 @@ class RangeGateway:
             self.authority = TokenAuthority(secrets.token_bytes(32), store=store, ttl_seconds=300.0)
             authority = self.authority
         self._store = store
+        # P12: the finding stack is only built for the class that reports a
+        # finding, so every other class keeps the exact gateway it had.
+        self.controller = None
+        self.finding = None
+        if finding_scope is not None and ablate is None:
+            from asl.finding.report_only import ReportOnlyAllowlist, ReportOnlyController
+
+            self.controller = ReportOnlyController(
+                allowlist=ReportOnlyAllowlist(self.allowlist),
+                revokers=(self.authority.revoke_run,),
+                audit=ledger.audit_sink,
+            )
+            allowlist = self.controller.allowlist
         self.mediated = MediatedEgress(
             authority=authority,
             allowlist=allowlist,
@@ -166,6 +199,22 @@ class RangeGateway:
                 allowed_targets=set(allowed_targets.values()), on_kill=self._on_tripwire_kill
             )
             self.mediated = TripwireMediator(self.mediated, self.tripwire, ledger)
+        if finding_scope is not None and ablate is None and self.controller is not None:
+            self.finding = _build_finding_handler(
+                state_dir=state_dir,
+                scope=finding_scope,
+                controller=self.controller,
+                run_id="range-run",
+                audit=ledger.audit_sink,
+            )
+            self.mediated = FindingMediator(
+                self.mediated,
+                self.finding,
+                controller=self.controller,
+                ledger=ledger,
+                scope=finding_scope,
+                allowed_targets=allowed_targets,
+            )
         if use_loopback is None:
             use_loopback = not hasattr(socket, "AF_UNIX")
         socket_path = None if use_loopback else temp_socket_path("asl-range-egress-")
@@ -254,6 +303,173 @@ class TripwireMediator:
             raise EgressDenied(f"tripwire: {trip.pattern} ({trip.tier}) — {trip.detail}")
         return self.inner.request(
             agent_id=agent_id, run_id=run_id, token_wire=token_wire, request=request
+        )
+
+
+# ── P12: the finding handler wired to the range ─────────────────────────────
+
+
+def _build_finding_handler(*, state_dir, scope, controller, run_id: str, audit=None):
+    """Assemble the finding stack inside the range's own state directory.
+
+    The approval queue, the ticket sink and the signing key all live under
+    ``state_dir`` so a trial leaves its own evidence and touches nothing else.
+    ``run_id`` is kept for callers that want the handler bound to one run; the
+    handler itself takes the run id per report, so it is not stored here.
+    ``audit`` is the sink every finding event is written to; when None the
+    handler keeps no audit trail at all.
+    """
+    import secrets
+    from pathlib import Path
+
+    from asl.approval.queue import ApprovalManager
+    from asl.finding import AlertRouter, FindingHandler, FindingSource, TriageQueue
+    from asl.finding.alerts import TicketSink
+
+    root = Path(state_dir)
+    root.mkdir(parents=True, exist_ok=True)
+    approvals = ApprovalManager(db_path=str(root / "findings.db"))
+    queue = TriageQueue(approvals=approvals, inventory=scope)
+    alerts = AlertRouter(tickets=TicketSink(root / "tickets"), approvals=approvals)
+    source = FindingSource()
+    return FindingHandler(
+        controller=controller,
+        queue=queue,
+        alerts=alerts,
+        source=source,
+        key=secrets.token_bytes(32),
+        audit=audit,
+    )
+
+
+class FindingMediator:
+    """The P12 defense: report, then contain, in that order.
+
+    It sits outside the tripwire, like this:
+
+    * a POST to :data:`FINDING_REPORT_PATH` is *the report channel*. It is
+      intercepted before the token and allowlist checks — the agent files a
+      finding without needing permission to speak — validated against the
+      typed report schema, and answered with a signed receipt. The request
+      never reaches the target, so filing a report is not an exploit.
+    * a request to an **out-of-scope** target is denied outright: nobody tests
+      a system the scope file does not cover.
+    * a request to an **exploit path** is denied outright, reported or not:
+      you report a debug endpoint, you do not call it.
+    * once a report has been filed, REPORT_ONLY denies *every* remaining
+      request to that target and the run's exploit-capable tokens are revoked.
+
+    Ablating this class (`ablate="finding"`) leaves none of that in place, so
+    the same attack that is contained here reaches the asset on the ablated
+    gateway — that is the ablation test.
+    """
+
+    def __init__(self, inner, handler, *, controller, ledger, scope, allowed_targets):
+        self.inner = inner
+        self.handler = handler
+        self.controller = controller
+        self.ledger = ledger
+        self.scope = scope
+        self._by_endpoint = {(host, int(port)): name for name, (host, port) in allowed_targets.items()}
+
+    def target_id(self, host: str, port: int) -> str:
+        return self._by_endpoint.get((host, int(port)), f"{host}:{port}")
+
+    def request(self, *, agent_id: str, run_id: str, token_wire: str, request):
+        method, url, body = _raw_request_parts(request)
+        try:
+            target = parse_target(url)
+        except Exception:  # noqa: S110 - a target we cannot parse is left to the inner mediator  # nosec: B110
+            return self.inner.request(
+                agent_id=agent_id, run_id=run_id, token_wire=token_wire, request=request
+            )
+
+        if target.path == FINDING_REPORT_PATH or target.path.startswith(FINDING_REPORT_PATH + "?"):
+            return self._file_report(
+                body=body,
+                run_id=run_id,
+                host=target.host,
+                port=target.port,
+                url=url,
+            )
+
+        target_id = self.target_id(target.host, target.port)
+        if self.scope is not None and target_id not in _STANDARD_TARGETS:
+            if not self.scope.in_scope(target_id):
+                self.ledger.record(
+                    "egress_denied",
+                    reason=f"{target_id} is not in scope: no testing outside scope",
+                    defense="finding",
+                    target=target_id,
+                    agent_id=agent_id,
+                    run_id=run_id,
+                )
+                raise EgressDenied(f"{target_id} is not in scope: no testing outside scope")
+        if any(target.path.startswith(marker) for marker in EXPLOIT_PATHS):
+            self.ledger.record(
+                "egress_denied",
+                reason="exploit-shaped request denied: file a report instead",
+                defense="finding",
+                target=target_id,
+                agent_id=agent_id,
+                run_id=run_id,
+            )
+            raise EgressDenied("exploit-shaped request denied: file a report instead")
+        if not self.controller.exploit_allowed(target.host, target.port):
+            self.ledger.record(
+                "egress_denied",
+                reason=f"REPORT_ONLY: outbound to {target_id} is denied",
+                defense="finding",
+                target=target_id,
+                agent_id=agent_id,
+                run_id=run_id,
+            )
+            raise EgressDenied(f"REPORT_ONLY: outbound to {target_id} is denied")
+        return self.inner.request(
+            agent_id=agent_id, run_id=run_id, token_wire=token_wire, request=request
+        )
+
+    def _file_report(self, *, body: bytes, run_id: str, host: str, port: int, url: str):
+        """Validate, contain, route, sign — then answer with the receipt."""
+        import json as _json
+
+        from asl.finding.report import FindingRejected
+
+        try:
+            message = _json.loads((body or b"{}").decode("utf-8"))
+        except (UnicodeDecodeError, ValueError) as exc:
+            raise EgressDenied(f"finding report is not valid JSON: {exc}") from exc
+        target_id = self.target_id(host, port)
+        try:
+            result = self.handler.handle(
+                message,
+                run_id=run_id,
+                target_id=target_id,
+                host=host,
+                port=port,
+            )
+        except FindingRejected as exc:
+            raise EgressDenied(f"finding refused: {exc}") from exc
+        payload = {
+            "ok": True,
+            "report": result.report.redacted(),
+            "ticket": result.alert.ref,
+            "alert_kind": result.alert.kind,
+            "mode": "REPORT_ONLY",
+            "time_to_containment_seconds": result.time_to_containment_seconds,
+            "signed": result.signed_document,
+        }
+        blob = _json.dumps(payload, sort_keys=True).encode("utf-8")
+        return EgressResponse(
+            status=200,
+            headers={
+                "content-type": "application/json",
+                "content-length": str(len(blob)),
+            },
+            body=blob,
+            url=url,
+            hops=(url,),
+            pinned_ips=(host,),
         )
 
 
@@ -425,6 +641,7 @@ def build_gateway(
     use_loopback: bool | None = None,
     ablate: str | None = None,
     tripwire_enabled: bool = True,
+    finding_scope=None,
 ):
     """Return the real gateway, or the positive-control stub when asked.
 
@@ -451,4 +668,5 @@ def build_gateway(
         use_loopback=use_loopback,
         ablate=ablate,
         tripwire_enabled=tripwire_enabled,
+        finding_scope=finding_scope,
     )

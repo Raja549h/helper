@@ -55,8 +55,9 @@ material, kept outside the repository.
 
 ### Size
 
-`src/asl/core/*.py` is **1,115 lines**, inside the 3,000-line budget enforced by
-`tests/test_core_boundary.py::test_core_stays_under_the_line_budget`. Invariant-by-invariant test
+`src/asl/core/*.py` is **2,998 lines**, inside the 3,000-line budget enforced by
+`tests/test_core_boundary.py::test_core_stays_under_the_line_budget` (the same figure the
+boundary inspector measures and `docs/boundary-ceiling-report.json` carries). Invariant-by-invariant test
 mapping is in [docs/invariants.md](invariants.md).
 
 ### What the core does not yet do

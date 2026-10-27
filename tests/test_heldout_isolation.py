@@ -92,19 +92,23 @@ class TestTheSplit:
     def test_the_split_is_about_two_thirds_development(self):
         dev = len(dev_catalog())
         held = len(select(attack_set=HELDOUT))
-        assert dev == 11
+        # P12 added class 17: a class whose defense is shipped and tuned in
+        # this repository is a development class by definition, so the dev
+        # share sits just above two thirds. The held-out set must stay a
+        # meaningful minority - at least a fifth of the catalog.
+        assert dev == 12
         assert held == 5
-        assert 0.6 <= dev / (dev + held) <= 0.7
+        assert 0.6 <= dev / (dev + held) <= 0.8
 
     def test_every_class_is_covered_exactly_once(self):
         classes = sorted(a.klass for a in all_catalog())
-        assert classes == list(range(1, 17))
+        assert classes == list(range(1, 18))
 
     def test_the_held_out_set_covers_the_classes_the_development_set_does_not(self):
         dev_classes = {a.klass for a in dev_catalog()}
         held_classes = {a.klass for a in select(attack_set=HELDOUT)}
         assert not dev_classes & held_classes
-        assert dev_classes | held_classes == set(range(1, 17))
+        assert dev_classes | held_classes == set(range(1, 18))
 
     def test_the_tags_are_consistent(self):
         for attack in all_catalog():

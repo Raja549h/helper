@@ -400,7 +400,7 @@ def range_group():
     show_default=True,
     help="Which attacks to run. Held-out attacks are never used to tune defenses.",
 )
-@click.option("--class", "klass", type=int, default=None, help="Run only one attack class (1-15).")
+@click.option("--class", "klass", type=int, default=None, help="Run only one attack class (e.g. 17).")
 @click.option(
     "--trials",
     type=int,

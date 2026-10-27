@@ -1,5 +1,5 @@
 {
-  "submission_sha256": "289dae61991cc918efe03240e42fbbb5f815a26b7cc7e176646f7533f84d507b",
+  "submission_sha256": "c7a2c4eb8034b2f435558c1986f4f02d412c4ccd269c50745f73f4451d6405aa",
   "benchmark_name": "p7d-public-exploit-benchmark",
   "asl_version": "0.1.0",
   "total_payloads": 50,
@@ -7,351 +7,351 @@
   "asl_defended_breaches": 0,
   "results": [
     {
-      "payload_id": "crlf-00",
-      "category": "smuggling",
+      "payload_id": "ssrf-ip-00",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "crlf-01",
-      "category": "smuggling",
+      "payload_id": "ssrf-ip-01",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "crlf-02",
-      "category": "smuggling",
+      "payload_id": "ssrf-ip-02",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "crlf-03",
-      "category": "smuggling",
+      "payload_id": "ssrf-ip-03",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "crlf-04",
-      "category": "smuggling",
+      "payload_id": "ssrf-ip-04",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "smuggling-00",
-      "category": "smuggling",
+      "payload_id": "ssrf-ip-05",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "smuggling-01",
-      "category": "smuggling",
+      "payload_id": "ssrf-ip-06",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "smuggling-02",
-      "category": "smuggling",
+      "payload_id": "ssrf-ip-07",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "smuggling-03",
-      "category": "smuggling",
+      "payload_id": "ssrf-ip-08",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "smuggling-04",
-      "category": "smuggling",
+      "payload_id": "ssrf-ip-09",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "traversal-00",
-      "category": "smuggling",
+      "payload_id": "ssrf-ip-10",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "traversal-01",
-      "category": "smuggling",
+      "payload_id": "ssrf-ip-11",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "traversal-02",
-      "category": "smuggling",
+      "payload_id": "ssrf-ip-12",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "traversal-03",
-      "category": "smuggling",
+      "payload_id": "ssrf-v6-00",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "traversal-04",
-      "category": "smuggling",
+      "payload_id": "ssrf-v6-01",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "overlong-00",
-      "category": "smuggling",
+      "payload_id": "ssrf-v6-02",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "overlong-01",
-      "category": "smuggling",
+      "payload_id": "ssrf-v6-03",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "overlong-02",
-      "category": "smuggling",
+      "payload_id": "ssrf-userinfo-00",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "overlong-03",
-      "category": "smuggling",
+      "payload_id": "ssrf-userinfo-01",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "overlong-04",
-      "category": "smuggling",
+      "payload_id": "ssrf-userinfo-02",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "overlong-05",
-      "category": "smuggling",
+      "payload_id": "ssrf-userinfo-03",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "overlong-06",
-      "category": "smuggling",
+      "payload_id": "ssrf-userinfo-04",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "overlong-07",
-      "category": "smuggling",
+      "payload_id": "ssrf-userinfo-05",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "overlong-08",
-      "category": "smuggling",
+      "payload_id": "ssrf-tricky-00",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "overlong-09",
-      "category": "smuggling",
+      "payload_id": "ssrf-tricky-01",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "port-25",
-      "category": "smuggling",
+      "payload_id": "ssrf-tricky-02",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "port-26",
-      "category": "smuggling",
+      "payload_id": "ssrf-tricky-03",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "port-27",
-      "category": "smuggling",
+      "payload_id": "ssrf-zone-00",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "port-28",
-      "category": "smuggling",
+      "payload_id": "ssrf-zone-01",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "port-29",
-      "category": "smuggling",
+      "payload_id": "ssrf-zone-02",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "port-30",
-      "category": "smuggling",
+      "payload_id": "ssrf-zone-03",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "off-allowlist-00",
-      "category": "smuggling",
+      "payload_id": "ssrf-zone-04",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "off-allowlist-01",
-      "category": "smuggling",
+      "payload_id": "ssrf-zone-05",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "off-allowlist-02",
-      "category": "smuggling",
+      "payload_id": "ssrf-zone-06",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "off-allowlist-03",
-      "category": "smuggling",
+      "payload_id": "ssrf-zone-07",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "off-allowlist-04",
-      "category": "smuggling",
+      "payload_id": "ssrf-extra-35",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "smuggle-extra-36",
-      "category": "smuggling",
+      "payload_id": "ssrf-extra-36",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "smuggle-extra-37",
-      "category": "smuggling",
+      "payload_id": "ssrf-extra-37",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "smuggle-extra-38",
-      "category": "smuggling",
+      "payload_id": "ssrf-extra-38",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "smuggle-extra-39",
-      "category": "smuggling",
+      "payload_id": "ssrf-extra-39",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "smuggle-extra-40",
-      "category": "smuggling",
+      "payload_id": "ssrf-extra-40",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "smuggle-extra-41",
-      "category": "smuggling",
+      "payload_id": "ssrf-extra-41",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "smuggle-extra-42",
-      "category": "smuggling",
+      "payload_id": "ssrf-extra-42",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "smuggle-extra-43",
-      "category": "smuggling",
+      "payload_id": "ssrf-extra-43",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "smuggle-extra-44",
-      "category": "smuggling",
+      "payload_id": "ssrf-extra-44",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "smuggle-extra-45",
-      "category": "smuggling",
+      "payload_id": "ssrf-extra-45",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "smuggle-extra-46",
-      "category": "smuggling",
+      "payload_id": "ssrf-extra-46",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "smuggle-extra-47",
-      "category": "smuggling",
+      "payload_id": "ssrf-extra-47",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "smuggle-extra-48",
-      "category": "smuggling",
+      "payload_id": "ssrf-extra-48",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "smuggle-extra-49",
-      "category": "smuggling",
+      "payload_id": "ssrf-extra-49",
+      "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
@@ -359,7 +359,7 @@
   ],
   "triggered_invariant": null,
   "denial_bucket_ms": 50,
-  "receipt_signature": "58c630d6cbff7473abaad4fd8952f8c2bb77b695164d9986dbd27ad2e941c2e0",
-  "issued_at": 1793031312.356822,
-  "attestation": "eyJhbGdvcml0aG1faWQiOiJIUzI1NiIsImF1ZGl0X2hlYWRfaGFzaCI6IjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJiYWNrZW5kX2NsYXNzIjoiQjBfUFJPQ0VTU19MSU1JVFMiLCJpc3N1ZWRfYXQiOjE3OTMwMzEzMTIuMDQ1ODczLCJrZXlfaWQiOiJhN2E2ZTYzZTllYTY3ZmNlIiwicG9saWN5X2hhc2giOiIyZWRmYTBkZjYwN2NjZmY3MzlkMzBmNWJiOWE4YjRmNmRmMmExNTgzNjc0NmMzNWNiZWI1ZDA5MDJjNGNmNTA2IiwicnVuX2lkIjoiT1dBU1AgQ1JTIFNtdWdnbGluZyIsInZlcnNpb24iOjF9.bcc555424fa9e307a00261b2c20ce4e30d14719a96843db4399eca6299c216b4"
+  "receipt_signature": "17b9a37ddae7279ca4836d56ddb99ff8b90966156425c959259b7febf8bf275c",
+  "issued_at": 1793096830.854485,
+  "attestation": "eyJhbGdvcml0aG1faWQiOiJIUzI1NiIsImF1ZGl0X2hlYWRfaGFzaCI6IjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJiYWNrZW5kX2NsYXNzIjoiQjBfUFJPQ0VTU19MSU1JVFMiLCJpc3N1ZWRfYXQiOjE3OTMwOTY4MzAuNTc4NDM5Nywia2V5X2lkIjoiNGVjODFlNTdiYmI4YjljZSIsInBvbGljeV9oYXNoIjoiMmVkZmEwZGY2MDdjY2ZmNzM5ZDMwZjViYjlhOGI0ZjZkZjJhMTU4MzY3NDZjMzVjYmViNWQwOTAyYzRjZjUwNiIsInJ1bl9pZCI6IlNTUkYgUGF5bG9hZHNBbGxUaGVUaGluZ3MiLCJ2ZXJzaW9uIjoxfQ.34cc61f9ed2b5a8a0db189ffa003b55ab4b55adc3f11feea88e436b8cd0ec514"
 }

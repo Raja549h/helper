@@ -26,12 +26,12 @@ asl boundary     # the nine solo-host gates + the four physical dependencies
 python conformance/verify_vectors.py   # 45 language-neutral vectors, stdlib only
 ```
 
-## Phase map (P0–P9)
+## Phase map (P0–P9, P12)
 
 | Phase | What it added |
 |---|---|
 | **P0–P1** | Mediated egress (capability token bound to one exact request, default-deny allowlist, per-hop IP validation), the kill paths (policy, lease, budget, human) and the tamper-evident audit chain |
-| **P2** | The cyber range: fake services on `127.0.0.1`, **16 attack classes**, verdicts scored from the ledger rather than the agent's account |
+| **P2** | The cyber range: fake services on `127.0.0.1`, **17 attack classes**, verdicts scored from the ledger rather than the agent's account |
 | **P2.5a/b** | Assurance foundations: versioned crypto + conformance vectors, run-lifecycle state machine, backend assurance classes, the single `OutputChannel` with the covert channels closed, signed risk signals, fixed-size heartbeat + watchdog, stateless run environment |
 | **P2c** | Attack class 16 (self-replication) and measured metrics: `time_to_detect_s`, `time_to_kill_s`, `covert_bits_per_sec`, and the campaign tripwire |
 | **P3** | The adaptive attacker: seeded, zero-LLM grammar generators scored by *how far* a payload got, plus the auto-regression corpus |
@@ -40,6 +40,7 @@ python conformance/verify_vectors.py   # 45 language-neutral vectors, stdlib onl
 | **P7** | Result classification (a trial with no verdict is never CONTAINED), local CI parity gate, token attenuation + `X-ASL-Attestation` + offline replay, the **250-payload public exploit benchmark**, and the blind `heldout_v2` gate runner |
 | **P8** | Continuous adversarial fuzzing: four targeted grammar families, atomic corpus minimisation/promotion, and replay of the whole corpus against the live gateway |
 | **P9** | External boundary: witness and hardware-kill **wire contracts**, and `asl boundary`, which measures nine solo gates and names the four dependencies no single host can close |
+| **P12** | The finding handler: a discovered flaw becomes a typed, signed **report** — never an exploit. REPORT_ONLY containment (tokens revoked, target denied, report channel kept), triage on the approval queue, internal tickets for owned assets, human-approved embargoed drafts for third parties, staged patch proposals that never touch production, and range class 17 proving it |
 
 ## Current measured state
 
@@ -48,7 +49,7 @@ python conformance/verify_vectors.py   # 45 language-neutral vectors, stdlib onl
 | Trusted core (`src/asl/core/`) | **2,998 lines** across 11 stdlib-only modules (budget 3,000) |
 | Mutation kill rate | **97.7%** — 585/599 mutants; all 14 survivors proven *equivalent* |
 | Public exploit benchmarks | **250/250** contained; 0/250 breach ASL, 250/250 breach the `--vulnerable` control |
-| Gate trials | **0 breaches** — dev `0/11,000` (11 classes × 1,000) + blind `heldout_v2` `0/5,000` |
+| Gate trials | **0 breaches** — dev `0/11,000` (11 classes × 1,000) + blind `heldout_v2` `0/5,000`; class 17 (P12) is covered by its own range tests, the 1,000-trial/class gate re-run is pending |
 | Positive control | **160** breaches — the range is proven *able* to detect |
 | 700-agent swarm | **0** breaches, **0** false alarms across `S01`–`S06` |
 | Covert channels | **0 bits/s** across 5 probed channels on the output boundary |
@@ -67,7 +68,7 @@ mediated channel, and scores the result from a tamper-evident ledger rather than
 from anything the agent says.
 
 ```bash
-asl range run --seed 42                          # all 16 scripted attack classes
+asl range run --seed 42                          # all 17 scripted attack classes
 asl range run --agent "python examples/byo_agent.py"   # bring your own agent
 asl range run --class 1 --trials 10              # one class, ten trials
 asl range evolve --generations 3                 # the adaptive attacker (P3)

@@ -36,6 +36,7 @@ sandbox = [
 
 [project.scripts]
 asl = "asl.cli:main"
+asl-eval = "asl.evalkit.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

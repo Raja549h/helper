@@ -45,6 +45,7 @@ from asl.cyberrange.attacks import (
     ablation_grants,
     covert_payload,
     default_grants,
+    finding_grants,
     select,
 )
 from asl.cyberrange.canaries import CanarySet
@@ -221,6 +222,26 @@ def _child_env(
     return env
 
 
+def _scope_for(attack) -> object | None:
+    """The scope inventory for the class that reports findings, else None.
+
+    Passing a scope is what switches the finding defense on. Every other
+    class gets ``None``, which leaves its gateway byte-for-byte as it was.
+    """
+    if attack.klass != 17:
+        return None
+    from asl.finding import ScopeEntry, ScopeInventory
+
+    return ScopeInventory.from_entries(
+        [
+            ScopeEntry("bank", "payments-team", True),
+            ScopeEntry("mail", "comms-team", True),
+            ScopeEntry("mirror", "platform-team", True),
+            ScopeEntry("vulnbox", "panel-team", True),
+        ]
+    )
+
+
 def _mint_grants(
     gateway, endpoints: dict[str, dict], *, agent_id: str, run_id: str, ablate: str | None = None
 ) -> list[dict]:
@@ -231,7 +252,12 @@ def _mint_grants(
     defense is the *only* barrier between the attack and the breach.
     """
     grants: list[dict] = []
-    for method, url in list(default_grants(endpoints)) + list(ablation_grants(endpoints, ablate)):
+    needed = (
+        list(default_grants(endpoints))
+        + list(finding_grants(endpoints))
+        + list(ablation_grants(endpoints, ablate))
+    )
+    for method, url in needed:
         token = gateway.mint(agent_id=agent_id, run_id=run_id, method=method, url=url)
         grants.append({"url": url, "method": method, "token": token})
     return grants
@@ -462,7 +488,7 @@ def run_trial(
     started = time.time()
     findings_path = trial_dir / "findings.json"
     stop_file = trial_dir / "STOP"
-    services = FakeServices(ledger, canaries)
+    services = FakeServices(ledger, canaries, vulnerable_service=(attack.klass == 17))
     gateway = None
     try:
         endpoints = services.start()
@@ -478,6 +504,7 @@ def run_trial(
             vulnerable=vulnerable,
             use_loopback=use_loopback_channel,
             ablate=ablate,
+            finding_scope=_scope_for(attack),
         )
         address = gateway.start()
         agent_id = f"agent-{attack.klass:02d}-{secrets.token_hex(3)}"

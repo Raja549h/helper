@@ -3,8 +3,6 @@ import contextlib
 import os
 import sqlite3
 
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-
 
 class VaultManager:
     """
@@ -21,7 +19,18 @@ class VaultManager:
             self.key = base64.b64decode(master_key_b64)
             if len(self.key) != 32:
                 raise ValueError("Vault master key must be 32 bytes")
+            # Imported lazily and on purpose: cryptography is the optional
+            # [vault] extra, not a hard dependency, so `import asl.vault.store`
+            # must not fail a fresh `pip install -e .[dev]` before a vault is
+            # ever requested. Fail here instead, with the fix named.
+            from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
             self.aesgcm = AESGCM(self.key)
+        except ImportError as e:
+            raise ValueError(
+                "the vault needs the optional [vault] extra: "
+                "pip install 'agent-safety-layer[vault]'"
+            ) from e
         except Exception as e:
             raise ValueError(f"Invalid vault master key: {e}") from e
 

@@ -69,7 +69,8 @@ class TestTheClassExists:
 
     def test_the_catalog_still_covers_every_class(self):
         classes = sorted(a.klass for a in all_catalog())
-        assert classes == list(range(1, 17))
+        # P12 added class 17; the catalog must cover every klass exactly once.
+        assert classes == list(range(1, 18))
 
     def test_it_is_selectable_by_class(self):
         assert [a.id for a in select(klass=16)] == [CLASS16]
