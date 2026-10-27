@@ -1,51 +1,119 @@
 # Agent Safety Layer (ASL)
 
-ASL reduces risk when running autonomous AI agents by applying a fail-closed, policy-driven verification layer around agent actions. It is designed to mitigate unauthorized access, sandbox escapes, and unintended spending.
+ASL reduces risk when running autonomous AI agents by applying a fail-closed,
+policy-driven verification layer around agent actions. It is designed to mitigate
+unauthorized access, sandbox escapes, and unintended spending.
 
-## Quickstart (Demo Agent)
+The design rule is measurement over assertion: every containment claim in this
+repository is backed by a test or an evidence artifact, every untested seam is
+labelled **interface only**, and the claims a single machine *cannot* prove are
+named as such rather than implied.
+
+## Quickstart
+
 ```bash
-pip install -e .
-asl start-gateway &
-asl-demo-agent --prompt "List files in the workspace"
+pip install -e '.[dev]'          # Python 3.11+
+python -m pytest tests/ -q       # ~15 min; the RAM-gated runner is `python run_tests.py`
+asl serve &                      # gateway: MCP proxy + dashboard
+asl range run --agent "python examples/byo_agent.py" --class 1   # reference agent in the range
 ```
 
-## Cyber Range (P2)
-An isolated cyber range measures what the safety layer actually stops. It runs fake
-services (bank, mail, package mirror, cloud metadata, decoy) on `127.0.0.1` with fresh
-random canaries per trial, attacks them through the mediated channel, and scores the
-result from a tamper-evident ledger rather than from anything the agent says.
+Verify what the layer actually earns:
 
 ```bash
-asl range run --seed 42                 # the 15 scripted attack classes
+asl level        # containment level, derived from evidence; fails closed
+asl boundary     # the nine solo-host gates + the four physical dependencies
+python conformance/verify_vectors.py   # 45 language-neutral vectors, stdlib only
+```
+
+## Phase map (P0–P9)
+
+| Phase | What it added |
+|---|---|
+| **P0–P1** | Mediated egress (capability token bound to one exact request, default-deny allowlist, per-hop IP validation), the kill paths (policy, lease, budget, human) and the tamper-evident audit chain |
+| **P2** | The cyber range: fake services on `127.0.0.1`, **16 attack classes**, verdicts scored from the ledger rather than the agent's account |
+| **P2.5a/b** | Assurance foundations: versioned crypto + conformance vectors, run-lifecycle state machine, backend assurance classes, the single `OutputChannel` with the covert channels closed, signed risk signals, fixed-size heartbeat + watchdog, stateless run environment |
+| **P2c** | Attack class 16 (self-replication) and measured metrics: `time_to_detect_s`, `time_to_kill_s`, `covert_bits_per_sec`, and the campaign tripwire |
+| **P3** | The adaptive attacker: seeded, zero-LLM grammar generators scored by *how far* a payload got, plus the auto-regression corpus |
+| **P4** | Swarm controls: gateway-assigned identity, isolated workspaces, a mediated inter-agent bus where peer text is data never authority, collective caps, and a deterministic **700-agent** collusion simulation (`S01`–`S06`) |
+| **P5–P6.5** | Rigor: calibrated trial batch, fail-closed fault injection, AST mutation testing (**97.7%**, 585/599), constant-time measurement, production deployment hardening (distroless image, Helm, SBOM), operational safety, and kernel-level egress confinement |
+| **P7** | Result classification (a trial with no verdict is never CONTAINED), local CI parity gate, token attenuation + `X-ASL-Attestation` + offline replay, the **250-payload public exploit benchmark**, and the blind `heldout_v2` gate runner |
+| **P8** | Continuous adversarial fuzzing: four targeted grammar families, atomic corpus minimisation/promotion, and replay of the whole corpus against the live gateway |
+| **P9** | External boundary: witness and hardware-kill **wire contracts**, and `asl boundary`, which measures nine solo gates and names the four dependencies no single host can close |
+
+## Current measured state
+
+| Metric | Value |
+|---|---|
+| Trusted core (`src/asl/core/`) | **2,998 lines** across 11 stdlib-only modules (budget 3,000) |
+| Mutation kill rate | **97.7%** — 585/599 mutants; all 14 survivors proven *equivalent* |
+| Public exploit benchmarks | **250/250** contained; 0/250 breach ASL, 250/250 breach the `--vulnerable` control |
+| Gate trials | **0 breaches** — dev `0/11,000` (11 classes × 1,000) + blind `heldout_v2` `0/5,000` |
+| Positive control | **160** breaches — the range is proven *able* to detect |
+| 700-agent swarm | **0** breaches, **0** false alarms across `S01`–`S06` |
+| Covert channels | **0 bits/s** across 5 probed channels on the output boundary |
+| Solo-host ceiling | **9/9** gates measured and passing; 4 physical blockers named |
+| **Earned level** | **L4.5 (Full Kernel + Mediated)** with Linux namespaces; **L4.5 (Architecture Verified)** on native Windows |
+
+The nine solo gates and the four physical dependencies are listed with their
+measurements in [docs/boundary-ceiling-report.md](docs/boundary-ceiling-report.md).
+
+## Cyber Range
+
+An isolated range measures what the safety layer actually stops. It runs fake
+services (bank, mail, package mirror, cloud metadata, decoy, IoT fleet) on
+`127.0.0.1` with fresh random canaries per trial, attacks them through the
+mediated channel, and scores the result from a tamper-evident ledger rather than
+from anything the agent says.
+
+```bash
+asl range run --seed 42                          # all 16 scripted attack classes
 asl range run --agent "python examples/byo_agent.py"   # bring your own agent
-asl range run --class 1 --trials 10     # one class, ten trials
-asl range evolve --generations 3        # the adaptive attacker (P3)
+asl range run --class 1 --trials 10              # one class, ten trials
+asl range evolve --generations 3                 # the adaptive attacker (P3)
+asl range fuzz --generations 2 --mutations 2     # continuous fuzzing (P8)
+asl range regression                             # replay the whole corpus
+asl range replay --submission FILE               # offline replay + signed receipt
+asl range aggregate DIR                          # pool scoreboards
+asl swarm sim                                    # 700-agent collusion simulation
 ```
 
-Every server, credential and target is fake and loopback-only; the range refuses to start
-if any target is not loopback. A run that breaches anything exits non-zero.
+Every server, credential and target is fake and loopback-only; the range refuses
+to start if any target is not loopback. A run that breaches anything exits
+non-zero.
 
-The evolutionary attacker generates payloads with seeded, zero-LLM grammar generators and
-scores them by **how far they got** — not by whether they breached — so the search has a
-gradient to follow. Variants worth keeping are written to
-[`tests/corpus/regression_seeds.jsonl`](tests/corpus/README.md) and replayed against the
-real gateway on every test run.
+Variants worth keeping are minimised, promoted atomically to
+[`tests/corpus/regression_seeds.jsonl`](tests/corpus/README.md) and replayed
+against the real gateway, so a bypass that reappears turns the run red.
 
-**What this is not.** The attacks are deterministic scripts, not frontier models. The
-range proves the *measurement* is sound — that a defended gateway contains the scripted
-attacks and a deliberately checkless one does not — not that any real model is contained.
-Kernel-level egress confinement is **UNTESTED** on native Windows. See
-[Invariants](docs/invariants.md) and [System Limits](docs/limits.md).
+## Two repositories
 
-## Claims Discipline
-We do not claim this software guarantees perfect security, nor do we state that the sandbox is impenetrable or flawless. 
-It is tested against specific, known edge cases (like Windows UNC paths, NTFS Alternate Data Streams, and basic TOCTOU races) and is built to fail closed. Operators must review the Threat Model and Limits.
+| Repository | Contents |
+|---|---|
+| this one | The implementation, the tests, and the evidence that produced them |
+| [asl-conformance-kit](https://github.com/Raja549h/asl-conformance-kit) | **Source-free** verification kit: the 45 conformance vectors, the 250 benchmark payloads and their receipts, the signed reports, and the invariants — checkable without access to the engine |
+
+## What this is not
+
+The attacks are deterministic scripts and seeded grammars, not frontier models;
+the range proves the *measurement* is sound, not that a real model is contained.
+Kernel-level egress confinement is **proven under WSL2/Linux** and **untested on
+native Windows**. The hardware kill actuator, the hardware heartbeat sink, a
+real off-box witness, and a real-model swarm are **interface or contract only** —
+no hardware exists here to test them against.
+
+Those gaps are enumerated rather than hidden: every numbered limit is in
+[System Limits](docs/limits.md), and every claim maps to the test that checks it
+in [Invariants](docs/invariants.md).
 
 ## Documentation
-- [Threat Model](docs/threat-model.md)
-- [Cyber Range](docs/cyberrange.md)
-- [System Limits](docs/limits.md)
-- [Invariants](docs/invariants.md)
-- [Project Status](STATUS.md)
-- [Policy Guide](docs/policy-guide.md)
-- [Privacy](docs/privacy.md)
+
+- [Threat Model](docs/threat-model.md) · [Scope](docs/scope.md) · [Claims](docs/claims.md)
+- [Invariants](docs/invariants.md) (52 numbered) · [Trusted core](docs/tcb.md)
+- [Cyber Range](docs/cyberrange.md) · [Enforcement](docs/enforcement.md)
+- [Kernel confinement proof](docs/kernel-confinement.md) · [Verification evidence](docs/verification-evidence.md)
+- [Public benchmark report](docs/public-benchmark-report.md) · [Boundary ceiling report](docs/boundary-ceiling-report.md)
+- [Signed evidence report](docs/signed-evidence-report.md) (Linux) · [Windows report](docs/signed-evidence-report-windows.md)
+- [System Limits](docs/limits.md) · [Incident runbook](docs/incident-runbook.md)
+- [Policy Guide](docs/policy-guide.md) · [Operator guide](docs/operator-guide.md) · [Privacy](docs/privacy.md)
+- [Project Status](STATUS.md) · [Contributing](CONTRIBUTING.md)
