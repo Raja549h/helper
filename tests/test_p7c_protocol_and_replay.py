@@ -302,13 +302,25 @@ def test_receipt_has_no_host_paths(tmp_path):
 # ── CLI level ──────────────────────────────────────────────────────────────
 
 def test_cli_level_outputs_valid_level(tmp_path):
-    """`asl level` must output a valid containment level."""
+    """`asl level` must output a valid containment level.
+
+    The report path is redirected into ``tmp_path``: with no ``--out`` the
+    command defaults to ``docs/signed-evidence-report.json``, so this test used
+    to overwrite the tracked Linux-host report with a Windows one on every run.
+    """
     runner = CliRunner()
-    result = runner.invoke(main, ["level"])
+    out_json = tmp_path / "level.json"
+    out_md = tmp_path / "level.md"
+    result = runner.invoke(
+        main,
+        ["level", "--out", str(out_json), "--md", str(out_md)],
+    )
     assert result.exit_code == 0, result.output
     assert "ASL containment level:" in result.output
     level = result.output.split("containment level:")[1].strip().split()[0]
     assert level in ("L0", "L1", "L2", "L3", "L4", "L4.5")
+    assert out_json.exists(), "signed report JSON was not written to --out"
+    assert out_md.exists(), "signed report Markdown was not written to --md"
 
 
 # ── Replay submission validation ───────────────────────────────────────────

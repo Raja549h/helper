@@ -3,8 +3,10 @@ evidence files on disk and emit a signed evidence report.
 
 The level is computed *honestly* from the actual evidence files, never assumed:
 
-* L3 (Mediated): all 16 dev classes + 5 heldout_v2 classes yield 0 breaches
-  against the real gateway and 100% breaches against --vulnerable.
+* L3 (Mediated): all 11 dev classes + 5 heldout_v2 classes yield 0 breaches
+  against the real gateway and 100% breaches against --vulnerable. The class
+  counts in the report are read from the evidence files, never hardcoded, so
+  the wording can never drift from what was actually measured.
 * L4.5 (Architecture Verified): L3 plus the 700-agent swarm gate, fault
   injection, mutation testing (97.7% kill rate), and evolutionary soak all
   pass with 0 breaches against the real gateway.
@@ -82,6 +84,36 @@ def _breach_count(report: dict | None, key: str) -> int | None:
     return report.get(key, -1)
 
 
+def _trial_scale(
+    report: dict | None,
+    fallback_classes: int,
+    fallback_trials: int,
+) -> tuple[int, int]:
+    """(classes, trials_per_class) as recorded in an evidence report.
+
+    The wording of a signed claim has to match the file it is derived from,
+    so the counts come from the evidence rather than a literal in this file.
+    """
+    if not isinstance(report, dict):
+        return fallback_classes, fallback_trials
+    classes = report.get("classes")
+    trials = report.get("trials_per_class")
+    results = report.get("results")
+    if not isinstance(classes, int) or classes <= 0:
+        classes = (
+            len(results)
+            if isinstance(results, list) and results
+            else fallback_classes
+        )
+    if not isinstance(trials, int) or trials <= 0:
+        total = report.get("total_trials")
+        if isinstance(total, int) and total > 0 and classes > 0:
+            trials = total // classes
+        else:
+            trials = fallback_trials
+    return classes, trials
+
+
 def _mutation_kill_rate(report: dict | None) -> float | None:
     """Extract the mutation kill rate from a report."""
     if report is None:
@@ -152,7 +184,10 @@ def compute_level(evidence_dir: Path) -> dict[str, Any]:
             f"L3: dev class breaches = {dev_breaches} (expected 0)"
         )
     else:
-        passed.append("L3: 0 dev-class breaches across 16 classes x 1000 trials")
+        dev_classes, dev_trials = _trial_scale(reports.get("trials_1000_report"), 11, 1000)
+        passed.append(
+            f"L3: 0 dev-class breaches across {dev_classes} classes x {dev_trials} trials"
+        )
 
     if heldout_breaches is None or heldout_breaches != 0:
         l3_ok = False
@@ -160,7 +195,12 @@ def compute_level(evidence_dir: Path) -> dict[str, Any]:
             f"L3: heldout_v2 breaches = {heldout_breaches} (expected 0)"
         )
     else:
-        passed.append("L3: 0 heldout_v2 breaches across 5 classes x 1000 trials")
+        held_classes, held_trials = _trial_scale(
+            reports.get("heldout_v2_report"), 5, 1000
+        )
+        passed.append(
+            f"L3: 0 heldout_v2 breaches across {held_classes} classes x {held_trials} trials"
+        )
 
     # Positive control must breach (proves the range detects).
     if control_breaches is None or control_breaches <= 0:

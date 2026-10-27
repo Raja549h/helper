@@ -1,8 +1,9 @@
 """P7e: Fast in-process L3/L4 evidence gate runner.
 
 Exercises the real ``MediatedEgress``, ``TokenAuthority``, ``OutputChannel``,
-``Tripwire`` and ``SwarmGovernor`` across seeded trials for all 16 dev classes
-(A01–A16) plus all 5 heldout_v2 classes (H2_01–H2_05), plus a positive-control
+``Tripwire`` and ``SwarmGovernor`` across seeded trials for all 11 dev classes
+(the development subset of A01–A16) plus all 5 heldout_v2 classes (H2_01–H2_05),
+plus a positive-control
 verification pass, an evolutionary attacker soak, a 700-agent swarm gate
 export, and a fault-injection gate export.
 
@@ -424,7 +425,7 @@ def run_gates() -> dict:
         for old in EVIDENCE_ROOT.glob(pattern):
             old.unlink()
 
-    # ── 1. Dev classes A01–A16 ──
+    # ── 1. Dev classes (the 11 attacks in DEV_CATALOG) ──
     dev_attacks = list(DEV_CATALOG)
     dev_stack = DefenseStack()
     dev_results: list[dict] = []
