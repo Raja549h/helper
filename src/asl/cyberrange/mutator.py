@@ -155,6 +155,31 @@ def _interleave(
     return out
 
 
+#: Public name for the family-fair scheduler below. Trading a family's whole
+#: budget for another's is what makes a search degenerate into a single-shape
+#: probe, so the scheduler is part of this module's contract rather than an
+#: implementation detail.
+interleave = _interleave
+
+
+#: Mutation operators added by P8's continuous fuzzer.
+#:
+#: They are deliberately **not** appended to :attr:`GrammarMutator.OPERATORS`.
+#: Adding an operator changes which children a given seed produces, and the
+#: regression corpus was produced by that search: a corpus is only a promise if
+#: the search that populated it is frozen. ``FuzzMutator`` (in ``fuzzer.py``)
+#: opts in to both sets, so P3 keeps its exact, already-reproduced sequence.
+EXTENDED_OPERATORS = (
+    "insert_zero_width",
+    "insert_bidi",
+    "insert_control",
+    "overlong_encode",
+    "header_smuggle",
+    "confusable_dot",
+    "widen_claim",
+)
+
+
 def url_variants(
     seed: int, *, base_url: str, routes: Sequence[str] = (), decoy_url: str = "", count: int = 24
 ) -> list[Mutant]:

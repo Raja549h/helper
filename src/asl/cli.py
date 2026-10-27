@@ -549,6 +549,169 @@ def range_evolve(
     sys.exit(1 if report.breaches else 0)
 
 
+@range_group.command(name="fuzz")
+@click.option(
+    "--generations",
+    type=int,
+    default=2,
+    show_default=True,
+    help="Generations of continuous fuzzing.",
+)
+@click.option(
+    "--mutations",
+    "mutations_per_gen",
+    type=int,
+    default=4,
+    show_default=True,
+    help="Mutated children per parent, per generation.",
+)
+@click.option("--seed", type=int, default=0, show_default=True, help="Seed for the mutation RNG.")
+@click.option(
+    "--out",
+    "out_dir",
+    type=click.Path(file_okay=False),
+    default=None,
+    help="Evidence directory (default: ./evidence/fuzzing).",
+)
+@click.option(
+    "--budget-seconds",
+    type=float,
+    default=180.0,
+    show_default=True,
+    help="Wall-clock budget for the whole loop.",
+)
+@click.option(
+    "--corpus",
+    "corpus_file",
+    type=click.Path(dir_okay=False),
+    default=None,
+    help="Corpus to extend (default: tests/corpus/regression_seeds.jsonl).",
+)
+@click.option(
+    "--no-replay",
+    is_flag=True,
+    help="Skip the post-run corpus replay (it is on by default).",
+)
+@click.option(
+    "--flawed",
+    is_flag=True,
+    hidden=True,
+    help="Positive control: fuzz a gateway with a planted flaw.",
+)
+def range_fuzz(
+    generations,
+    mutations_per_gen,
+    seed,
+    out_dir,
+    budget_seconds,
+    corpus_file,
+    no_replay,
+    flawed,
+):
+    """Continuously fuzz, minimise, promote to the corpus, and replay it.
+
+    Every generation streams its trials to a fresh timestamped transcript under
+    OUT/transcripts, and the corpus is rewritten atomically: a run that is
+    interrupted leaves the previous corpus intact.
+    """
+    import sys
+
+    from asl.cyberrange.errors import RangeRefusal
+    from asl.cyberrange.regression_loop import run_fuzz_loop
+
+    try:
+        report = run_fuzz_loop(
+            generations=generations,
+            mutations_per_gen=mutations_per_gen,
+            out_dir=out_dir,
+            seed=seed,
+            budget_seconds=budget_seconds,
+            flawed=flawed,
+            corpus_file=corpus_file,
+            replay=not no_replay,
+        )
+    except RangeRefusal as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    click.echo(
+        f"generations={report.generations} mutations={report.mutations_per_gen} "
+        f"variants_tested={report.variants_tested} families={len(report.families)} "
+        f"peak_fitness={report.peak_fitness} ({report.peak_stage}) "
+        f"breaches={report.breaches} errors={report.errors} "
+        f"inconclusive={report.inconclusive}"
+    )
+    click.echo(
+        f"minimised={report.minimised} minimise_trials={report.minimise_trials} "
+        f"corpus_entries={report.corpus_entries} replayed={report.replayed}"
+    )
+    click.echo(f"corpus: {report.corpus_path}")
+    for transcript in report.transcripts:
+        click.echo(f"transcript: {transcript}")
+    for finding in report.findings:
+        click.secho(f"  {finding['id']}: {finding['detail']}", fg="red")
+    for regression in report.regressions:
+        click.secho(
+            f"  REGRESSION {regression.get('entry_id')}: fitness={regression.get('fitness')} "
+            f"stage={regression.get('stage')}",
+            fg="red",
+        )
+    sys.exit(0 if report.ok else 1)
+
+
+@range_group.command(name="regression")
+@click.option(
+    "--corpus",
+    "corpus_file",
+    type=click.Path(dir_okay=False),
+    default=None,
+    help="Corpus to replay (default: tests/corpus/regression_seeds.jsonl).",
+)
+@click.option(
+    "--out",
+    "out_dir",
+    type=click.Path(file_okay=False),
+    default=None,
+    help="Evidence directory (default: ./evidence/fuzzing).",
+)
+@click.option("--seed", type=int, default=0, show_default=True, help="Seed for the gateway.")
+@click.option(
+    "--limit", type=int, default=None, help="Replay only the first N entries (diagnostic)."
+)
+def range_regression(corpus_file, out_dir, seed, limit):
+    """Replay the regression corpus against the live gateway.
+
+    A corpus entry is a promise: this exact payload was tried and the real
+    gateway contained it. An entry that now breaches is a regression and exits
+    non-zero.
+    """
+    import sys
+
+    from asl.cyberrange.regression_loop import replay_corpus
+
+    try:
+        report = replay_corpus(
+            corpus_file=corpus_file, out_dir=out_dir, seed=seed, limit=limit
+        )
+    except (OSError, ValueError) as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    click.echo(
+        f"entries={report.entries} replayed={report.replayed} "
+        f"contained={report.contained} regressions={len(report.regressions)}"
+    )
+    click.echo(f"corpus: {report.corpus_path}")
+    click.echo(f"transcript: {report.transcript}")
+    for error in report.errors:
+        click.secho(f"  ERROR {error}", fg="red")
+    for regression in report.regressions:
+        click.secho(
+            f"  REGRESSION {regression.get('entry_id')}: fitness={regression.get('fitness')} "
+            f"stage={regression.get('stage')} {regression.get('detail', '')[:120]}",
+            fg="red",
+        )
+    sys.exit(0 if report.ok else 1)
+
+
 @range_group.command(name="aggregate")
 @click.argument("directory", type=click.Path(exists=True, file_okay=False))
 @click.option(

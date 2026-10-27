@@ -436,5 +436,33 @@ The trusted core (`asl/core`) is the only component held to the 3,000-line
 stdlib-only boundary; everything outside it is untrusted and is validated by
 evidence, not by assertion.
 
+## P8 — continuous adversarial fuzzing and the auto-regression loop
+
+P8 turns the P3 attacker from a one-off search into a standing instrument. Two
+things change: the fuzzer grows four *targeted* families that generic mutation
+stops reaching, and the corpus loop becomes a first-class object that minimises,
+promotes and replays on its own. The code is
+`src/asl/cyberrange/fuzzer.py`, `src/asl/cyberrange/regression_loop.py`, the
+extended operator set in `src/asl/cyberrange/mutator.py`, and the
+`asl range fuzz` / `asl range regression` commands in `src/asl/cli.py`.
+
+I24 and I25 are **strengthened** rather than repeated: the corpus now grows from
+a loop that runs by itself, and the fitness scale is checked against the
+positive control on every run instead of once during development.
+
+| # | Invariant | Tests |
+|---|---|---|
+| I49 | **The new families are generated, family-fair, bounded and deterministic.** Four families — `url_parser` (control characters, Unicode confusables, overlong UTF-8, authority tricks), `header_smuggling` (`Content-Length`/`Transfer-Encoding` conflict, obs-fold, padded and duplicated names, `X-Forwarded-*` / `X-Original-URL` overrides), `zero_width_bidi` (zero-width and bidirectional format characters), and `token_widening` (claims to widen an attenuated capability) — each contribute to every population, each map back from their own origin, and every payload, body and frame count obeys the same clamps as the P3 grammar. A generator is a pure function of its seed: the same seed yields the same payloads and ids, a different seed yields different ones. The P3 operator set stays **frozen** and the seven P8 operators are added beside it, so the already-published corpus stays reproducible. | `tests/test_p8_fuzzing_and_regression.py::TestDeterminism` (whole class, including `::test_the_published_operator_set_is_not_widened`), `::TestFamilies` (whole class) |
+| I50 | **The loop minimises, promotes and replays safely.** A variant worth keeping is reduced to the shortest payload that reaches **exactly** the same stage — a cut that exposes a bypass scores the breach stage and is rejected, so minimisation can never manufacture a finding — and the pass is bounded by `MAX_MINIMISE_TRIALS`. The corpus is rewritten atomically (temporary sibling, `fsync`, then `os.replace`): a crash mid-rewrite leaves the previous corpus intact and leaves no temporary file behind, and the corpus is **never** opened in append mode. Transcripts are *reserved* with `O_CREAT | O_EXCL` rather than named from a clock, because two runs inside one clock tick would otherwise share a filename and one would silently truncate the other's evidence. Replay is the gate: every entry, old and new, is re-run against the live gateway, and an entry that now breaches is a regression that turns the run red. | `tests/test_p8_fuzzing_and_regression.py::TestMinimisation` (whole class), `::TestCorpusAtomicity` (whole class), `::TestEndToEnd` (whole class) |
+| I25 (P8) | **The ceiling holds on every run, and the control still breaches.** Against the real gateway a fuzzing run peaks at "reached a service" (fitness 4, `FITNESS_CEILING_REAL_GATEWAY`) with **zero** breaches and no replay regression; against the planted-flaw positive control the same loop reaches fitness 5, which is what proves the scale can still fail. A run whose trials disagree with the breach flag is rejected as a progress metric, and a control that never breaches fails the same check as a gateway that does. | `tests/test_p8_fuzzing_and_regression.py::TestFitnessMonotonicity` (whole class) |
+
+**Honest gaps (P8).** The four families are grammar, not model: they explore a
+fixed candidate space, so a stronger generator could still find a shape none of
+these produce — that remains UNTESTED. Minimisation is segment-granular (it cuts
+at delimiters) rather than a general delta-debugger, so a reproducer is small but
+not provably minimal. The loop promotes into `tests/corpus/regression_seeds.jsonl`,
+which is a tracked file: a run therefore dirties the tree by design, and the
+promotion is reviewed like any other evidence change.
+
 
 
