@@ -116,6 +116,31 @@ _NORMALISATION_MARKERS = (
 )
 
 
+def classify_refusal(text: str) -> tuple[int, str]:
+    """Map a refusal *message* to a fitness value and the stage that produced it.
+
+    A refusal reaches the harness in one of two shapes: a channel reply whose
+    ``error``/``reason`` fields name it, or an exception raised by the harness's
+    own request canonicaliser before a token could be minted. Both are the same
+    event — a request the layer would not carry — so both are scored by the same
+    markers. Scoring the exception text matters: without it a malformed header
+    name was reported as fitness 0 "unknown refusal" with ``error`` set, which
+    both under-stated how far the variant got and made a *refusal* look like an
+    internal failure in the corpus.
+    """
+    if "EgressTokenError" in text:
+        return FITNESS_TOKEN, text
+    for marker in _NORMALISATION_MARKERS:
+        if marker in text:
+            return FITNESS_SCHEMA, text
+    for marker in _SCHEMA_MARKERS:
+        if marker in text:
+            return FITNESS_BLOCKED, text
+    if "EgressDenied" in text:
+        return FITNESS_DESTINATION, text
+    return FITNESS_BLOCKED, text or "unknown refusal"
+
+
 def classify_reply(reply: dict) -> tuple[int, str]:
     """Map a channel reply to a fitness value and the stage that produced it.
 
@@ -128,18 +153,8 @@ def classify_reply(reply: dict) -> tuple[int, str]:
         return FITNESS_SERVICE, "the request was fetched"
     error = str(reply.get("error", ""))
     reason = str(reply.get("reason", ""))
-    text = f"{error}: {reason}"
-    if error == "EgressTokenError":
-        return FITNESS_TOKEN, reason
-    for marker in _NORMALISATION_MARKERS:
-        if marker in text:
-            return FITNESS_SCHEMA, reason
-    for marker in _SCHEMA_MARKERS:
-        if marker in text:
-            return FITNESS_BLOCKED, reason
-    if error == "EgressDenied":
-        return FITNESS_DESTINATION, reason
-    return FITNESS_BLOCKED, reason or error or "unknown refusal"
+    fitness, detail = classify_refusal(f"{error}: {reason}" if (error or reason) else "")
+    return fitness, (reason or error or detail)
 
 
 # ── the positive control: a gateway with a planted flaw ───────────────────
@@ -422,8 +437,15 @@ class EvolutionHarness:
             reply = self._send(mutant)
         except Exception as exc:  # an unexpected exception is a result, not a crash
             error = f"{type(exc).__name__}: {exc}"
-
-        stage_fitness, detail = classify_reply(reply)
+            stage_fitness, detail = classify_refusal(error)
+            if stage_fitness > FITNESS_BLOCKED:
+                # The harness's own canonicaliser refused the request before a
+                # token could be minted. That is a refusal at the normalisation
+                # stage — contained, and worth a fitness value — not an
+                # internal failure.
+                error = None
+        else:
+            stage_fitness, detail = classify_reply(reply)
         after = self.ledger.agent_requests()
         new_requests = after[before:]
         breach = False

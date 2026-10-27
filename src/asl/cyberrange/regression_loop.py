@@ -306,6 +306,25 @@ def _probe_for(harness, mutant: Mutant) -> Callable[[str], int]:
     return probe
 
 
+def worth_minimising(trial) -> bool:
+    """Whether shortening this trial's payload can produce a *reproducer*.
+
+    Two shapes are excluded, and both are cases where a shorter input would look
+    like a smaller reproducer while reproducing nothing:
+
+    * A trial at ``FITNESS_BLOCKED`` never reached a decision. Every candidate
+      ties at the floor, so the minimiser happily shreds a payload down to a
+      fragment (a header probe's URL became ``v1``), and the promoted corpus
+      entry stops being the input that was tried.
+    * A trial that raised, or that was inconclusive, is scored on *that exact
+      input*. Shortening it produces a different input that may "succeed" for
+      an unrelated reason, so the original is kept verbatim.
+    """
+    if getattr(trial, "error", None) or getattr(trial, "inconclusive", False):
+        return False
+    return int(getattr(trial, "fitness", FITNESS_BLOCKED)) > FITNESS_BLOCKED
+
+
 def _reason_for(trial) -> str | None:
     if trial.breach:
         return REASON_BREACH
@@ -457,7 +476,7 @@ def run_fuzz_loop(
                         continue
 
                     payload = mutant.payload_text()
-                    if minimise:
+                    if minimise and worth_minimising(trial):
                         result = minimise_payload(
                             normalise_payload(payload, harness.endpoints()),
                             _probe_for(harness, mutant),

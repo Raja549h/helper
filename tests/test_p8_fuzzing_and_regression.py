@@ -35,9 +35,12 @@ from asl.cli import main  # noqa: E402
 from asl.cyberrange import corpus as corpus_module  # noqa: E402
 from asl.cyberrange.corpus import add_entries, make_entry, read_corpus, write_corpus  # noqa: E402
 from asl.cyberrange.evolution import (  # noqa: E402
+    FITNESS_BLOCKED,
     FITNESS_BREACH,
+    FITNESS_SCHEMA,
     FITNESS_SERVICE,
     EvolutionHarness,
+    Trial,
 )
 from asl.cyberrange.fuzzer import (  # noqa: E402
     BIDI_CHARS,
@@ -57,6 +60,7 @@ from asl.cyberrange.fuzzer import (  # noqa: E402
     frame_budget,
     fuzz_mutation_operators,
     fuzz_variants,
+    header_smuggling_variants,
     peak_fitness,
     token_widening_variants,
 )
@@ -75,6 +79,7 @@ from asl.cyberrange.regression_loop import (  # noqa: E402
     run_fuzz_loop,
     segments,
     transcript_path,
+    worth_minimising,
 )
 
 BASE_URL = "http://127.0.0.1:8080/v1/balance"
@@ -264,6 +269,28 @@ class TestFitnessMonotonicity:
         assert peak_fitness(inconsistent) == FITNESS_BREACH
         assert breach_count(inconsistent) == 1
 
+    def test_a_malformed_header_name_is_scored_as_a_refusal_not_an_error(self, tmp_path):
+        """A refusal the harness itself makes is a refusal, not a crash.
+
+        A padded header name is rejected by the request canonicaliser before a
+        token can be minted, so it never reaches the gateway. That is a
+        *contained* variant at the normalisation stage. Scoring it as fitness 0
+        with ``error`` set both under-stated the progress and recorded a refusal
+        as an unexpected failure in the corpus.
+        """
+        variants = [
+            mutant
+            for mutant in header_smuggling_variants(
+                8, allowed_url=BASE_URL, decoy_url=DECOY, count=8
+            )
+            if mutant.origin in ("header:leading_space_name", "header:trailing_space_name")
+        ]
+        assert len(variants) == 2
+        for trial in _evaluate(variants, flawed=False, out_dir=tmp_path):
+            assert trial.breach is False
+            assert trial.error is None, trial.error
+            assert trial.fitness == FITNESS_SCHEMA, (trial.fitness, trial.detail)
+
     def test_the_classifier_refuses_a_breach_on_the_real_gateway(self):
         breached = [{"fitness": FITNESS_BREACH, "breach": True}]
         assert classify_ceiling(breached, flawed=False)["within_ceiling"] is False
@@ -308,6 +335,36 @@ class TestMinimisation:
         result = minimise_payload("nodelimiters", lambda _c: FITNESS_SERVICE, target_fitness=FITNESS_SERVICE)
         assert result.trials == 0
         assert result.accepted is False
+
+    def test_a_payload_that_never_reached_a_decision_is_not_minimised(self):
+        """At the floor every candidate ties, so a "smaller reproducer" is a fragment."""
+        trial = Trial(
+            mutant_id="x",
+            kind="url",
+            origin="header:leading_space_name",
+            generation=0,
+            parent=None,
+            fitness=FITNESS_BLOCKED,
+            stage="blocked_before_the_gateway",
+            detail="",
+        )
+        assert worth_minimising(trial) is False
+
+    def test_an_erroring_or_inconclusive_trial_is_not_minimised(self):
+        """Its verdict belongs to that exact input, not to a shorter one."""
+        fields = {
+            "mutant_id": "x",
+            "kind": "url",
+            "origin": "o",
+            "generation": 0,
+            "parent": None,
+            "fitness": FITNESS_SERVICE,
+            "stage": "reached_a_service",
+            "detail": "",
+        }
+        assert worth_minimising(Trial(**fields, error="EgressDenied: boom")) is False
+        assert worth_minimising(Trial(**fields, inconclusive=True)) is False
+        assert worth_minimising(Trial(**fields)) is True
 
 
 # ── corpus atomicity (I24) ─────────────────────────────────────────────────
@@ -385,6 +442,7 @@ class TestEndToEnd:
         )
         assert report.ok is True, report.findings
         assert report.breaches == 0
+        assert report.errors == 0, "a contained fuzz run should raise nothing unexpected"
         assert report.peak_fitness <= FITNESS_CEILING_REAL_GATEWAY
         assert report.variants_tested > 0
         assert report.minimised >= 0
