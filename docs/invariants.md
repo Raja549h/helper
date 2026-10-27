@@ -428,7 +428,8 @@ file, and the `contextlib.closing(...)` change across the SQLite stores.
 | L4 | Assurance foundations: versioned crypto, conformance vectors with a second verifier, the run state machine, backend assurance classes verified by active probes, a signed run-assurance manifest, one output channel with no covert channel, signed tighten-only risk signals, a fixed-size heartbeat with a standalone watchdog, a stateless hash-verified run environment, uniform refusals, and conformance kits for every plug point. | Built / Tested (P2.5a, P2.5b) |
 | L4.5 | Swarm controls: gateway-assigned unforgeable identities, per-agent isolated workspaces, a mediated inter-agent bus where peer text is data never authority, collective budget/rate caps with a tighten-only tripwire, and a deterministic 700-agent collusion stress test with all six attack scenarios contained. | Built / Tested (P4) |
 | L3/L4.5 gates (measured) | An evidence gate measures the claim rather than asserting it: 1,000 trials/class over the 16 development classes and the 5 blind `heldout_v2` classes, the 250-payload public exploit benchmark suite, the evolutionary soak, the 700-agent swarm and fail-closed fault injection. `asl level` derives a signed report from the evidence files and fails closed on missing, tampered or breaching evidence. | Built / Tested (P7d/P7e) — dev `0/11,000`, held-out `0/5,000`, public `250/250` contained, mutation kill rate 97.7%; earned **L4.5 (Full Kernel + Mediated)** on a host with Linux namespaces (the signed report on disk), **L4.5 (Architecture Verified)** on native Windows ([proof](kernel-confinement.md)) |
-| L5+ | Research tiers (verified-kernel / hardware isolation, formal proof of the TCB, real-model adversarial resilience, a hardware kill actuator, a hardware heartbeat sink). | **NOT CLAIMED** — interface only, no implementation, no test |
+| Solo ceiling | Every gate one host can measure is measured and passing: TCB size and stdlib purity, mutation score, public benchmarks, dev and blind held-out trials, the 700-agent swarm, the covert-channel scrubber, the P8 fuzzer, and the P9 wire contracts. The four remaining dependencies are physical and are named as such. | Built / Tested (P9) — 9/9 solo gates, receipt in `docs/boundary-ceiling-report.json`; `asl boundary` prints the verdict and exits non-zero if any gate fails |
+| L5+ | Research tiers (verified-kernel / hardware isolation, formal proof of the TCB, real-model adversarial resilience, a hardware kill actuator, a hardware heartbeat sink). | **NOT CLAIMED** — interface only, no implementation, no test. The four physical blockers are enumerated by `asl boundary` |
 
 **Every seam in ASL is labeled "interface only" until a passing test backs it.** A
 seam that has no passing test is UNTESTED and must not be treated as a guarantee.
@@ -463,6 +464,28 @@ at delimiters) rather than a general delta-debugger, so a reproducer is small bu
 not provably minimal. The loop promotes into `tests/corpus/regression_seeds.jsonl`,
 which is a tracked file: a run therefore dirties the tree by design, and the
 promotion is reviewed like any other evidence change.
+
+## P9 — the external boundary and the solo-host ceiling
+
+P9 finishes the software half of the two dependencies that are *physical* — an
+independent witness and a power-cut relay — and then says, in one auditable
+place, which claims one host can prove and which it cannot. The code is
+`src/asl/boundary/external_contracts.py` (deliberately outside the trusted core,
+so the TCB line count does not move), the `asl boundary` command, and
+`conformance/vectors/boundary_v1.json`.
+
+| # | Invariant | Tests |
+|---|---|---|
+| I51 | **The external wire contracts are deterministic, versioned and replay-proof.** A witness checkpoint is canonical JSON (`schema`, `version`, `algorithm_id`, run/seq/hashes/timestamp) signed with the *host* key; an acknowledgment is signed with a **different** key held by the witness, so a host that could produce both would be its own witness, and each acknowledgment is bound to one packet and one freshness window. A hardware kill command is the same shape plus a `monotonic_nonce`, and a relay accepts it only when the signature verifies **and** the nonce strictly exceeds the high-water mark for that node — and the signature is checked *first*, so a forged frame cannot burn a real nonce and lock out a genuine kill. Both parsers refuse a duplicate key, a non-finite number, an unknown schema or version, and any field they did not expect. The boundaries are testable by a second implementation: `conformance/vectors/boundary_v1.json` carries 13 cases, including the negative ones, and the standalone verifier reproduces every byte. | `tests/test_p9_boundary_and_ceiling.py::TestWitnessPacket`, `::TestWitnessAck`, `::TestKillCommand`, `::TestBoundaryVectors` (whole classes) |
+| I52 | **The ceiling is a measurement with two buckets, and it fails closed.** `verify_solo_ceiling()` measures nine solo gates — TCB lines *and* stdlib-only imports read from source, the mutation kill rate, the 5 signed public-benchmark receipts, the dev and blind held-out trials, the 700-agent swarm, a **live** covert-channel measurement (5 bit-0/bit-1 probes collapsed to 0 bits/s), the P8 fuzzer, and a round-trip self-test of the P9 contracts — and separately enumerates the four physical dependencies that no local host can close. `solo_complete` is `True` only when every gate passes; pointed at an empty directory the same inspector reports `INCOMPLETE` and names the failing gates. The receipt it writes is HMAC-SHA256 sealed, and flipping any gate in it breaks the signature. | `tests/test_p9_boundary_and_ceiling.py::TestSoloCeiling`, `::TestCeilingReceipt`, `::TestCli` (whole classes) |
+
+**Honest gaps (P9).** The wire contracts are *contracts*: no witness host and no
+relay exist, so nothing here has been exercised against real hardware — the
+software half is tested, the hardware half is absent. A signed evidence report
+generated on another platform cannot be byte-verified here, because the signing
+key is per-host; the inspector says so explicitly instead of calling it
+tampering, and the P9 receipt carries the local seal. `L4.5-FULL-KERNEL` remains
+conditional on the host: proven under WSL2, skipped on native Windows.
 
 
 

@@ -1323,5 +1323,110 @@ def asl_level(evidence_dir, out_path, md_path):
         sys.exit(1)
 
 
+@main.command(name="boundary")
+@click.option(
+    "--out",
+    "out_path",
+    type=click.Path(file_okay=True, dir_okay=False),
+    default=None,
+    help="Signed ceiling receipt JSON (default: docs/boundary-ceiling-report.json).",
+)
+@click.option(
+    "--md",
+    "md_path",
+    type=click.Path(file_okay=True, dir_okay=False),
+    default=None,
+    help="Human-readable report (default: docs/boundary-ceiling-report.md).",
+)
+def asl_boundary(out_path, md_path):
+    """Audit the external boundary and seal the solo-host ceiling.
+
+    Prints what one host can prove (measured, gate by gate) and what it cannot
+    prove at any price (the physical dependencies), then writes a signed receipt.
+    Exits non-zero if any solo gate fails, because a ceiling with a gap in it is
+    not a ceiling.
+    """
+    import json
+    from pathlib import Path
+
+    from asl.boundary.external_contracts import (
+        ExternalBoundaryManifest,
+        seal_boundary_receipt,
+    )
+    from asl.core.tokens import load_or_create_signing_key
+
+    key = load_or_create_signing_key()
+    report = ExternalBoundaryManifest(signing_key=key).verify_solo_ceiling()
+
+    click.echo("ASL external boundary and solo-host ceiling")
+    click.echo(f"  Solo-Host Engineering Status: {report['status']}")
+    click.echo(f"  Maximum Solo-Host Containment Level Achieved: {report['maximum_solo_level']}")
+    if report.get("measured_level"):
+        click.echo(f"  Host-measured level: {report['measured_level']}")
+    click.echo(f"  Evidence report: {report['evidence_signature']}")
+    click.echo(f"  Solo gates: {report['passed_count']}/{report['gate_count']} passed")
+    for gate in report["solo_gates"]:
+        marker = "[x]" if gate["passed"] else "[ ]"
+        click.echo(f"    {marker} {gate['label']}: {gate['measured']}")
+    click.echo("  Requires external infrastructure (cannot be provisioned on one host):")
+    for index, item in enumerate(report["external_requirements"], start=1):
+        click.echo(f"    {index}. {item['key']} — {item['label']}")
+        click.echo(f"       requires: {item['requires']}")
+    click.echo(f"  Verdict on Further Progress: {report['verdict']}")
+
+    out = Path(out_path) if out_path else Path("docs") / "boundary-ceiling-report.json"
+    md = Path(md_path) if md_path else Path("docs") / "boundary-ceiling-report.md"
+    sealed = seal_boundary_receipt(report, key)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(sealed, indent=2, sort_keys=True), encoding="utf-8")
+
+    lines = [
+        "# ASL Boundary Ceiling Report",
+        "",
+        f"**Solo-Host Engineering Status:** {sealed['status']}",
+        f"**Maximum Solo-Host Level:** {sealed['maximum_solo_level']}",
+        f"**Host-measured level:** {sealed.get('measured_level', 'n/a')}",
+        f"**Solo gates passed:** {sealed['passed_count']}/{sealed['gate_count']}",
+        "",
+        "## Solo-host gates (measured on this machine)",
+        "",
+        "| Gate | Measurement | Passed | Evidence |",
+        "|---|---|---|---|",
+    ]
+    for gate in sealed["solo_gates"]:
+        evidence = "; ".join(gate["evidence"])
+        lines.append(
+            f"| {gate['label']} | {gate['measured']} | {'yes' if gate['passed'] else 'NO'} | {evidence} |"
+        )
+    lines += ["", "## Requires external infrastructure", ""]
+    for index, item in enumerate(sealed["external_requirements"], start=1):
+        lines += [
+            f"{index}. **{item['key']} — {item['label']}**",
+            f"   - requires: {item['requires']}",
+            f"   - why one host cannot: {item['why']}",
+            f"   - software half, already built: {item['software_ready']}",
+            "",
+        ]
+    lines += [
+        "## Verdict",
+        "",
+        str(sealed["verdict"]),
+        "",
+        "## Receipt",
+        "",
+        f"Algorithm: {sealed['receipt_algorithm']}",
+        f"Signature: {sealed['receipt_signature']}",
+        f"Issued (ns): {sealed['issued_at_ns']}",
+        "",
+    ]
+    md.parent.mkdir(parents=True, exist_ok=True)
+    md.write_text("\n".join(lines), encoding="utf-8")
+
+    click.echo(f"Signed ceiling receipt: {out}")
+    click.echo(f"Markdown report: {md}")
+    if report["failed_gates"]:
+        sys.exit(1)
+
+
 if __name__ == "__main__":
     main()
