@@ -76,6 +76,36 @@ def test_attenuate_narrows_agent_and_action(tmp_path):
     assert verified.agent_id == "child-agent"
 
 
+def test_attenuate_accepts_a_parent_issued_in_the_past(tmp_path):
+    """A parent minted earlier in the run stays attenuable as time advances.
+
+    The parent-age guard rejects a *future-dated* parent only. A frozen clock
+    cannot tell the two apart -- mint and attenuate land in the same tick, so
+    ``now < issued_at`` and ``now > issued_at`` are both false -- which let a
+    mutant that rejects every normal attenuation survive. Advance the clock
+    explicitly: mint at t=1000, attenuate at t=1010.
+    """
+    store = SqliteConsumptionStore(tmp_path / "tokens.db")
+    clock = [1000.0]
+    auth = TokenAuthority(KEY, store=store, clock=lambda: clock[0])
+    parent = auth.mint(
+        agent_id="parent-agent",
+        run_id="run-1",
+        action="read_file",
+        arguments={"path": "/tmp/x"},
+        ttl_seconds=600.0,
+    )
+    clock[0] = 1010.0
+    child = auth.attenuate(
+        parent.to_wire(),
+        sub_agent_id="child-agent",
+        allowed_actions=("read_file",),
+        max_ttl_seconds=60.0,
+    )
+    assert child.issued_at == 1010.0
+    assert child.expires_at == 1070.0  # min(parent 1600, now + 60)
+
+
 def test_attenuate_rejects_widened_action(tmp_path):
     """A child cannot use an action not in the parent's allowed set."""
     auth, store = _make_authority(tmp_path)

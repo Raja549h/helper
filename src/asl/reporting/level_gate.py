@@ -3,7 +3,7 @@ evidence files on disk and emit a signed evidence report.
 
 The level is computed *honestly* from the actual evidence files, never assumed:
 
-* L3 (Mediated): all 11 dev classes + 5 heldout_v2 classes yield 0 breaches
+* L3 (Mediated): all 12 dev classes + 5 heldout_v2 classes yield 0 breaches
   against the real gateway and 100% breaches against --vulnerable. The class
   counts in the report are read from the evidence files, never hardcoded, so
   the wording can never drift from what was actually measured.
@@ -27,6 +27,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from asl.cyberrange.attacks import DEV_CATALOG
 from asl.sandbox.process import detect_capabilities
 
 #: Expected evidence files and the key that holds the breach count.
@@ -184,7 +185,13 @@ def compute_level(evidence_dir: Path) -> dict[str, Any]:
             f"L3: dev class breaches = {dev_breaches} (expected 0)"
         )
     else:
-        dev_classes, dev_trials = _trial_scale(reports.get("trials_1000_report"), 11, 1000)
+        # Floor estimate, used only when a *present* report is missing its
+        # own counts; a well-formed report carries them and these are never
+        # read. Deriving the class count from the catalog keeps the floor
+        # from going stale when the catalog grows.
+        dev_classes, dev_trials = _trial_scale(
+            reports.get("trials_1000_report"), len(DEV_CATALOG), 1000
+        )
         passed.append(
             f"L3: 0 dev-class breaches across {dev_classes} classes x {dev_trials} trials"
         )

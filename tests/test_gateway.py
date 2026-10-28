@@ -150,3 +150,54 @@ def test_mcp_proxy_invalid_method(patch_mcp_gateway):
     assert response.status_code == 400
     data = response.json()
     assert "detail" in data
+
+
+class _RecordingGateway:
+    """Captures the ToolCallRequest the proxy builds, and always allows."""
+
+    def __init__(self, seen: list):
+        self._seen = seen
+
+    def process_tool_call(self, request):
+        self._seen.append(request)
+        from types import SimpleNamespace
+
+        return SimpleNamespace(success=True, tool_name=request.tool_name, error=None)
+
+
+def test_mcp_proxy_labels_the_call_with_the_agents_header(monkeypatch):
+    """A well-formed X-ASL-Agent label names the caller in the proxied request."""
+    seen: list[ToolCallRequest] = []
+    monkeypatch.setattr("asl.gateway.mcp.gateway", _RecordingGateway(seen))
+    response = client.post(
+        "/mcp/call",
+        json={
+            "jsonrpc": "2.0",
+            "method": "tools/call",
+            "params": {"name": "allowed_tool", "arguments": {}},
+            "id": 1,
+        },
+        headers={"X-ASL-Agent": "triage-bot@example"},
+    )
+    assert response.status_code == 200
+    assert len(seen) == 1
+    assert seen[0].agent_id == "triage-bot@example"
+
+
+def test_mcp_proxy_falls_back_when_the_label_is_missing_or_malformed(monkeypatch):
+    """The label is a shape-checked name: junk, overflow and absence all fall back."""
+    seen: list[ToolCallRequest] = []
+    monkeypatch.setattr("asl.gateway.mcp.gateway", _RecordingGateway(seen))
+    for raw in ("bad name", "ctrl\x01char", "x" * 129, "   ", None):
+        response = client.post(
+            "/mcp/call",
+            json={
+                "jsonrpc": "2.0",
+                "method": "tools/call",
+                "params": {"name": "allowed_tool", "arguments": {}},
+                "id": 1,
+            },
+            headers=({} if raw is None else {"X-ASL-Agent": raw}),
+        )
+        assert response.status_code == 200
+    assert {request.agent_id for request in seen} == {"mcp-agent"}

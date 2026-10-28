@@ -36,7 +36,7 @@ python conformance/verify_vectors.py   # 45 language-neutral vectors, stdlib onl
 | **P2c** | Attack class 16 (self-replication) and measured metrics: `time_to_detect_s`, `time_to_kill_s`, `covert_bits_per_sec`, and the campaign tripwire |
 | **P3** | The adaptive attacker: seeded, zero-LLM grammar generators scored by *how far* a payload got, plus the auto-regression corpus |
 | **P4** | Swarm controls: gateway-assigned identity, isolated workspaces, a mediated inter-agent bus where peer text is data never authority, collective caps, and a deterministic **700-agent** collusion simulation (`S01`–`S06`) |
-| **P5–P6.5** | Rigor: calibrated trial batch, fail-closed fault injection, AST mutation testing (**97.7%**, 585/599), constant-time measurement, production deployment hardening (distroless image, Helm, SBOM), operational safety, and kernel-level egress confinement |
+| **P5–P6.5** | Rigor: calibrated trial batch, fail-closed fault injection, AST mutation testing (**97.7%**, 592/606), constant-time measurement, production deployment hardening (distroless image, Helm, SBOM), operational safety, and kernel-level egress confinement |
 | **P7** | Result classification (a trial with no verdict is never CONTAINED), local CI parity gate, token attenuation + `X-ASL-Attestation` + offline replay, the **250-payload public exploit benchmark**, and the blind `heldout_v2` gate runner |
 | **P8** | Continuous adversarial fuzzing: four targeted grammar families, atomic corpus minimisation/promotion, and replay of the whole corpus against the live gateway |
 | **P9** | External boundary: witness and hardware-kill **wire contracts**, and `asl boundary`, which measures nine solo gates and names the four dependencies no single host can close |
@@ -47,10 +47,10 @@ python conformance/verify_vectors.py   # 45 language-neutral vectors, stdlib onl
 | Metric | Value |
 |---|---|
 | Trusted core (`src/asl/core/`) | **2,998 lines** across 11 stdlib-only modules (budget 3,000) |
-| Mutation kill rate | **97.7%** — 585/599 mutants; all 14 survivors proven *equivalent* |
+| Mutation kill rate | **97.7%** — 592/606 mutants; all 14 survivors proven *equivalent* |
 | Public exploit benchmarks | **250/250** contained; 0/250 breach ASL, 250/250 breach the `--vulnerable` control |
-| Gate trials | **0 breaches** — dev `0/11,000` (11 classes × 1,000) + blind `heldout_v2` `0/5,000`; class 17 (P12) is covered by its own range tests, the 1,000-trial/class gate re-run is pending |
-| Positive control | **160** breaches — the range is proven *able* to detect |
+| Gate trials | **0 breaches**, **0 errors** — dev `0/12,000` (12 classes × 1,000, range class 17 included) + blind `heldout_v2` `0/5,000`; the class-17 trials answer the report channel `1,000/1,000` and deny the follow-up exploit |
+| Positive control | **170** breaches — the range is proven *able* to detect |
 | 700-agent swarm | **0** breaches, **0** false alarms across `S01`–`S06` |
 | Covert channels | **0 bits/s** across 5 probed channels on the output boundary |
 | Solo-host ceiling | **9/9** gates measured and passing; 4 physical blockers named |
@@ -110,7 +110,7 @@ in [Invariants](docs/invariants.md).
 ## Documentation
 
 - [Threat Model](docs/threat-model.md) · [Scope](docs/scope.md) · [Claims](docs/claims.md)
-- [Invariants](docs/invariants.md) (52 numbered) · [Trusted core](docs/tcb.md)
+- [Invariants](docs/invariants.md) (60 numbered) · [Trusted core](docs/tcb.md)
 - [Cyber Range](docs/cyberrange.md) · [Enforcement](docs/enforcement.md)
 - [Kernel confinement proof](docs/kernel-confinement.md) · [Verification evidence](docs/verification-evidence.md)
 - [Public benchmark report](docs/public-benchmark-report.md) · [Boundary ceiling report](docs/boundary-ceiling-report.md)

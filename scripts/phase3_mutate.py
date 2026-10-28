@@ -12,21 +12,37 @@ it "survives" when pytest still passes.
 
 from __future__ import annotations
 
+import argparse
 import ast
+import hashlib
 import json
 import os
 import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Sequence
 from pathlib import Path
 
 sys.path.insert(0, "C:\\asl\\src")
 
-#: Module to mutate -> pytest file that exercises it.
+#: Module to mutate -> pytest file(s) that exercise it.
 # Paths are relative to C:\asl\src (package root) and C:\asl (test root).
-TARGETS: dict[str, str] = {
-    "src/asl/core/tokens.py": "tests/test_core_tokens.py",
+# A tuple runs every listed target in one pytest call (file paths or node ids):
+# a mutant is killed only when all of them still pass. ``core/tokens.py`` needs
+# the two P7 attenuation tests because that suite covers the ``attenuate``
+# guards while the rest of the token tests live in the core suite -- mapping it
+# to one file measured those guards against a file that never calls them, and
+# reported them as survivors that no equivalent-mutant argument could explain.
+# Node ids, not the whole P7c file: its CLI round-trip spawns subprocesses, and
+# these two tests are exactly the attenuation contract.
+TARGETS: dict[str, str | tuple[str, ...]] = {
+    "src/asl/core/tokens.py": (
+        "tests/test_core_tokens.py",
+        "tests/test_p7c_protocol_and_replay.py::test_attenuate_narrows_agent_and_action",
+        "tests/test_p7c_protocol_and_replay.py::test_attenuate_accepts_a_parent_issued_in_the_past",
+        "tests/test_p7c_protocol_and_replay.py::test_attenuate_rejects_widened_action",
+    ),
     "src/asl/core/kill.py": "tests/test_kill.py",
     "src/asl/core/killstate.py": "tests/test_core_killstate.py",
     "src/asl/core/audit.py": "tests/test_core_audit.py",
@@ -223,11 +239,11 @@ def mutate_source(source: str) -> list[tuple[str, str]]:
 def run_tests_with_module(
     module_rel: str,
     module_path: Path,
-    test_file: Path,
+    test_files: Sequence[str],
     mutated_source: str,
     tmp_dir: Path,
 ) -> tuple[bool, str]:
-    """Run pytest on test_file with module_path temporarily replaced by
+    """Run pytest on test_files with module_path temporarily replaced by
     mutated_source, then restore the original file.
 
     Returns (killed, output). killed=True means pytest FAILED (mutant killed).
@@ -250,7 +266,7 @@ def run_tests_with_module(
         # nosec: S603 - this script's subprocess runs pytest with a fully-controlled
         # command (a constant interpreter and a fixed test path); no untrusted input.
         result = subprocess.run(  # noqa: S603
-            [PYTHON, "-m", "pytest", str(test_file), "-q", "-p", "no:cacheprovider"],
+            [PYTHON, "-m", "pytest", *test_files, "-q", "-p", "no:cacheprovider"],
             capture_output=True,
             text=True,
             env=env,
@@ -271,7 +287,23 @@ def run_tests_with_module(
     return killed, output
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="AST mutation score over the trusted path.")
+    parser.add_argument(
+        "--only",
+        action="append",
+        default=None,
+        metavar="MODULE",
+        help="measure only this module (repeatable); the report then covers it alone",
+    )
+    parser.add_argument(
+        "--merge-from",
+        default=None,
+        metavar="REPORT",
+        help="fold this run's modules into an earlier report's remaining modules",
+    )
+    args = parser.parse_args(argv)
+
     restore_stale_backups()
     results: dict[str, dict] = {}
     total_mutants = 0
@@ -280,18 +312,81 @@ def main() -> int:
 
     tmp_dir = Path(tempfile.mkdtemp(prefix="asl_mutant_"))
 
-    for module_rel, test_file in TARGETS.items():
+    # Crash-resume: every completed mutant is checkpointed to disk the
+    # moment it is measured, so a killed run costs at most one mutant —
+    # not the pass. A checkpoint entry is only trusted when its recorded
+    # source hash still matches the module on disk, so an index can never
+    # be replayed against different source. On a clean completion the
+    # progress file is scrubbed: the next full pass starts from scratch.
+    progress_path = _BACKUP_DIR / "mutation_progress.jsonl"
+    resume: dict[str, dict] = {}
+    if progress_path.exists():
+        for line in progress_path.read_text(encoding="utf-8").splitlines():
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(entry, dict) and "key" in entry and "killed" in entry:
+                resume[entry["key"]] = {
+                    "killed": entry["killed"],
+                    "sha": entry.get("sha", ""),
+                    "tests": entry.get("tests", ""),
+                }
+        if resume:
+            print(f"resume: {len(resume)} previously measured mutants available")
+
+    #: The on-disk checkpoint map. Rewritten atomically (temp file + replace)
+    #: after every mutant, never opened in append mode: the evidence rules
+    #: forbid append writers, and a torn append would leave a half-row that a
+    #: later resume would parse as fact.
+    checkpoint: dict[str, dict] = {key: dict(value) for key, value in resume.items()}
+
+    def _remember(key: str, killed: bool, source_hash: str, tests_hash: str) -> None:
+        progress_path.parent.mkdir(parents=True, exist_ok=True)
+        checkpoint[key] = {"killed": killed, "sha": source_hash, "tests": tests_hash}
+        payload = "".join(
+            json.dumps({"key": key, **value}) + "\n" for key, value in checkpoint.items()
+        )
+        scratch = progress_path.with_suffix(".tmp")
+        scratch.write_text(payload, encoding="utf-8")
+        os.replace(scratch, progress_path)
+
+    selected = list(TARGETS)
+    if args.only:
+        wanted = set(args.only)
+        unknown = wanted - set(TARGETS)
+        if unknown:
+            print(f"unknown module(s): {', '.join(sorted(unknown))}")
+            return 2
+        selected = [module_rel for module_rel in TARGETS if module_rel in wanted]
+
+    for module_rel in selected:
+        declared = TARGETS[module_rel]
+        test_files = (declared,) if isinstance(declared, str) else tuple(declared)
+        test_label = ", ".join(test_files)
+        #: A resume checkpoint is only valid for the map it was measured under:
+        #: widening a module's test files must re-measure, not replay old rows.
+        tests_hash = hashlib.sha256("\n".join(test_files).encode("utf-8")).hexdigest()
         module_path = Path("C:\\asl") / module_rel
-        test_path = Path("C:\\asl") / test_file
+        # A target may be a node id, so only its file part is checked on disk.
+        test_files_on_disk = [
+            Path("C:\\asl") / name.split("::", 1)[0] for name in test_files
+        ]
 
         if not module_path.exists():
             print(f"SKIP (missing): {module_rel}")
             continue
-        if not test_path.exists():
-            print(f"SKIP (no test): {module_rel} -> {test_file}")
+        missing_tests = [
+            name
+            for name, path in zip(test_files, test_files_on_disk, strict=True)
+            if not path.exists()
+        ]
+        if missing_tests:
+            print(f"SKIP (no test): {module_rel} -> {', '.join(missing_tests)}")
             continue
 
         source = module_path.read_text(encoding="utf-8")
+        source_hash = hashlib.sha256(source.encode("utf-8")).hexdigest()
         mutants = mutate_source(source)
 
         # A mutant that does not change the parsed source is a harness bug, not
@@ -311,16 +406,27 @@ def main() -> int:
         module_results: list[dict] = []
         killed_count = 0
 
-        for desc, mutated_source in mutants:
-            killed, output = run_tests_with_module(
-                module_rel, module_path, test_path, mutated_source, tmp_dir
-            )
+        for index, (desc, mutated_source) in enumerate(mutants):
+            key = f"{module_rel}#{index}"
+            entry = resume.pop(key, None)
+            if (
+                entry is not None
+                and entry["sha"] == source_hash
+                and entry.get("tests") == tests_hash
+            ):
+                # Crash-resume: trust the recorded outcome only if this
+                # module's source is byte-identical to what was measured.
+                killed = bool(entry["killed"])
+                status = "KILLED (resumed)" if killed else "SURVIVED (resumed)"
+            else:
+                killed, output = run_tests_with_module(
+                    module_rel, module_path, test_files, mutated_source, tmp_dir
+                )
+                _remember(key, killed, source_hash, tests_hash)
+                status = "KILLED" if killed else "SURVIVED"
             total_mutants += 1
             if killed:
                 killed_count += 1
-                status = "KILLED"
-            else:
-                status = "SURVIVED"
             module_results.append(
                 {"desc": desc, "killed": killed, "status": status}
             )
@@ -333,7 +439,9 @@ def main() -> int:
             f"kill_rate={kill_rate:.1f}%"
         )
         results[module_rel] = {
-            "test_file": test_file,
+            "test_file": test_label,
+            "test_files": list(test_files),
+            "effective": len(effective),
             "mutants": len(mutants),
             "killed": killed_count,
             "survived": len(mutants) - killed_count,
@@ -341,6 +449,32 @@ def main() -> int:
             "details": module_results,
         }
 
+    # A partial run (``--only``) measures a subset; ``--merge-from`` folds those
+    # fresh rows into an earlier report's untouched modules so the artefact
+    # always describes every module, and says which rows were re-measured.
+    merged_from = None
+    remeasured = sorted(results)
+    if args.merge_from:
+        prior_path = Path(args.merge_from)
+        try:
+            prior = json.loads(prior_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            print(f"merge source is unreadable: {exc}")
+            return 2
+        prior_modules = prior.get("modules")
+        if not isinstance(prior_modules, dict):
+            print(f"merge source has no module map: {prior_path}")
+            return 2
+        for module_rel, summary in prior_modules.items():
+            if module_rel not in results:
+                results[module_rel] = summary
+        merged_from = str(prior_path)
+
+    total_mutants = sum(int(s.get("mutants", 0)) for s in results.values())
+    total_killed = sum(int(s.get("killed", 0)) for s in results.values())
+    total_effective = sum(
+        int(s.get("effective", s.get("mutants", 0))) for s in results.values()
+    )
     overall = total_killed / total_mutants * 100 if total_mutants else 0
     survivors = [
         {"module": module_rel, "desc": detail["desc"]}
@@ -371,12 +505,15 @@ def main() -> int:
                 "overall_kill_rate": overall,
                 "survivors": survivors,
                 "modules": results,
+                "remeasured": remeasured,
+                "merged_from": merged_from,
             },
             indent=2,
         ),
         encoding="utf-8",
     )
     print(f"Report written to: {report_path}")
+    progress_path.unlink(missing_ok=True)
     return 0
 
 

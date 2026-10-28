@@ -1,4 +1,5 @@
 import logging
+import re
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
@@ -13,6 +14,28 @@ app = FastAPI(title="ASL MCP Proxy", version="0.1.0")
 
 # Global gateway instance for the proxy
 gateway = Gateway()
+
+#: The header a calling MCP client may use to name itself. The name is a
+#: *label* for the audit row, not an authentication proof: every proxied call
+#: is still scoped to what the gateway (token, allowlist) explicitly grants.
+_AGENT_HEADER = "x-asl-agent"
+#: A shape-checked, length-capped label keeps control characters and
+#: header-injection junk out of audit rows and logs.
+_AGENT_LABEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}$")
+_AGENT_LABEL_DEFAULT = "mcp-agent"
+
+
+def _agent_identity(request: Request) -> str:
+    """Resolve the calling agent's identity for this proxied call.
+
+    The shortcut used to be a hard-coded id for every call, which made the
+    audit log lie about who asked. Now: a well-formed ``X-ASL-Agent`` label
+    is kept as the label; anything missing or malformed falls back to the
+    documented default, so the audit row always carries a stable id and a
+    hostile label can never smuggle control characters into it.
+    """
+    raw = (request.headers.get(_AGENT_HEADER) or "").strip()
+    return raw if _AGENT_LABEL_RE.fullmatch(raw) else _AGENT_LABEL_DEFAULT
 
 import os
 
@@ -107,11 +130,13 @@ async def mcp_call(request: Request) -> dict[str, Any]:
     if not tool_name:
         raise HTTPException(status_code=400, detail="Tool name is required")
 
+    agent_id = _agent_identity(request)
+
     # Construct ASL Request
     asl_request = ToolCallRequest(
         tool_name=tool_name,
         arguments=tool_args,
-        agent_id="mcp-agent",  # Hardcoded for now, could be extracted from headers
+        agent_id=agent_id,
         task_description="MCP proxy tool call",
     )
 
@@ -128,7 +153,7 @@ async def mcp_call(request: Request) -> dict[str, Any]:
                 "success": False,
                 "error": response.error or "Tool execution blocked by ASL Gateway",
             },
-            run_id=f"run:{'mcp-agent'}",
+            run_id=f"run:{agent_id}",
         )
         error_message = canonical if canonical is not None else "Tool execution blocked by ASL Gateway"
         return {

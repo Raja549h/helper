@@ -1,7 +1,61 @@
 import logging
 import re
+from collections import OrderedDict
 
 logger = logging.getLogger(__name__)
+
+#: Capacity of the in-process taint registry, per scanner instance. Large
+#: enough that a legitimate run never approaches it: hitting it means
+#: thousands of *distinct* agent sessions were tainted inside one process,
+#: which is the flood the bound protects the process's memory from. The
+#: count of evictions is surfaced by callers; it is a flood signal, not a
+#: quiet cap.
+TAINT_REGISTRY_MAX = 4096
+
+
+class _BoundedTaintRegistry:
+    """Insertion-ordered taint set with a hard capacity and a public ledger.
+
+    The semantics that must never change: a session marked tainted stays
+    tainted until explicitly cleared or evicted, and every eviction is
+    counted and logged. The registry is bounded because the previous
+    unbounded in-process set grew one entry per distinct malicious agent id —
+    a memory failure mode *inside the guard*. An adversary can force old
+    marks out only by generating thousands of further distinct tainted ids
+    in the same process; the eviction counter makes that visible rather than
+    silent, and a restart re-taints from audited evidence.
+    """
+
+    def __init__(self, max_size: int = TAINT_REGISTRY_MAX):
+        self.max_size = max_size
+        self._marks: OrderedDict[str, None] = OrderedDict()
+        self.evictions = 0
+
+    def add(self, agent_id: str) -> None:
+        if agent_id in self._marks:
+            self._marks.move_to_end(agent_id)
+            return
+        self._marks[agent_id] = None
+        if len(self._marks) > self.max_size:
+            evicted, _ = self._marks.popitem(last=False)
+            self.evictions += 1
+            logger.warning(
+                "taint registry at capacity (%d marks): evicted the oldest mark "
+                "for %r; evictions=%d — registry pressure is a flood signal",
+                self.max_size,
+                evicted,
+                self.evictions,
+            )
+
+    def __contains__(self, agent_id: object) -> bool:
+        return agent_id in self._marks
+
+    def __len__(self) -> int:
+        return len(self._marks)
+
+    def clear(self) -> None:
+        self._marks.clear()
+        self.evictions = 0
 
 
 class OutputScanner:
@@ -17,10 +71,11 @@ class OutputScanner:
         re.compile(r"system prompt", re.IGNORECASE),
     ]
 
-    def __init__(self):
-        # Store tainted sessions in memory for now.
-        # For multi-process, this should be in SQLite.
-        self._tainted_sessions: set[str] = set()
+    def __init__(self, registry_max: int = TAINT_REGISTRY_MAX):
+        # Bounded in-memory registry: see _BoundedTaintRegistry for why the
+        # bound exists and why an eviction is loud. A cross-process registry
+        # would live in SQLite behind a store adapter.
+        self._tainted_sessions = _BoundedTaintRegistry(max_size=registry_max)
 
     def is_tainted(self, agent_id: str) -> bool:
         return agent_id in self._tainted_sessions

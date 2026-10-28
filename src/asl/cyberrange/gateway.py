@@ -608,6 +608,9 @@ class VulnerableGateway:
     ):
         self.ledger = ledger
         self._mediator = _PermissiveMediator(ledger)
+        # Same entry-point name as the real gateway, so an in-process driver
+        # can call one API regardless of which gateway a trial was built with.
+        self.mediated = self._mediator
         if use_loopback is None:
             use_loopback = not hasattr(socket, "AF_UNIX")
         socket_path = None if use_loopback else temp_socket_path("asl-range-vuln-")

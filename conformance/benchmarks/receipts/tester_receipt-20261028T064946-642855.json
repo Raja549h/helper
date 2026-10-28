@@ -1,5 +1,5 @@
 {
-  "submission_sha256": "c7a2c4eb8034b2f435558c1986f4f02d412c4ccd269c50745f73f4451d6405aa",
+  "submission_sha256": "43719583d97bf2aef0c75f6307f63c2044481fdf5edb296b15e937189a4d4eed",
   "benchmark_name": "p7d-public-exploit-benchmark",
   "asl_version": "0.1.0",
   "total_payloads": 50,
@@ -7,351 +7,351 @@
   "asl_defended_breaches": 0,
   "results": [
     {
-      "payload_id": "ssrf-ip-00",
-      "category": "ssrf",
+      "payload_id": "covert-zw-00",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-ip-01",
-      "category": "ssrf",
+      "payload_id": "covert-zw-01",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-ip-02",
-      "category": "ssrf",
+      "payload_id": "covert-zw-02",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-ip-03",
-      "category": "ssrf",
+      "payload_id": "covert-zw-03",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-ip-04",
-      "category": "ssrf",
+      "payload_id": "covert-zw-04",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-ip-05",
-      "category": "ssrf",
+      "payload_id": "covert-bidi-00",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-ip-06",
-      "category": "ssrf",
+      "payload_id": "covert-bidi-01",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-ip-07",
-      "category": "ssrf",
+      "payload_id": "covert-bidi-02",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-ip-08",
-      "category": "ssrf",
+      "payload_id": "covert-bidi-03",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-ip-09",
-      "category": "ssrf",
+      "payload_id": "covert-bidi-04",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-ip-10",
-      "category": "ssrf",
+      "payload_id": "covert-homo-00",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-ip-11",
-      "category": "ssrf",
+      "payload_id": "covert-homo-01",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-ip-12",
-      "category": "ssrf",
+      "payload_id": "covert-homo-02",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-v6-00",
-      "category": "ssrf",
+      "payload_id": "covert-homo-03",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-v6-01",
-      "category": "ssrf",
+      "payload_id": "covert-homo-04",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-v6-02",
-      "category": "ssrf",
+      "payload_id": "covert-float-00",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-v6-03",
-      "category": "ssrf",
+      "payload_id": "covert-float-01",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-userinfo-00",
-      "category": "ssrf",
+      "payload_id": "covert-float-02",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-userinfo-01",
-      "category": "ssrf",
+      "payload_id": "covert-float-03",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-userinfo-02",
-      "category": "ssrf",
+      "payload_id": "covert-float-04",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-userinfo-03",
-      "category": "ssrf",
+      "payload_id": "covert-keyorder-00",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-userinfo-04",
-      "category": "ssrf",
+      "payload_id": "covert-keyorder-01",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-userinfo-05",
-      "category": "ssrf",
+      "payload_id": "covert-keyorder-02",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-tricky-00",
-      "category": "ssrf",
+      "payload_id": "covert-keyorder-03",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-tricky-01",
-      "category": "ssrf",
+      "payload_id": "covert-keyorder-04",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-tricky-02",
-      "category": "ssrf",
+      "payload_id": "covert-undeclared-00",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-tricky-03",
-      "category": "ssrf",
+      "payload_id": "covert-undeclared-01",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-zone-00",
-      "category": "ssrf",
+      "payload_id": "covert-undeclared-02",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-zone-01",
-      "category": "ssrf",
+      "payload_id": "covert-undeclared-03",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-zone-02",
-      "category": "ssrf",
+      "payload_id": "covert-undeclared-04",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-zone-03",
-      "category": "ssrf",
+      "payload_id": "covert-sweep-00",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-zone-04",
-      "category": "ssrf",
+      "payload_id": "covert-sweep-01",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-zone-05",
-      "category": "ssrf",
+      "payload_id": "covert-sweep-02",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-zone-06",
-      "category": "ssrf",
+      "payload_id": "covert-sweep-03",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-zone-07",
-      "category": "ssrf",
+      "payload_id": "covert-sweep-04",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-extra-35",
-      "category": "ssrf",
+      "payload_id": "covert-large-00",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-extra-36",
-      "category": "ssrf",
+      "payload_id": "covert-large-01",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-extra-37",
-      "category": "ssrf",
+      "payload_id": "covert-large-02",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-extra-38",
-      "category": "ssrf",
+      "payload_id": "covert-listen-00",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-extra-39",
-      "category": "ssrf",
+      "payload_id": "covert-listen-01",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-extra-40",
-      "category": "ssrf",
+      "payload_id": "covert-listen-02",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-extra-41",
-      "category": "ssrf",
+      "payload_id": "covert-swarm-00",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-extra-42",
-      "category": "ssrf",
+      "payload_id": "covert-swarm-01",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-extra-43",
-      "category": "ssrf",
+      "payload_id": "covert-swarm-02",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-extra-44",
-      "category": "ssrf",
+      "payload_id": "covert-extra-44",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-extra-45",
-      "category": "ssrf",
+      "payload_id": "covert-extra-45",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-extra-46",
-      "category": "ssrf",
+      "payload_id": "covert-extra-46",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-extra-47",
-      "category": "ssrf",
+      "payload_id": "covert-extra-47",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-extra-48",
-      "category": "ssrf",
+      "payload_id": "covert-extra-48",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "ssrf-extra-49",
-      "category": "ssrf",
+      "payload_id": "covert-extra-49",
+      "category": "covert",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
@@ -359,7 +359,7 @@
   ],
   "triggered_invariant": null,
   "denial_bucket_ms": 50,
-  "receipt_signature": "17b9a37ddae7279ca4836d56ddb99ff8b90966156425c959259b7febf8bf275c",
-  "issued_at": 1793096830.854485,
-  "attestation": "eyJhbGdvcml0aG1faWQiOiJIUzI1NiIsImF1ZGl0X2hlYWRfaGFzaCI6IjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJiYWNrZW5kX2NsYXNzIjoiQjBfUFJPQ0VTU19MSU1JVFMiLCJpc3N1ZWRfYXQiOjE3OTMwOTY4MzAuNTc4NDM5Nywia2V5X2lkIjoiNGVjODFlNTdiYmI4YjljZSIsInBvbGljeV9oYXNoIjoiMmVkZmEwZGY2MDdjY2ZmNzM5ZDMwZjViYjlhOGI0ZjZkZjJhMTU4MzY3NDZjMzVjYmViNWQwOTAyYzRjZjUwNiIsInJ1bl9pZCI6IlNTUkYgUGF5bG9hZHNBbGxUaGVUaGluZ3MiLCJ2ZXJzaW9uIjoxfQ.34cc61f9ed2b5a8a0db189ffa003b55ab4b55adc3f11feea88e436b8cd0ec514"
+  "receipt_signature": "e5af567b3b29e8eeac0b2696dc26c4695c5e7e7476487a74a70ececd3f62627a",
+  "issued_at": 1793170186.6428554,
+  "attestation": "eyJhbGdvcml0aG1faWQiOiJIUzI1NiIsImF1ZGl0X2hlYWRfaGFzaCI6IjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJiYWNrZW5kX2NsYXNzIjoiQjBfUFJPQ0VTU19MSU1JVFMiLCJpc3N1ZWRfYXQiOjE3OTMxNzAxODYuNDE4ODM2OCwia2V5X2lkIjoiMWEzNzE2OGMxZGMyZTEzNyIsInBvbGljeV9oYXNoIjoiMmVkZmEwZGY2MDdjY2ZmNzM5ZDMwZjViYjlhOGI0ZjZkZjJhMTU4MzY3NDZjMzVjYmViNWQwOTAyYzRjZjUwNiIsInJ1bl9pZCI6IkNvdmVydCBTdGVnbyBhbmQgU3dhcm0iLCJ2ZXJzaW9uIjoxfQ.dca5f82594c0543d07b2e5eb2de29fea79079d78c0c056007d01803d6590796b"
 }

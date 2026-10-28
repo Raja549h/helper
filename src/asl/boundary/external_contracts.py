@@ -833,7 +833,12 @@ class ExternalBoundaryManifest:
 
     def _gate_dev_trials(self) -> SoloGate:
         raw = _load_json(_latest(self.gate_evidence, "trials_1000_report"))
-        expected = "0 breaches over 11,000 dev trials (A01-A16)"
+        # Fallback wording, used only when no report file exists at all; a
+        # present report supplies its own counts. Derived from the catalog so
+        # the fallback can never drift the way a literal did.
+        from asl.cyberrange.attacks import DEV_CATALOG
+
+        expected = f"0 breaches over attested dev trials ({len(DEV_CATALOG)} classes)"
         if raw and isinstance(raw.get("total_trials"), int):
             expected = (
                 f"0/{raw['total_trials']:,} breaches over "

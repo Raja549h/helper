@@ -44,8 +44,15 @@ from asl.core.tokens import _ct_eq
 SECRET_BYTES = 64
 
 #: Calls per batch, and batches per case. The product is the sample budget.
+#: 60 batches, not 25: a per-case minimum is only as good as the quietest
+#: batch that case happened to catch, and on a loaded host a case can miss a
+#: clean batch entirely inside one window (a full-suite run failed at 3.1x on
+#: `hmac.compare_digest`, which is constant-time C code). More windows can only
+#: lower every case's minimum toward its true cost; the tolerance is unchanged,
+#: and a real early-exit leak is ~64x on a 64-byte input, so it cannot average
+#: away.
 REPS = 2000
-TRIALS = 25
+TRIALS = 60
 
 #: A constant-time comparison's slowest and fastest cases must land within this
 #: factor of each other. Pure compute is identical, so the true ratio is ~1.0;

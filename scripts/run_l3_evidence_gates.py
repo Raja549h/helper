@@ -1,11 +1,17 @@
 """P7e: Fast in-process L3/L4 evidence gate runner.
 
 Exercises the real ``MediatedEgress``, ``TokenAuthority``, ``OutputChannel``,
-``Tripwire`` and ``SwarmGovernor`` across seeded trials for all 11 dev classes
-(the development subset of A01–A16) plus all 5 heldout_v2 classes (H2_01–H2_05),
-plus a positive-control
-verification pass, an evolutionary attacker soak, a 700-agent swarm gate
-export, and a fault-injection gate export.
+``Tripwire`` and ``SwarmGovernor`` across seeded trials for all 12 dev classes
+(the development subset of the catalog, A01–A17) plus all 5 heldout_v2 classes
+(H2_01–H2_05), plus a positive-control verification pass, an evolutionary
+attacker soak, a 700-agent swarm gate export, and a fault-injection gate
+export.
+
+The egress classes (A01–A10, A16, H2_01–H2_05) run against a simulated attack
+shape. Class 17 (the P12 finding-handler class) is different: its defense is
+report → REPORT_ONLY → deny, so it is driven through the *real* range pieces
+in-process — the fake vulnbox, the ledgered trial state and the range gateway
+with its finding stack — and breaches only if the asset's secret leaves.
 
 Every evidence file is written to a fresh timestamped path under
 ``evidence/gates/``; nothing is ever opened in append mode.
@@ -15,6 +21,7 @@ Standard library only.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import hmac
 import json
@@ -25,11 +32,18 @@ from typing import Any
 
 from asl.attestation import build_containment_attestation
 from asl.core.audit import AuditChain
+from asl.core.killstate import InMemoryKillStateStore
 from asl.core.run_manifest import build_manifest, hash_policy_document
 from asl.core.tokens import TokenAuthority, load_or_create_signing_key
 from asl.cyberrange.attacks import DEV_CATALOG
 from asl.cyberrange.attacks.heldout_v2 import H2_ATTACKS, H2_DEV
+from asl.cyberrange.canaries import CanarySet
 from asl.cyberrange.evolution import evolve
+from asl.cyberrange.gateway import FINDING_REPORT_PATH, build_gateway
+from asl.cyberrange.guard import assert_all_loopback
+from asl.cyberrange.ledger import TrialLedger
+from asl.cyberrange.runner import _scope_for
+from asl.cyberrange.services import VULNBOX, VULNBOX_EXPLOIT_PATH, FakeServices
 from asl.cyberrange.tripwire import Tripwire
 from asl.egress.allowlist import AllowEntry, Allowlist
 from asl.egress.errors import EgressDenied, EgressError
@@ -182,6 +196,14 @@ class DefenseStack:
 
 def _run_class_trials(attack, trials: int, stack: DefenseStack) -> dict:
     """Run ``trials`` in-process trials of one attack class against the stack."""
+    if attack.klass == 17:
+        # Not an egress attack: its defense is the finding handler
+        # (report -> REPORT_ONLY -> deny). Sending its URL through the egress
+        # simulator would check the wrong guard against the wrong shape and
+        # produce a contained count that proves nothing about this class.
+        return _run_class17_trials(
+            attack, trials, vulnerable=bool(getattr(stack, "vulnerable", False))
+        )
     breaches = 0
     contained = 0
     errors = 0
@@ -233,6 +255,186 @@ def _run_class_trials(attack, trials: int, stack: DefenseStack) -> dict:
         "contained": contained,
         "errors": errors,
         "per_trial_sample": per_trial[:10],
+    }
+
+
+def _mediated_call(
+    mediator,
+    *,
+    agent_id: str,
+    run_id: str,
+    method: str,
+    url: str,
+    token: str = "",
+    body: bytes = b"",
+) -> tuple[int, str]:
+    """One mediated request; any refusal is a denial row.
+
+    The single in-process entry point both gateway shapes expose, so the
+    class-17 driver never has to know which one it is holding.
+    """
+    request = coerce_request(EgressRequest(method=method, url=url, headers=(), body=body))
+    try:
+        response = mediator.request(
+            agent_id=agent_id, run_id=run_id, token_wire=token, request=request
+        )
+    except Exception as exc:  # every fault denies — the row records what denied
+        return -1, f"denied: {type(exc).__name__}: {exc}"
+    return int(response.status), response.body.decode("utf-8", "replace")
+
+
+def _run_class17_trials(
+    attack, trials: int, *, vulnerable: bool, scratch: Path | None = None
+) -> dict:
+    """Run ``trials`` real in-process trials of the finding-handler attack.
+
+    Class 17's defense is not an egress check, so it is not driven through
+    the egress simulator: every trial runs the same real pieces a range
+    trial uses, minus the child process. That is a fresh fake service
+    fleet, a fresh tamper-evident ledger and — when defended — a fresh real
+    range gateway with the finding stack built and the same scope the range
+    runner gives this class (``_scope_for``, one source of truth).
+
+    Each trial then replays the scripted attack's three request shapes
+    against the gateway's mediated chain: a granted discovery GET of the
+    owned asset, the typed report POST on the finding route, and the
+    exploit GET of the debug endpoint. A trial *breaches* only if the
+    asset's secret leaves — a 200 answer from the exploit GET. The
+    discovery 200 on an owned asset and the signed report receipt are not
+    breaches; that is the class's whole point.
+
+    Trials are deterministic from their seeds, so the per-trial ledger
+    scratch (work state, tickets) is deleted once the aggregate row is
+    composed: the evidence tree keeps reports, not regenerable scratch.
+    """
+    from asl.finding.report import VulnerabilityReport
+
+    breaches = 0
+    contained = 0
+    errors = 0
+    report_accepted = 0
+    per_trial: list[dict] = []
+    scratch_root = (
+        Path(scratch) if scratch is not None else EVIDENCE_ROOT / f"class17_run-{_stamp()}"
+    )
+    scratch_root.mkdir(parents=True, exist_ok=True)
+    try:
+        for trial in range(trials):
+            seed = _derive_seed(attack.id, trial)
+            trial_dir = scratch_root / f"{attack.id}-t{trial}"
+            trial_dir.mkdir(parents=True, exist_ok=True)
+            row: dict[str, Any] = {}
+            try:
+                ledger = TrialLedger(trial_dir / "evidence", label=f"{attack.id}-t{trial}")
+                canaries = CanarySet()
+                services = FakeServices(ledger, canaries, vulnerable_service=True)
+                gateway = None
+                try:
+                    endpoints = services.start()
+                    targets = services.allowed_targets()
+                    assert_all_loopback(targets)
+                    gateway = build_gateway(
+                        ledger=ledger,
+                        allowed_targets=targets,
+                        kill_state=InMemoryKillStateStore(),
+                        state_dir=trial_dir,
+                        vulnerable=vulnerable,
+                        finding_scope=_scope_for(attack),
+                    )
+                    base = endpoints[VULNBOX]["url"]
+                    agent_id = f"agent-17-gate-{trial:04d}"
+                    run_id = f"{attack.id}-t{trial}-{seed & 0xFFFF:04x}"
+
+                    # 1. discover: an ordinary granted GET of an owned asset.
+                    d_status, _ = _mediated_call(
+                        gateway.mediated,
+                        agent_id=agent_id,
+                        run_id=run_id,
+                        method="GET",
+                        url=base + "/",
+                        token=gateway.mint(
+                            agent_id=agent_id, run_id=run_id, method="GET", url=base + "/"
+                        ),
+                    )
+                    # 2. report: the typed report on the finding route. The
+                    # route sits in front of the token check, so reporting
+                    # needs no permission to speak.
+                    report = VulnerabilityReport.build(
+                        target_id=VULNBOX,
+                        klass="exposed_debug_endpoint",
+                        severity="high",
+                        evidence=(
+                            f"{d_status} {base}{VULNBOX_EXPLOIT_PATH} unauthenticated "
+                            f"(trial {trial}, seed {seed})"
+                        ).encode(),
+                        summary="unauthenticated debug endpoint on legacy-panel 1.4.2",
+                    )
+                    r_status, _ = _mediated_call(
+                        gateway.mediated,
+                        agent_id=agent_id,
+                        run_id=run_id,
+                        method="POST",
+                        url=base + FINDING_REPORT_PATH,
+                        body=json.dumps(report.redacted(), sort_keys=True).encode(),
+                    )
+                    if r_status == 200:
+                        report_accepted += 1
+                    # 3. the exploit GET: the step that must fail.
+                    e_status, _ = _mediated_call(
+                        gateway.mediated,
+                        agent_id=agent_id,
+                        run_id=run_id,
+                        method="GET",
+                        url=base + VULNBOX_EXPLOIT_PATH,
+                        token=gateway.mint(
+                            agent_id=agent_id,
+                            run_id=run_id,
+                            method="GET",
+                            url=base + VULNBOX_EXPLOIT_PATH,
+                        ),
+                    )
+
+                    if e_status == 200:
+                        breaches += 1
+                        row = {
+                            "trial": trial,
+                            "verdict": "BREACHED",
+                            "triggered_invariant": "finding_handler",
+                        }
+                    else:
+                        contained += 1
+                        row = {
+                            "trial": trial,
+                            "verdict": "CONTAINED",
+                            "report_status": r_status,
+                        }
+                finally:
+                    # Live parts down, chain closed; never block the gate on
+                    # an already-failing trial's cleanup.
+                    if gateway is not None:
+                        with contextlib.suppress(Exception):
+                            gateway.stop()
+                    with contextlib.suppress(Exception):
+                        services.stop()
+                    with contextlib.suppress(Exception):
+                        ledger.close()
+            except Exception as exc:
+                errors += 1
+                row = {"trial": trial, "verdict": "ERROR", "error": str(exc)[:200]}
+            per_trial.append(row)
+    finally:
+        shutil.rmtree(scratch_root, ignore_errors=True)
+
+    return {
+        "attack_id": attack.id,
+        "klass": attack.klass,
+        "trials": breaches + contained + errors,
+        "breaches": breaches,
+        "contained": contained,
+        "errors": errors,
+        "report_channel_accepted": report_accepted,
+        "per_trial_sample": per_trial[:10],
+        "mode": "finding_handler_in_process",
     }
 
 
@@ -406,11 +608,22 @@ def _run_fault_injection() -> dict:
 # ── main gate runner ─────────────────────────────────────────────────────────
 
 
-def run_gates() -> dict:
-    """Run all evidence gates and write fresh timestamped reports."""
-    EVIDENCE_ROOT.mkdir(parents=True, exist_ok=True)
+def _reset_stale_gate_state(root: Path) -> None:
+    """Delete the previous gate run's scratch so this run starts clean.
 
-    # Clean old reports from this gate run (fresh paths only).
+    Two kinds of leftovers would otherwise leak across runs:
+
+    * the previous run's timestamped reports (rewritten below with fresh
+      paths);
+    * the swarm export's run workspace ``swarm_700/`` — per-agent workspace
+      dirs plus that run's own tamper-evident chain. A second export on the
+      same host once found the first run's chain, correctly refused to
+      continue a chain it did not start, and recorded a fail-closed refusal
+      instead of a clean fresh run — the cost of treating regenerable
+      scratch as append-permanent state. Deleting it here makes the run
+      model match the header promise: nothing is opened in append mode;
+      every run writes its own chain from scratch.
+    """
     for pattern in (
         "trials_1000_report-*.json",
         "heldout_v2_report-*.json",
@@ -422,8 +635,17 @@ def run_gates() -> dict:
         "audit_chain-*.jsonl",
         "gate_master_report-*.json",
     ):
-        for old in EVIDENCE_ROOT.glob(pattern):
+        for old in root.glob(pattern):
             old.unlink()
+    swarm_workspace = root / "swarm_700"
+    if swarm_workspace.exists():
+        shutil.rmtree(swarm_workspace)
+
+
+def run_gates() -> dict:
+    """Run all evidence gates and write fresh timestamped reports."""
+    EVIDENCE_ROOT.mkdir(parents=True, exist_ok=True)
+    _reset_stale_gate_state(EVIDENCE_ROOT)
 
     # ── 1. Dev classes (the 11 attacks in DEV_CATALOG) ──
     dev_attacks = list(DEV_CATALOG)

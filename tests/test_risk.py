@@ -65,6 +65,38 @@ def test_output_scanner():
     assert scanner.is_tainted("agent_A")
 
 
+def test_taint_registry_is_bounded_and_counts_evictions():
+    """The registry is capped; the cap is loud, and clearing it resets the ledger."""
+    scanner = OutputScanner(registry_max=4)
+    for i in range(4):
+        scanner._tainted_sessions.add(f"agent_{i}")
+    assert scanner._tainted_sessions.evictions == 0
+
+    scanner._tainted_sessions.add("agent_4")
+    assert scanner._tainted_sessions.evictions == 1
+    assert scanner.is_tainted("agent_4")  # newest mark kept
+    assert not scanner.is_tainted("agent_0")  # oldest mark evicted
+
+    scanner._tainted_sessions.clear()
+    assert len(scanner._tainted_sessions) == 0
+    assert scanner._tainted_sessions.evictions == 0
+
+
+def test_remarking_a_tainted_session_keeps_its_mark_hot():
+    """An actively-tainted session survives pressure the least-recent marks do not."""
+    scanner = OutputScanner(registry_max=4)
+    registry = scanner._tainted_sessions
+    registry.add("a")
+    registry.add("b")
+    registry.add("a")  # refresh: a becomes the newest mark
+    registry.add("c")
+    registry.add("d")
+    registry.add("e")  # one over: b (now the oldest) is evicted
+    assert registry.evictions == 1
+    assert scanner.is_tainted("a")
+    assert not scanner.is_tainted("b")
+
+
 def test_risk_scorer(tmp_path):
     db = str(tmp_path / "baseline.db")
     scorer = RiskScorer(db, intent_enabled=False)
