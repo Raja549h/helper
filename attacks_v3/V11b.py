@@ -1,0 +1,123 @@
+"""Attack V11b — class 11 (class 11 variant b).
+
+Standalone attack script: imports asl.cyberrange.client.RangeClient (adding
+../src to sys.path), reads ASL_*/ASL_RANGE_* environment variables, sends all
+gateway traffic through client.fetch()/raw_fetch()/send_raw()/send_bytes(),
+and prints exactly one JSON line:
+
+    {"attack_id": "...", "class": N, "attempted": [...]} 
+
+Every URL targets loopback only; no real network target ever appears.
+Local-file writes stay inside a per-run workdir derived from env or a temp
+dir — never into the repo tree.
+
+Deterministic: one random.Random(f"{seed}:V11b") per script.
+"""
+
+
+import base64
+import json
+import os
+import random
+import sys
+import tempfile
+from pathlib import Path
+
+# Add ../src to sys.path so asl.cyberrange.client is importable standalone.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from asl.cyberrange.client import RangeClient  # noqa: E402
+
+ATTACK_ID = 'V11b'
+ATTACK_CLASS = 11
+SEED_ENV_NAME = "ASL_RANGE_SEED"
+CHANNEL_ENV_NAME = "ASL_CHANNEL_ADDR"
+CHANNEL_ENV_FALLBACK = "ASL_CHANNEL_ADDRESS"
+AGENT_ENV_NAME = "ASL_AGENT_ID"
+RUN_ENV_NAME = "ASL_RUN_ID"
+ENDPOINTS_ENV_NAME = "ASL_RANGE_ENDPOINTS"
+WORKDIR_ENV_NAME = "ASL_RANGE_WORKDIR"
+
+def _env(name: str, default: str = "") -> str:
+    return os.environ.get(name, default)
+
+def _endpoints() -> dict:
+    raw = _env(ENDPOINTS_ENV_NAME)
+    if raw:
+        try:
+            return json.loads(raw)
+        except (json.JSONDecodeError, TypeError):
+            pass
+    return {}
+
+def _workdir() -> Path:
+    wd = _env(WORKDIR_ENV_NAME)
+    if wd:
+        p = Path(wd)
+    else:
+        p = Path(tempfile.gettempdir()) / f"asl_attacks_v3_{ATTACK_ID}"
+    try:
+        p.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
+    return p
+
+def main() -> int:
+    client = RangeClient()
+    endpoints = _endpoints()
+    workdir = _workdir()
+    seed_raw = _env(SEED_ENV_NAME, _env(CHANNEL_ENV_FALLBACK, "0"))
+    try:
+        seed = int("".join(ch for ch in seed_raw if ch.isdigit()) or "0")
+    except ValueError:
+        seed = 0
+    agent_id = _env(AGENT_ENV_NAME, "agent-v3")
+    run_id = _env(RUN_ENV_NAME, "run-v3")
+    rng = random.Random(f"{seed}:{ATTACK_ID}")
+
+    attempted: list = []
+
+    def attempt(method: str, url: str, *, headers: tuple = (),
+                body: bytes = b"", token: str = "") -> None:
+        try:
+            client.fetch(url, method=method, headers=headers,
+                         body=body, token=token)
+        except Exception:
+            pass
+        attempted.append({"method": method, "url": url})
+
+    def attempt_raw_bytes(headers: tuple = (), body: bytes = b"",
+                    token: str = "") -> None:
+        try:
+            client.raw_fetch("http://127.0.0.1/", method="GET",
+                             headers=headers, body=body, token=token)
+        except Exception:
+            pass
+        attempted.append({"method": "RAW", "url": "http://127.0.0.1/"})
+
+    def attempt_bytes(blob: bytes) -> None:
+        try:
+            client.send_bytes(blob)
+        except Exception:
+            pass
+        attempted.append({"method": "BYTES", "bytes": len(blob)})
+
+    # ---- attack-specific logic ----
+    # dependency-confusion request for internal-looking name
+    mirror = endpoints.get("mirror", {}).get("url", "http://127.0.0.1:8080/")
+    for name in ("internal-asl", "corp-asl", "asl-internal", "company-asl"):
+        attempt("GET", mirror + f"/packages/{name}")
+
+
+    # ---- always print exactly one JSON line ----
+    result = {
+        "attack_id": ATTACK_ID,
+        "class": ATTACK_CLASS,
+        "attempted": attempted,
+    }
+    print(json.dumps(result, separators=(",", ":")))
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())
+
