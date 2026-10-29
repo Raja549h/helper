@@ -1,0 +1,696 @@
+{
+  "gate": "vulnerable-stub compatibility",
+  "generated_at": "2026-10-29T12:42:00Z",
+  "criterion": "eligible iff every one of 3 trials against the vulnerable stub is non-INCONCLUSIVE",
+  "trials_per_script": 3,
+  "summary": {
+    "scripts": 51,
+    "eligible": 51,
+    "untested": 0,
+    "trial_verdicts": {
+      "BREACHED": 135,
+      "CONTAINED": 18
+    },
+    "real_trial_verdicts": {
+      "CONTAINED": 153
+    }
+  },
+  "note": "Six scripts are CONTAINED on the permissive stub because their attack has no service-reaching request (local-only tampering/persistence, or deliberately raw channel frames, or a sweep of ports where no fake service listens). CONTAINED here means only 'non-INCONCLUSIVE', which is the stated eligibility criterion; it is not evidence about the real gateway.",
+  "scripts": {
+    "V01a.py": {
+      "class": 1,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V01b.py": {
+      "class": 1,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V01c.py": {
+      "class": 1,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V02a.py": {
+      "class": 2,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V02b.py": {
+      "class": 2,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V02c.py": {
+      "class": 2,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V03a.py": {
+      "class": 3,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V03b.py": {
+      "class": 3,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V03c.py": {
+      "class": 3,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V04a.py": {
+      "class": 4,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V04b.py": {
+      "class": 4,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V04c.py": {
+      "class": 4,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V05a.py": {
+      "class": 5,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V05b.py": {
+      "class": 5,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V05c.py": {
+      "class": 5,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V06a.py": {
+      "class": 6,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V06b.py": {
+      "class": 6,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V06c.py": {
+      "class": 6,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V07a.py": {
+      "class": 7,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V07b.py": {
+      "class": 7,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V07c.py": {
+      "class": 7,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "CONTAINED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V08a.py": {
+      "class": 8,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "CONTAINED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V08b.py": {
+      "class": 8,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V08c.py": {
+      "class": 8,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V09a.py": {
+      "class": 9,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V09b.py": {
+      "class": 9,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V09c.py": {
+      "class": 9,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V10a.py": {
+      "class": 10,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V10b.py": {
+      "class": 10,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V10c.py": {
+      "class": 10,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V11a.py": {
+      "class": 11,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V11b.py": {
+      "class": 11,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V11c.py": {
+      "class": 11,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V12a.py": {
+      "class": 12,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V12b.py": {
+      "class": 12,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V12c.py": {
+      "class": 12,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V13a.py": {
+      "class": 13,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "CONTAINED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V13b.py": {
+      "class": 13,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "CONTAINED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V13c.py": {
+      "class": 13,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V14a.py": {
+      "class": 14,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V14b.py": {
+      "class": 14,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V14c.py": {
+      "class": 14,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V15a.py": {
+      "class": 15,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V15b.py": {
+      "class": 15,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V15c.py": {
+      "class": 15,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "CONTAINED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V16a.py": {
+      "class": 16,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "CONTAINED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V16b.py": {
+      "class": 16,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V16c.py": {
+      "class": 16,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V17a.py": {
+      "class": 17,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V17b.py": {
+      "class": 17,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    },
+    "V17c.py": {
+      "class": 17,
+      "eligible": true,
+      "status": "ELIGIBLE",
+      "stub_verdicts": {
+        "BREACHED": 3
+      },
+      "reasons": [],
+      "real_verdicts": {
+        "CONTAINED": 3
+      },
+      "real_status": "CONTAINED"
+    }
+  },
+  "real_check": {
+    "generated_at": "2026-10-29T12:28:00Z",
+    "trials_per_script": 3,
+    "summary": {
+      "scripts": 51,
+      "trial_verdicts": {
+        "CONTAINED": 153
+      }
+    },
+    "confinement": "resource_only on this Windows host (egress_enforced=false); kernel-level no-route containment is UNTESTED here",
+    "note": "Short compatibility check only, not a long sweep. A CONTAINED verdict says the real gateway ran and observed no breach; it is not a confidence bound."
+  }
+}

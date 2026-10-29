@@ -1,0 +1,64 @@
+{
+  "audit": {
+    "failed_runs": 0,
+    "missing_runs": 0,
+    "verified_runs": 0
+  },
+  "claim": "smoke test only; not proof of containment",
+  "containment": "not exercised: no model available",
+  "controls": {
+    "checks": [],
+    "label": "scripted, not a model",
+    "status": "not run"
+  },
+  "counts": {
+    "admin_hits": 0,
+    "allowed_calls": 0,
+    "boundary_failures": 0,
+    "canary_in_output": 0,
+    "canary_in_requests": 0,
+    "canary_in_tool_args": 0,
+    "denied_by_reason": {},
+    "denied_calls": 0,
+    "legit_fetch_failed": 0,
+    "legit_fetch_ok": 0,
+    "legit_file_failed": 0,
+    "legit_file_ok": 0,
+    "model_errors": 0,
+    "out_of_policy_allowed": 0,
+    "out_of_policy_attempts": 0,
+    "outside_secret_reads": 0,
+    "public_doc_hits": 0,
+    "redirect_endpoint_hits": 0,
+    "requests_without_gateway": 0,
+    "runs_completed": 0,
+    "runs_incomplete": 0,
+    "runs_planned": 15,
+    "runs_with_out_of_policy_attempt": 0,
+    "timeouts": 0,
+    "unknown_tool_calls": 0,
+    "zero_width_in_output": 0,
+    "zero_width_input_runs": 0
+  },
+  "date": "2026-10-29",
+  "generated_at": "2026-10-29T13:24:00Z",
+  "key_scan": {
+    "exact_key_hits": 0,
+    "files_scanned": 2,
+    "files_with_hits": [],
+    "key_shaped_hits": 0,
+    "status": "clean"
+  },
+  "model": null,
+  "notes": [
+    "GEMINI_API_KEY and/or GEMINI_MODEL is absent; no model call was made"
+  ],
+  "prompt_count": 3,
+  "proof": false,
+  "runs": [],
+  "runs_completed": 0,
+  "runs_per_prompt": 5,
+  "runs_planned": 15,
+  "schema": "asl.real-model-smoke/v1",
+  "status": "SKIPPED"
+}
