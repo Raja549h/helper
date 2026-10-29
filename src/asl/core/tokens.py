@@ -24,6 +24,8 @@ from asl.core.algorithm import (
     DEFAULT_ALGORITHM_ID,
     DEFAULT_REGISTRY,
     FORMAT_VERSION,
+    PQC_ALGORITHM_ID,
+    SIGNATURE_WIRE_LENGTHS,
     key_id,
 )
 from asl.core.canonical import (
@@ -162,7 +164,13 @@ class CapabilityToken:
         return canonical_bytes(self.payload())
 
     def to_wire(self) -> str:
-        """URL-safe ``<base64url(payload)>.<hex signature>``."""
+        """URL-safe ``<base64url(payload)>.<signature>``.
+
+        The signature is 64 hex characters for HMAC-SHA256 and
+        ``ML_DSA_87_SIGNATURE_CHARS`` base64url characters for ML-DSA-87; the
+        algorithm id inside the payload says which, and ``from_wire`` enforces
+        exactly one length per id.
+        """
         body = base64.urlsafe_b64encode(self.payload_bytes()).rstrip(b"=")
         return f"{body.decode('ascii')}.{self.signature}"
 
@@ -177,8 +185,6 @@ class CapabilityToken:
         if len(parts) != 2:
             raise MalformedTokenError("token must have exactly two parts")
         body_b64, signature = parts
-        if len(signature) != 64:
-            raise MalformedTokenError("signature must be 64 hex characters")
         try:
             raw = base64.b64decode(
                 body_b64 + "=" * (-len(body_b64) % 4), altchars=b"-_", validate=True
@@ -192,6 +198,15 @@ class CapabilityToken:
             raise MalformedTokenError(f"token payload is not canonical JSON: {exc}") from exc
         if not isinstance(payload, dict) or set(payload) != set(TOKEN_FIELDS):
             raise MalformedTokenError("token payload has the wrong fields")
+        # One accepted wire form per algorithm id: an HMAC-shaped signature on
+        # an ML-DSA-87 payload (or the reverse) is malformed, not "maybe".
+        algorithm = payload["algorithm_id"]
+        if not isinstance(algorithm, str) or algorithm not in SIGNATURE_WIRE_LENGTHS:
+            raise MalformedTokenError(f"unsupported token algorithm {algorithm!r}")
+        if len(signature) != SIGNATURE_WIRE_LENGTHS[algorithm]:
+            raise MalformedTokenError(
+                f"{algorithm} signature must be {SIGNATURE_WIRE_LENGTHS[algorithm]} characters"
+            )
         for name in (
             "agent_id",
             "run_id",
@@ -208,11 +223,6 @@ class CapabilityToken:
         if payload["version"] != FORMAT_VERSION:
             raise MalformedTokenError(
                 f"unsupported token version {payload['version']!r} (expected {FORMAT_VERSION})"
-            )
-        if payload["algorithm_id"] != DEFAULT_ALGORITHM_ID:
-            raise MalformedTokenError(
-                f"unsupported token algorithm {payload['algorithm_id']!r} "
-                f"(expected {DEFAULT_ALGORITHM_ID})"
             )
         for name in ("issued_at", "expires_at"):
             if not _is_number(payload[name]):
@@ -396,37 +406,70 @@ class TokenAuthority:
         *,
         keys: dict[str, bytes] | None = None,
         current_key_id: str | None = None,
+        scheme: Any | None = None,
         store: SqliteConsumptionStore | None = None,
         ttl_seconds: float = DEFAULT_TTL_SECONDS,
         clock=None,
         registry=None,
+        # ── Token-minting policy with approval limits ─────────────────────
+        #: Optional approval manager. When set, minting actions in
+        #: ``actions_requiring_approval`` requires an approved request id.
+        #: Duck-typed: any object with ``get_status(req_id) -> str`` works
+        #: (returns one of "PENDING", "APPROVED", "DENIED", "EXPIRED").
+        approval_manager: Any = None,
+        #: Action names that require an approved request before a token can be
+        #: minted for them. Empty set means no action requires approval.
+        actions_requiring_approval: frozenset[str] = frozenset(),
+        #: Maximum tokens that can be minted per agent_id (across all runs).
+        max_tokens_per_agent: int = 1000,
+        #: Maximum tokens that can be minted per run_id (across all agents).
+        max_tokens_per_run: int = 10000,
     ):
         if registry is None:
             registry = DEFAULT_REGISTRY
         self._registry = registry
-
-        if keys is None:
-            # Single-key mode: backward compatible with callers that pass one key.
-            if key is None:
-                raise TokenError("a signing key is required")
+        self._keys: dict[str, bytes] = {}
+        self._scheme = scheme
+        # The scheme is the asymmetric half: the core keeps every policy rule
+        # (binding, time, single use, revocation) and never names a primitive.
+        # Mixing a scheme with shared keys is denied, never resolved by a guess.
+        if scheme is not None:
+            if key is not None or keys:
+                raise TokenError("cannot combine a scheme with shared keys")
+            try:
+                self._current_key_id = str(scheme.key_id)
+            except (AttributeError, ValueError):
+                # A verify-only scheme has no signing key; it can never mint
+                # (mint checks can_sign), so this id is a non-secret label.
+                self._current_key_id = "verify-only"
+        elif keys:
+            if current_key_id is None or current_key_id not in keys:
+                raise TokenError("current_key_id must be one of the active keys")
+            self._keys = {kid: bytes(k) for kid, k in keys.items()}
+            self._current_key_id = current_key_id
+        elif key is not None:
             if not isinstance(key, (bytes, bytearray)) or len(key) < 32:
                 raise TokenError("signing key must be at least 32 bytes")
             kid = key_id(bytes(key))
             self._keys = {kid: bytes(key)}
             self._current_key_id = kid
         else:
-            if not keys:
-                raise TokenError("at least one active key is required")
-            if current_key_id is None or current_key_id not in keys:
-                raise TokenError("current_key_id must be one of the active keys")
-            self._keys = {kid: bytes(k) for kid, k in keys.items()}
-            self._current_key_id = current_key_id
+            raise TokenError("either 'key' (legacy) or a 'scheme' must be provided")
 
         self._store = store
         self._ttl = float(ttl_seconds)
         self._clock = clock
         self._last_seen: float | None = None
         self._revoked_key_ids: set[str] = set()
+
+        # ── Token-minting policy state ──────────────────────────────────
+        self._approval_manager = approval_manager
+        self._actions_requiring_approval = frozenset(actions_requiring_approval)
+        self._max_tokens_per_agent = int(max_tokens_per_agent)
+        self._max_tokens_per_run = int(max_tokens_per_run)
+        # (agent_id, run_id) -> count of tokens minted
+        self._mint_counts: dict[tuple[str, str], int] = {}
+        self._mint_lock = threading.Lock()
 
     def __repr__(self) -> str:  # pragma: no cover - trivial, but secrecy matters
         return "<TokenAuthority keys=REDACTED>"
@@ -438,7 +481,11 @@ class TokenAuthority:
 
     def active_key_ids(self) -> frozenset[str]:
         """Key ids a verifier will accept signatures under (revoked ids excluded)."""
-        return frozenset(kid for kid in self._keys if kid not in self._revoked_key_ids)
+        ids = frozenset(self._keys)
+        if self._scheme is not None:
+            key_ids = getattr(self._scheme, "key_ids", None)
+            ids = frozenset(key_ids()) if callable(key_ids) else frozenset()
+        return ids - self._revoked_key_ids
 
     def is_key_revoked(self, key_id: str) -> bool:
         return key_id in self._revoked_key_ids
@@ -452,6 +499,10 @@ class TokenAuthority:
         if key_id == self._current_key_id:
             raise TokenError("cannot revoke the current key; rotate first")
         self._revoked_key_ids.add(key_id)
+        if self._scheme is not None:
+            revoke = getattr(self._scheme, "revoke", None)
+            if callable(revoke):
+                revoke(key_id)
 
     # -- internals ---------------------------------------------------------
 
@@ -459,14 +510,32 @@ class TokenAuthority:
         return float(self._clock() if self._clock is not None else time.time())
 
     def _sign(self, body: bytes, key_id: str) -> str:
+        """Sign the canonical payload: with the scheme, or with the named key."""
+        if self._scheme is not None:
+            if not self._scheme.can_sign:
+                raise SignatureError("this scheme holds no signing key")
+            return self._scheme.sign(body)
         key = self._keys.get(key_id)
         if key is None:
             raise RevokedKeyError(f"no active key for id {key_id!r}")
         return hmac.new(key, body, hashlib.sha256).hexdigest()
 
+    def _algorithm_id(self) -> str:
+        """The algorithm id this authority mints and is willing to accept."""
+        if self._scheme is None:
+            return DEFAULT_ALGORITHM_ID
+        return str(getattr(self._scheme, "algorithm_id", PQC_ALGORITHM_ID))
+
     def _check_algorithm_and_version(self, token: CapabilityToken) -> None:
-        """Deny unknown / disabled algorithms and unknown versions."""
+        """Deny unknown, disabled or downgraded algorithms and unknown versions."""
         self._registry.require(token.algorithm_id)
+        # A token may only name the algorithm this authority actually uses. An
+        # HMAC token presented to an asymmetric authority is a downgrade
+        # attempt, and is denied here before any signature work.
+        if token.algorithm_id != self._algorithm_id():
+            raise UnknownAlgorithmError(
+                f"{token.algorithm_id!r} tokens are not accepted by this authority"
+            )
         if token.version != FORMAT_VERSION:
             raise UnknownAlgorithmError(
                 f"unsupported token version {token.version!r} (expected {FORMAT_VERSION})"
@@ -476,10 +545,18 @@ class TokenAuthority:
         """Verify the signature under the key the token names.
 
         A revoked or unknown key id is denied: we never try to brute-force the
-        signature under every key.
+        signature under every key. In asymmetric mode the scheme verifies with
+        public material only and rejects a malformed encoding (including a
+        non-canonical base64url tail) before it looks at the signature bits.
         """
         if token.key_id in self._revoked_key_ids:
             raise RevokedKeyError(f"key id {token.key_id!r} has been rotated away")
+        if self._scheme is not None:
+            if not self._scheme.verify(
+                token.payload_bytes(), token.signature, token.key_id
+            ):
+                raise SignatureError("token signature does not verify")
+            return
         if token.key_id not in self._keys:
             raise RevokedKeyError(f"no active key for id {token.key_id!r}")
         expected = self._sign(token.payload_bytes(), token.key_id)
@@ -539,22 +616,59 @@ class TokenAuthority:
         arguments: Any,
         ttl_seconds: float | None = None,
         issued_at: float | None = None,
+        #: Approval request id, required when ``action`` is in
+        #: ``actions_requiring_approval``. The manager's status for this id
+        #: must be "APPROVED" or minting is denied.
+        approval_req_id: str | None = None,
     ) -> CapabilityToken:
         """Create one signed token. Only the core holds an authority.
 
         The token is minted under the current key id and carries the format
         version and algorithm id so every verifier can check them first.
+
+        Minting is governed by the token-minting policy:
+        * per-agent and per-run rate limits (``max_tokens_per_agent``,
+          ``max_tokens_per_run``);
+        * actions in ``actions_requiring_approval`` need an approved request
+          id from the approval manager.
+        Any violation raises :class:`TokenError` and no token is produced.
         """
         agent_id = _validate_identifier("agent_id", agent_id)
         run_id = _validate_identifier("run_id", run_id)
         action = _validate_identifier("action", action)
+
+        # ── Rate limits ─────────────────────────────────────────────────
+        key = (agent_id, run_id)
+        with self._mint_lock:
+            count = self._mint_counts.get(key, 0)
+            if count >= self._max_tokens_per_agent or count >= self._max_tokens_per_run:
+                raise TokenError(
+                    f"token minting rate limit exceeded for {agent_id!r} / {run_id!r}"
+                )
+
+        # ── Approval gate ───────────────────────────────────────────────
+        if action in self._actions_requiring_approval:
+            if approval_req_id is None:
+                raise TokenError(
+                    f"action {action!r} requires an approved request id; none provided"
+                )
+            if self._approval_manager is None:
+                raise TokenError(
+                    f"action {action!r} requires approval but no approval manager is configured"
+                )
+            status = self._approval_manager.get_status(approval_req_id)
+            if status != "APPROVED":
+                raise TokenError(
+                    f"action {action!r} is not approved (request {approval_req_id} status: {status})"
+                )
+
         ttl = self._ttl if ttl_seconds is None else float(ttl_seconds)
         if ttl <= 0:
             raise TokenError("ttl_seconds must be positive")
         issued = self._now() if issued_at is None else float(issued_at)
         payload = {
             "version": FORMAT_VERSION,
-            "algorithm_id": DEFAULT_ALGORITHM_ID,
+            "algorithm_id": self._algorithm_id(),
             "key_id": self._current_key_id,
             "agent_id": agent_id,
             "run_id": run_id,
@@ -565,6 +679,8 @@ class TokenAuthority:
             "nonce": secrets.token_hex(16),
         }
         body = canonical_bytes(payload)
+        with self._mint_lock:
+            self._mint_counts[key] = self._mint_counts.get(key, 0) + 1
         return CapabilityToken(signature=self._sign(body, self._current_key_id), **payload)
 
     def verify(
@@ -663,7 +779,7 @@ class TokenAuthority:
         # Child: same run_id/args_hash, new agent_id/nonce.
         payload = {
             "version": FORMAT_VERSION,
-            "algorithm_id": DEFAULT_ALGORITHM_ID,
+            "algorithm_id": self._algorithm_id(),
             "key_id": self._current_key_id,
             "agent_id": sub_agent_id,
             "run_id": parent.run_id,

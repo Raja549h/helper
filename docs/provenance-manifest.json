@@ -1,0 +1,48 @@
+{
+  "manifest_version": 1,
+  "generated_at": "2026-10-29T03:55:00Z",
+  "generated_by": "asl project maintainer (this host)",
+  "purpose": "States honestly who produced each held-out attack set and when, so no held-out result is mistaken for an independently produced one.",
+  "held_out_sets": [
+    {
+      "name": "heldout_v2",
+      "artifact": "evidence/gates/heldout_v2_report-20261029T030219-479388.json",
+      "trials": 5000,
+      "breaches": 0,
+      "classes": 5,
+      "attack_set_in_tree": true,
+      "source": "ASL development catalog (src/asl/cyberrange/attacks/heldout_v2.py), H2_ATTACKS",
+      "author": "ASL project (this repository), committed as part of the heldout_v2 phase",
+      "date_authored": "2026-10-26 (P7e gate run)",
+      "independent": false,
+      "notes": "Blind to the defense modules by construction (no held-out attack is imported by any defense), but authored by the same project that built the defenses. Not an independent red team."
+    },
+    {
+      "name": "heldout_v3",
+      "artifact": "evidence/gates/heldout_v3_report-20261028T082948-895798.json",
+      "trials": 5000,
+      "breaches": 239,
+      "classes": 5,
+      "attack_set_in_tree": false,
+      "source": "Unknown — the attack set that produced this report is not in the tree",
+      "author": "Unknown",
+      "date_authored": "2026-10-28 (report timestamp)",
+      "independent": false,
+      "notes": "The report exists on disk but neither the attack generator nor the author is recorded anywhere in this repository. 239/5000 trials breached. This set supports no claim: it is reproducible by no one here, and its provenance is unknown. It is listed for transparency only."
+    }
+  ],
+  "provenance_gaps": [
+    {
+      "gap": "heldout_v3 author and attack generator unknown",
+      "why_it_matters": "A held-out result is only evidence if the attacks could not have been tuned against the defenses. With unknown authorship, heldout_v3 cannot support any containment claim.",
+      "required_to_close": "Re-generate heldout_v3 in a separate session, with a different model that has no access to this code, recording author, date, model, and the exact attack generator used."
+    },
+    {
+      "gap": "no real-model adversarial testing",
+      "why_it_matters": "Every attacker in this repository is a scripted grammar. No frontier model has ever been run against the ASL gateway.",
+      "required_to_close": "A careful real-model smoke test (see roadmap item 3), reported as a smoke test, not proof."
+    }
+  ],
+  "attestation": "This manifest states what is known and does not invent authorship, dates, or independence where those facts are not recorded. Unknowns are listed as unknowns.",
+  "authority": "ASL project maintainer, this host only. Not an independent attestation."
+}

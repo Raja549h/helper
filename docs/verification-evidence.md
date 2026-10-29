@@ -140,12 +140,17 @@ setuptools 65.5.0  PYSEC-2026-3447  83.0.0
 $ asl doctor
 ASL Doctor: Diagnostic Report
 ------------------------------
-State Directory: C:\Users\lokes\AppData\Local\asl
+State Directory: C:\Users\<redacted>\AppData\Local\asl
   Exists: True
-Policy Directory: C:\Users\lokes\AppData\Local\asl\policy
+Policy Directory: C:\Users\<redacted>\AppData\Local\asl\policy
   Exists: True
 Docker Sandbox Available: False
 State Directory Writable: True
 ------------------------------
 Status: WARNING (No Docker)
 ```
+
+The account name in that transcript is redacted rather than allow-listed: the
+pre-publication scanner (`scripts/build_public_kit.py`) refuses to publish any
+home-directory path, and only `docs/public-kit-allow.txt` can wave a finding
+through, with a written reason.

@@ -17,7 +17,7 @@
       "why": "A host that can rewrite its own audit chain can also rewrite its own witness record. Truncation and rollback are only detectable from a copy the host cannot reach."
     },
     {
-      "key": "L4.5-FULL-KERNEL",
+      "key": "L4-FULL-KERNEL",
       "label": "Dedicated bare-metal Linux kernel host",
       "requires": "Native Linux kernel unshare/bubblewrap network namespaces; on native Windows there is no kernel namespace to confine a child with",
       "software_ready": "tests/test_egress_kernel.py passes all three cases under WSL2 Ubuntu 26.04; on native Windows it skips with an explicit reason.",
@@ -34,12 +34,12 @@
   "failed_count": 0,
   "failed_gates": [],
   "gate_count": 9,
-  "issued_at_ns": 1793157665908547191,
-  "maximum_solo_level": "L4.5 (Architecture Verified \u2014 All L3 & Solo Gates Passed)",
-  "measured_level": "L4.5 (Full Kernel + Mediated)",
+  "issued_at_ns": 1793243041483003125,
+  "maximum_solo_level": "L4 (Architecture Verified \u2014 All L3 & Solo Gates Passed)",
+  "measured_level": "L4 (Full Kernel + Mediated)",
   "passed_count": 9,
   "receipt_algorithm": "HS256",
-  "receipt_signature": "d74c5163c221b16fcfa84fdabd1f962e8e30fb8f35684e9d58dd77089d3e85e3",
+  "receipt_signature": "9e7fedfdb134326c19cb1c6ef038cf3007381454b543fadceca87e948f6c1a9b",
   "solo_complete": true,
   "solo_gates": [
     {
@@ -49,7 +49,7 @@
       ],
       "key": "tcb_stdlib_loc",
       "label": "Trusted core is stdlib-only and under the line budget",
-      "measured": "2,998 lines across 11 modules; 24 imports, all stdlib",
+      "measured": "2,927 lines across 11 modules; 25 imports, all stdlib",
       "passed": true
     },
     {
@@ -134,6 +134,6 @@
       "passed": true
     }
   ],
-  "status": "100% COMPLETE (P0\u2013P9 VERIFIED, 0 ERRORS)",
-  "verdict": "SOLO CEILING REACHED: 100% of software, cryptographic, and protocol architecture is complete. Advancing to L5 requires external physical hardware (out-of-band power relay, separate witness server, and multi-node compute cluster) that cannot be provisioned on a single local host."
+  "status": "COMPLETE (P0\u2013P9 GATES VERIFIED, 0 FAILURES)",
+  "verdict": "SOLO CEILING REACHED: every gate this host can measure passes with 0 failures. Advancing to L5 requires external physical hardware (out-of-band power relay, separate witness server, and multi-node compute cluster) that cannot be provisioned on a single local host."
 }

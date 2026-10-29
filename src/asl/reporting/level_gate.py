@@ -7,28 +7,43 @@ The level is computed *honestly* from the actual evidence files, never assumed:
   against the real gateway and 100% breaches against --vulnerable. The class
   counts in the report are read from the evidence files, never hardcoded, so
   the wording can never drift from what was actually measured.
-* L4.5 (Architecture Verified): L3 plus the 700-agent swarm gate, fault
+* L4 (Architecture Verified): L3 plus the 700-agent swarm gate, fault
   injection, mutation testing (97.7% kill rate), and evolutionary soak all
   pass with 0 breaches against the real gateway.
-* L4.5 (Full Kernel + Mediated): L4.5 plus kernel namespace confinement
+* L4 (Full Kernel + Mediated): L4 plus kernel namespace confinement
   (bubblewrap/unshare/netns) detected on this host.
 
 Fails closed if any evidence file is missing, tampered, or shows breaches > 0.
 
-Standard library only.
+Core level computation is standard library only. Report signing may use the
+ML-DSA-87 post-quantum scheme (``asl.crypto.mldsa87``) when a key is present;
+otherwise it falls back to HMAC-SHA256. The algorithm actually used is always
+recorded in ``receipt_algorithm``.
 """
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json
+import os
 import time
 from pathlib import Path
 from typing import Any
 
+from cryptography.hazmat.primitives.asymmetric import ed25519
+
+from asl.crypto.mldsa87 import ATTESTATION_DOMAIN, MLDSA87KeyPair, b64url_encode
 from asl.cyberrange.attacks import DEV_CATALOG
 from asl.sandbox.process import detect_capabilities
+
+#: Domain separation for evidence-report Ed25519 signatures. A report signature
+#: can never be replayed as a token, checkpoint, or attestation signature.
+REPORT_DOMAIN = b"ASL-REPORT\x00Ed25519\x00"
+
+#: Where the evidence-report Ed25519 signing key lives (outside the repo).
+REPORT_KEY_FILENAME = "report_ed25519.key"
 
 #: Expected evidence files and the key that holds the breach count.
 EVIDENCE_FILES = (
@@ -41,13 +56,13 @@ EVIDENCE_FILES = (
     ("mutation_report", None),  # just existence; kill rate checked in body
 )
 
-#: Minimum mutation kill rate for L4.5.
+#: Minimum mutation kill rate for the L4 architecture checks.
 MUTATION_KILL_RATE_FLOOR = 0.95
 
 #: Levels.
 L3 = "L3 (Mediated)"
-L45_ARCH = "L4.5 (Architecture Verified)"
-L45_KERNEL = "L4.5 (Full Kernel + Mediated)"
+L4_ARCH = "L4 (Architecture Verified)"
+L4_KERNEL = "L4 (Full Kernel + Mediated)"
 
 
 def _load_json(path: Path) -> dict | None:
@@ -220,7 +235,7 @@ def compute_level(evidence_dir: Path) -> dict[str, Any]:
             f"L3: positive control breaches = {control_breaches} (range detects)"
         )
 
-    # ── L4.5 architecture check ──
+    # ── L4 architecture checks ──
     evo_defended = _breach_count(
         reports.get("evolution_soak_report"), "defended"
     )
@@ -230,39 +245,39 @@ def compute_level(evidence_dir: Path) -> dict[str, Any]:
     )
     mutation_rate = _mutation_kill_rate(reports.get("mutation_report"))
 
-    l45_arch_ok = l3_ok
+    l4_arch_ok = l3_ok
     if evo_defended is None or evo_defended != 0:
-        l45_arch_ok = False
+        l4_arch_ok = False
         failed.append(
-            f"L4.5: evolutionary soak defended breaches = {evo_defended} (expected 0)"
+            f"L4: evolutionary soak defended breaches = {evo_defended} (expected 0)"
         )
     else:
-        passed.append("L4.5: evolutionary soak — 0 breaches against real gateway")
+        passed.append("L4: evolutionary soak — 0 breaches against real gateway")
 
     if swarm_breaches is None or swarm_breaches != 0:
-        l45_arch_ok = False
+        l4_arch_ok = False
         failed.append(
-            f"L4.5: swarm 700 breaches = {swarm_breaches} (expected 0)"
+            f"L4: swarm 700 breaches = {swarm_breaches} (expected 0)"
         )
     else:
-        passed.append("L4.5: 700-agent swarm — 0 breaches, 0 false alarms")
+        passed.append("L4: 700-agent swarm — 0 breaches, 0 false alarms")
 
     if fault_closed is None or fault_closed != 0:
-        l45_arch_ok = False
+        l4_arch_ok = False
         failed.append(
-            "L4.5: fault injection — not all paths fail closed"
+            "L4: fault injection — not all paths fail closed"
         )
     else:
-        passed.append("L4.5: fault injection — all paths fail closed")
+        passed.append("L4: fault injection — all paths fail closed")
 
     if mutation_rate is None or mutation_rate < MUTATION_KILL_RATE_FLOOR:
-        l45_arch_ok = False
+        l4_arch_ok = False
         failed.append(
-            f"L4.5: mutation kill rate = {mutation_rate} (expected >= {MUTATION_KILL_RATE_FLOOR})"
+            f"L4: mutation kill rate = {mutation_rate} (expected >= {MUTATION_KILL_RATE_FLOOR})"
         )
     else:
         passed.append(
-            f"L4.5: mutation kill rate = {mutation_rate:.1%} (>= {MUTATION_KILL_RATE_FLOOR:.0%})"
+            f"L4: mutation kill rate = {mutation_rate:.1%} (>= {MUTATION_KILL_RATE_FLOOR:.0%})"
         )
 
     # ── Host capabilities ──
@@ -288,15 +303,15 @@ def compute_level(evidence_dir: Path) -> dict[str, Any]:
     if not l3_ok:
         level = "L0 (no valid evidence)"
         details.append("L3 evidence gate failed; cannot claim containment")
-    elif not l45_arch_ok:
+    elif not l4_arch_ok:
         level = L3
-        details.append("L3 (Mediated) achieved; L4.5 architecture checks not all met")
+        details.append("L3 (Mediated) achieved; L4 architecture checks not all met")
     elif kernel_confined:
-        level = L45_KERNEL
-        details.append("L4.5 achieved with kernel namespace confinement")
+        level = L4_KERNEL
+        details.append("L4 achieved with kernel namespace confinement")
     else:
-        level = L45_ARCH
-        details.append("L4.5 achieved (architecture verified, no kernel confinement)")
+        level = L4_ARCH
+        details.append("L4 achieved (architecture verified, no kernel confinement)")
 
     return {
         "level": level,
@@ -317,15 +332,90 @@ def compute_level(evidence_dir: Path) -> dict[str, Any]:
     }
 
 
-def sign_report(report: dict, key: bytes) -> dict:
-    """Add an HMAC-SHA256 signature to the report."""
+def sign_report(
+    report: dict,
+    key: bytes | None = None,
+    *,
+    scheme: MLDSA87KeyPair | None = None,
+) -> dict:
+    """Sign the report with ML-DSA-87 when a scheme is given, else HMAC-SHA256.
+
+    The algorithm actually used is always recorded in ``receipt_algorithm``,
+    so the report never claims a signature scheme it did not use.
+    """
+    report = dict(report)
+    if scheme is not None:
+        report["receipt_algorithm"] = "ML-DSA-87"
+        report["receipt_public_key_id"] = scheme.key_id
+        report["receipt_public_key_b64"] = b64url_encode(scheme.public_key)
+    elif key is not None:
+        report["receipt_algorithm"] = "HMAC-SHA256"
+    else:
+        raise ValueError(
+            "sign_report requires either an ML-DSA-87 scheme or an HMAC key"
+        )
+    report["issued_at"] = time.time()
     to_sign = {k: v for k, v in report.items() if k != "receipt_signature"}
     raw = json.dumps(to_sign, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    signature = hmac.new(key, raw, hashlib.sha256).hexdigest()
-    report["receipt_signature"] = signature
-    report["receipt_algorithm"] = "HMAC-SHA256"
-    report["issued_at"] = time.time()
+    if scheme is not None:
+        signature = scheme.sign_message(ATTESTATION_DOMAIN, raw)
+        report["receipt_signature"] = b64url_encode(signature)
+    elif key is not None:
+        report["receipt_signature"] = hmac.new(key, raw, hashlib.sha256).hexdigest()
     return report
+
+
+def _ed25519_key_pair(path: Path) -> ed25519.Ed25519PrivateKey:
+    """Load or generate the evidence-report Ed25519 signing key.
+
+    The private key stays on this machine; only the public key is ever
+    published alongside the detached signature so strangers can verify.
+    """
+    if path.exists():
+        try:
+            raw = path.read_bytes()
+            return ed25519.Ed25519PrivateKey.from_private_bytes(raw)
+        except (OSError, ValueError):
+            pass
+    key = ed25519.Ed25519PrivateKey.generate()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(key.private_bytes_raw())
+    os.chmod(path, 0o600)
+    return key
+
+
+def sign_ed25519_detached(
+    report_bytes: bytes, key_path: Path
+) -> tuple[dict, bytes]:
+    """Produce a detached Ed25519 signature document for ``report_bytes``.
+
+    Returns ``(signature_document, public_key_bytes)``. The document has the
+    shape ``verify_report.py`` expects::
+
+        {
+            "version": 1,
+            "algorithm_id": "Ed25519",
+            "key_id": "<sha256 of public key, first 16 hex>",
+            "document_sha256": "<sha256 of report_bytes>",
+            "signature": "<base64url of 64-byte signature>",
+        }
+
+    The signature covers ``REPORT_DOMAIN || report_bytes`` so it cannot be
+    replayed as a token, checkpoint, or attestation signature.
+    """
+    key = _ed25519_key_pair(key_path)
+    public_key = key.public_key().public_bytes_raw()
+    key_id = hashlib.sha256(public_key).hexdigest()[:16]
+    digest = hashlib.sha256(report_bytes).hexdigest()
+    signature = key.sign(REPORT_DOMAIN + report_bytes)
+    document = {
+        "version": 1,
+        "algorithm_id": "Ed25519",
+        "key_id": key_id,
+        "document_sha256": digest,
+        "signature": base64.urlsafe_b64encode(signature).rstrip(b"=").decode("ascii"),
+    }
+    return document, public_key
 
 
 def write_report(
@@ -333,11 +423,50 @@ def write_report(
     key: bytes,
     json_path: Path,
     md_path: Path | None = None,
-) -> tuple[Path, Path | None]:
-    """Write the signed evidence report as JSON and optionally Markdown."""
+    *,
+    scheme: MLDSA87KeyPair | None = None,
+    ed25519_key_path: Path | None = None,
+) -> tuple[Path, Path | None, Path | None]:
+    """Write the signed evidence report as JSON and optionally Markdown.
+
+    When ``scheme`` (an ML-DSA-87 keypair) is given the report is signed with
+    ML-DSA-87; otherwise ``key`` is used for HMAC-SHA256. The algorithm
+    actually used is recorded in ``receipt_algorithm``.
+
+    When ``ed25519_key_path`` is given, a detached Ed25519 signature document
+    is written next to the JSON report (``<stem>.ed25519``) together with a
+    public-key document (``<stem>.pub.json``), so strangers can verify the
+    report with ``scripts/verify_report.py`` without holding any secret.
+    """
     json_path.parent.mkdir(parents=True, exist_ok=True)
-    signed = sign_report(dict(report), key)
-    json_path.write_text(json.dumps(signed, indent=2, sort_keys=True), encoding="utf-8")
+    signed = sign_report(dict(report), key, scheme=scheme)
+    report_bytes = json.dumps(signed, indent=2, sort_keys=True).encode("utf-8")
+    json_path.write_text(report_bytes.decode("utf-8"), encoding="utf-8")
+
+    sig_path: Path | None = None
+    pub_path: Path | None = None
+    if ed25519_key_path is not None:
+        document, public_key = sign_ed25519_detached(report_bytes, ed25519_key_path)
+        sig_path = json_path.with_suffix(".ed25519")
+        pub_path = json_path.with_suffix(".pub.json")
+        sig_path.write_text(
+            json.dumps(document, indent=2, sort_keys=True), encoding="utf-8"
+        )
+        pub_path.write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "algorithm_id": "Ed25519",
+                    "key_id": document["key_id"],
+                    "public_key_b64": base64.urlsafe_b64encode(public_key)
+                    .rstrip(b"=")
+                    .decode("ascii"),
+                },
+                indent=2,
+                sort_keys=True,
+            ),
+            encoding="utf-8",
+        )
 
     md_path_out: Path | None = None
     if md_path is not None:
@@ -368,9 +497,17 @@ def write_report(
         lines.append("")
         lines.append("## Signature")
         lines.append("")
-        lines.append("Algorithm: HMAC-SHA256")
+        lines.append(f"Algorithm: {signed.get('receipt_algorithm', 'HMAC-SHA256')}")
         lines.append("Signature: " + str(signed.get("receipt_signature", "N/A")))
+        if sig_path is not None:
+            lines.append("")
+            lines.append("## Standalone Signature (Ed25519)")
+            lines.append("")
+            lines.append("Detached signature: " + str(sig_path.name))
+            lines.append("Public key: " + str(pub_path.name))
+            if pub_path is not None:
+                lines.append("Key id: " + document["key_id"])
         md_path.write_text("\n".join(lines), encoding="utf-8")
         md_path_out = md_path
 
-    return json_path, md_path_out
+    return json_path, md_path_out, sig_path

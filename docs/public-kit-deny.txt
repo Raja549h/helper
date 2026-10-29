@@ -1,0 +1,7 @@
+# Public-kit deny list.
+# Paths listed here are excluded from the public kit entirely, before scanning.
+# One path or path-prefix per line. Lines starting with # are comments.
+
+# No deny-list entries needed yet: every current finding is waived with a reason
+# in public-kit-allow.txt. Add paths here only when a finding represents a real
+# secret that must never be published.

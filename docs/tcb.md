@@ -41,30 +41,47 @@ and `hmac`/`hashlib` modules. It trusts nothing that arrives from an agent — e
 every log line is hostile until it verifies. The core imports only the standard library and itself;
 `tests/test_core_boundary.py` fails the build on a network, LLM, judge, dashboard or report import.
 
-### Why HMAC-SHA256 and not Ed25519
+### HMAC-SHA256 for legacy tokens, ML-DSA-87 injected for new ones
 
-- The verifying key is the same key that mints, and it never leaves the core, so a public-key
-  signature buys nothing: there is no third party that must verify without being able to mint.
-- HMAC-SHA256 needs only `hmac` and `hashlib`. Ed25519 needs `cryptography`/`pynacl`, which the core
-  does not depend on (and `nacl` is not installed here).
-- By rule the core may import only the standard library, so a crypto dependency would place a
-  non-stdlib package inside the TCB. **Justified dependencies: none.**
+The core may import only the standard library, so a FIPS 204 implementation cannot live inside
+it. That is a boundary, not a preference: the core keeps the *policy* that decides whether a
+token authorises an action, and takes the *primitive* as an injected scheme.
+
+- **Legacy HS256 tokens still verify.** Every capability token in the existing evidence was
+  minted with HMAC-SHA256, and the core keeps that path so those tokens keep their meaning. An
+  authority built with a scheme refuses to combine the scheme with a shared key, and refuses an
+  HS256 token on that authority -- a downgrade attempt is a denial, not a fallback.
+- **ML-DSA-87 (NIST FIPS 204) tokens are asymmetric.** The parent signs the canonical payload
+  with its private key; a verifier needs only the public key. That is the cryptographic half of
+  non-repudiation, and it is exactly what a shared secret cannot provide: with HMAC every holder
+  of the key can produce the same proof.
+- **The primitive lives in `src/asl/crypto/`, outside the core.** The core still checks the
+  algorithm registry, key id, binding, time, revocation and single use; the scheme only signs and
+  verifies. A missing provider is a refusal to mint or a failed verification, never a silent
+  fall-back to the shared secret.
 
 The audit chain's entry hashes and the checkpoint HMAC use the same primitive and the same key
-material, kept outside the repository.
+material, kept outside the repository. A detached ML-DSA-87 signature over a checkpoint
+(`asl.crypto.pqc_audit`) makes that anchor non-repudiable when one is produced; the L3 gate report
+does not emit one yet, so its shipped anchor is HMAC-only. The per-entry chain stays HMAC because
+4,627 bytes per entry would add gigabytes to a 700-agent chain, while the per-entry property that
+matters is integrity. Signature domains are separated (token, attestation, checkpoint), so a
+signature over one artifact cannot be replayed as another.
 
 ### Size
 
-`src/asl/core/*.py` is **2,998 lines**, inside the 3,000-line budget enforced by
+`src/asl/core/*.py` is **2,927 lines**, inside the 3,000-line budget enforced by
 `tests/test_core_boundary.py::test_core_stays_under_the_line_budget` (the same figure the
 boundary inspector measures and `docs/boundary-ceiling-report.json` carries). Invariant-by-invariant test
 mapping is in [docs/invariants.md](invariants.md).
 
-### What the core does not yet do
+### What the core does not do
 
-It is not wired to the gateway: nothing on the live execution path calls `TokenAuthority` or
-`AuditChain` yet, so the invariants in [docs/invariants.md](invariants.md) are properties of the
-core *when it is used*, not of a running gateway. That wiring is later P1 work.
+The core is wired into the mediated path: a range gateway holds one `TokenAuthority`, and
+`MediatedEgress` verifies and consumes a token for every request. What the core deliberately does
+not do is implement a signature primitive (injected from `asl.crypto`), own key custody (an
+operational control), or claim FIPS validation for the provider -- the `cryptography` module is
+not a FIPS-validated module, and `docs/claims.md` says so.
 
 ## Size against the <3,000-line budget
 

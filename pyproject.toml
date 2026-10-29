@@ -26,9 +26,16 @@ dev = [
     "hypothesis>=6.0",
     "ruff>=0.1.0",
     "pytest-cov>=4.0",
+    # P13: the ML-DSA-87 provider. The tests need it; without it the
+    # asymmetric authority refuses to mint or verifies nothing, which is the
+    # fail-closed behaviour, not a skip.
+    "cryptography>=50.0",
 ]
 vault = [
     "cryptography>=41.0",
+]
+pqc = [
+    "cryptography>=50.0",
 ]
 sandbox = [
     "docker>=6.0",

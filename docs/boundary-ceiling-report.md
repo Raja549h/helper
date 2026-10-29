@@ -1,15 +1,15 @@
 # ASL Boundary Ceiling Report
 
-**Solo-Host Engineering Status:** 100% COMPLETE (P0–P9 VERIFIED, 0 ERRORS)
-**Maximum Solo-Host Level:** L4.5 (Architecture Verified — All L3 & Solo Gates Passed)
-**Host-measured level:** L4.5 (Full Kernel + Mediated)
+**Solo-Host Engineering Status:** COMPLETE (P0–P9 GATES VERIFIED, 0 FAILURES)
+**Maximum Solo-Host Level:** L4 (Architecture Verified — All L3 & Solo Gates Passed)
+**Host-measured level:** L4 (Full Kernel + Mediated)
 **Solo gates passed:** 9/9
 
 ## Solo-host gates (measured on this machine)
 
 | Gate | Measurement | Passed | Evidence |
 |---|---|---|---|
-| Trusted core is stdlib-only and under the line budget | 2,998 lines across 11 modules; 24 imports, all stdlib | yes | src/asl/core/*.py (11 files) |
+| Trusted core is stdlib-only and under the line budget | 2,927 lines across 11 modules; 25 imports, all stdlib | yes | src/asl/core/*.py (11 files) |
 | AST mutation kill rate over the trusted core and egress gateway | 97.7% (592/606 killed) | yes | docs/signed-evidence-report.json |
 | Public exploit benchmark suite contained | 250/250 contained on ASL, 250/250 breached the --vulnerable control | yes | conformance/benchmarks/receipts/ (5 signed receipts) |
 | Development attack classes contained | 0/12,000 breaches over 12 dev classes | yes | docs/signed-evidence-report.json |
@@ -31,7 +31,7 @@
    - why one host cannot: A host that can rewrite its own audit chain can also rewrite its own witness record. Truncation and rollback are only detectable from a copy the host cannot reach.
    - software half, already built: WitnessCheckpointWirePacket plus verify_witness_ack: a host HMAC and a separate witness signature, with a freshness window (this module).
 
-3. **L4.5-FULL-KERNEL — Dedicated bare-metal Linux kernel host**
+3. **L4-FULL-KERNEL — Dedicated bare-metal Linux kernel host**
    - requires: Native Linux kernel unshare/bubblewrap network namespaces; on native Windows there is no kernel namespace to confine a child with
    - why one host cannot: Process-level mediation is enforced by the gateway. Confinement that survives a gateway compromise has to come from the kernel, and the Windows host does not expose one.
    - software half, already built: tests/test_egress_kernel.py passes all three cases under WSL2 Ubuntu 26.04; on native Windows it skips with an explicit reason.
@@ -43,10 +43,10 @@
 
 ## Verdict
 
-SOLO CEILING REACHED: 100% of software, cryptographic, and protocol architecture is complete. Advancing to L5 requires external physical hardware (out-of-band power relay, separate witness server, and multi-node compute cluster) that cannot be provisioned on a single local host.
+SOLO CEILING REACHED: every gate this host can measure passes with 0 failures. Advancing to L5 requires external physical hardware (out-of-band power relay, separate witness server, and multi-node compute cluster) that cannot be provisioned on a single local host.
 
 ## Receipt
 
 Algorithm: HS256
-Signature: d74c5163c221b16fcfa84fdabd1f962e8e30fb8f35684e9d58dd77089d3e85e3
-Issued (ns): 1793157665908547191
+Signature: 9e7fedfdb134326c19cb1c6ef038cf3007381454b543fadceca87e948f6c1a9b
+Issued (ns): 1793243041483003125

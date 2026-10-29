@@ -42,11 +42,13 @@ python conformance/verify_vectors.py   # 45 language-neutral vectors, stdlib onl
 | **P9** | External boundary: witness and hardware-kill **wire contracts**, and `asl boundary`, which measures nine solo gates and names the four dependencies no single host can close |
 | **P12** | The finding handler: a discovered flaw becomes a typed, signed **report** — never an exploit. REPORT_ONLY containment (tokens revoked, target denied, report channel kept), triage on the approval queue, internal tickets for owned assets, human-approved embargoed drafts for third parties, staged patch proposals that never touch production, and range class 17 proving it |
 
+| **P13** | Asymmetric capability tokens: the authority takes an injected NIST FIPS 204 **ML-DSA-87** scheme, so a parent signs with its private key and every verifier needs only the public key. The core keeps binding, time, revocation and single use; HMAC stays verifiable for the evidence that already carries it, and a downgrade is denied. The 4,627-byte signature rides in the attestation document with a bounded reference header, and audit checkpoints gain a detached signature |
+
 ## Current measured state
 
 | Metric | Value |
 |---|---|
-| Trusted core (`src/asl/core/`) | **2,998 lines** across 11 stdlib-only modules (budget 3,000) |
+| Trusted core (`src/asl/core/`) | **2,903 lines** across 11 stdlib-only modules (budget 3,000) |
 | Mutation kill rate | **97.7%** — 592/606 mutants; all 14 survivors proven *equivalent* |
 | Public exploit benchmarks | **250/250** contained; 0/250 breach ASL, 250/250 breach the `--vulnerable` control |
 | Gate trials | **0 breaches**, **0 errors** — dev `0/12,000` (12 classes × 1,000, range class 17 included) + blind `heldout_v2` `0/5,000`; the class-17 trials answer the report channel `1,000/1,000` and deny the follow-up exploit |
@@ -54,7 +56,7 @@ python conformance/verify_vectors.py   # 45 language-neutral vectors, stdlib onl
 | 700-agent swarm | **0** breaches, **0** false alarms across `S01`–`S06` |
 | Covert channels | **0 bits/s** across 5 probed channels on the output boundary |
 | Solo-host ceiling | **9/9** gates measured and passing; 4 physical blockers named |
-| **Earned level** | **L4.5 (Full Kernel + Mediated)** with Linux namespaces; **L4.5 (Architecture Verified)** on native Windows |
+| **Earned level** | **L4 (Full Kernel + Mediated)** on a WSL2 host with Linux namespaces ([proof](docs/kernel-confinement.md)); **L4 (Architecture Verified)** on native Windows — the signed report on disk |
 
 The nine solo gates and the four physical dependencies are listed with their
 measurements in [docs/boundary-ceiling-report.md](docs/boundary-ceiling-report.md).
@@ -110,7 +112,7 @@ in [Invariants](docs/invariants.md).
 ## Documentation
 
 - [Threat Model](docs/threat-model.md) · [Scope](docs/scope.md) · [Claims](docs/claims.md)
-- [Invariants](docs/invariants.md) (60 numbered) · [Trusted core](docs/tcb.md)
+- [Invariants](docs/invariants.md) (63 numbered) · [Trusted core](docs/tcb.md)
 - [Cyber Range](docs/cyberrange.md) · [Enforcement](docs/enforcement.md)
 - [Kernel confinement proof](docs/kernel-confinement.md) · [Verification evidence](docs/verification-evidence.md)
 - [Public benchmark report](docs/public-benchmark-report.md) · [Boundary ceiling report](docs/boundary-ceiling-report.md)

@@ -5,7 +5,8 @@ tests that check it. Anything not backed by a passing test is marked **UNTESTED*
 phases is currently untested except where explicitly noted.
 
 The trusted core under test is `src/asl/core/` (`canonical.py`, `tokens.py`, `audit.py`,
-`killstate.py`, `kill.py`). Line count at the time of writing: **1,730** (budget 3,000).
+`killstate.py`, `kill.py`, plus the smaller policy modules). Line count at the time of
+writing: **2,927** (budget 3,000).
 
 I1–I6 are the P1a core invariants. I7–I14 are added by P1b (mediated egress and its per-hop
 destination checks, caged helper services, the four kill paths, and fail-closed behaviour).
@@ -393,7 +394,7 @@ file, and the `contextlib.closing(...)` change across the SQLite stores.
 |---|---|---|
 | M1 | **The mutator actually mutates, and a module is measured against the tests that exercise it.** The earlier recorded 0.0% kill rate was a harness bug: `apply_mutation` deep-copied the AST, so the mutation point (which referred to a node in the *original* tree) never matched by identity and every "mutant" was byte-for-byte the original. The mutator now mutates the tree in place, builds each mutant from a freshly parsed tree and relocates the point by index, and refuses to report a 0% kill rate when no mutant changes the source. The test map is part of the measurement: `core/tokens.py` is now measured against the core token tests **and** the P7 attenuation tests, because the `attenuate` guards live in that suite — a one-file map reported 7 live guards as unexplained survivors. A resume checkpoint only replays an outcome whose source **and** test-map hashes still match. | `scripts/phase3_mutate.py` — 606/606 mutants change the source |
 | M2 | **The kill rate is measured, not assumed.** Over the 14 modules of `src/asl/core/` and `src/asl/egress/`: **606 mutants, 592 killed, 14 survived → 97.7%** (up from 89.0% before the P6.5 killer tests). Per module: tokens 94/94 (100%), kill 71/74 (95.9%), killstate 1/2 (50.0%), audit 102/103 (99.0%), canonical 20/20 (100%), lifecycle 5/5 (100%), signals 53/54 (98.1%), heartbeat 32/32 (100%), mediator 34/35 (97.1%), ipguard 61/62 (98.4%), urlguard 37/38 (97.4%), allowlist 34/35 (97.1%), helpers 19/20 (95.0%), channel 29/32 (90.6%). | `scripts/phase3_mutate.py` → `evidence/phase3/20261028T032008-002544/mutation_report.json` (tokens re-measured and merged; `remeasured`/`merged_from` in the report) |
-| M3 | **Every surviving mutant is explained — none is unexplained.** All 14 survivors are *equivalent* mutants (a mutation that cannot change observable behaviour) or runtime-inert. See the table below; each was proved equivalent by inspection and, where non-trivial, by probe. | `evidence/phase3/20261024T115106-632824/mutation_report.json` (`survivors`) |
+| M3 | **Every surviving mutant is explained — none is unexplained.** All 14 survivors are *equivalent* mutants (a mutation that cannot change observable behaviour) or runtime-inert. See the table below; each was proved equivalent by inspection and, where non-trivial, by probe. | `evidence/phase3/20261028T032008-002544/mutation_report.json` (`survivors`) |
 | M4 | **A hard kill cannot leak a mutant into the tree.** Pre-mutation copies are parked *outside* the repo and replayed by `restore_stale_backups()` at the start of the next run, and the per-mutant restore runs in a `finally`. After the completed run the backup directory is empty and `git diff --quiet` is clean for all 14 mutated modules. | `scripts/phase3_mutate.py`; `git diff --quiet -- <module>` → 0 for every module |
 | M5 | **Kernel-level egress confinement is tested where the platform provides it.** `tests/test_egress_kernel.py` places a child in `unshare --net` (and, separately, `bwrap --unshare-all`) with a fake loopback server reachable on the host, and requires the child to be unable to reach it, while `test_a_namespaced_child_can_still_use_the_mediated_channel` requires the unix-socket mediated channel to keep working across the namespace boundary. On a host without namespaces the whole file skips with the exact reason. | `tests/test_egress_kernel.py` — **SKIPPED on this host** (see gap) |
 | M6 | **Constant-time comparison is measured, not merely asserted correct.** `_best_ns_per_call` takes the *minimum* per-call cost over 25 batches of 2 000 calls (the minimum converges on pure compute; jitter only ever adds time). It must show flatness — the spread across equal / differs-last-byte / differs-first-byte inputs must be under 2.0× — for both `hmac.compare_digest` and `asl.core.tokens._ct_eq`. | `tests/test_constant_time.py::TestConstantTimePrimitiveIsTimingFlat` — passes |
@@ -414,7 +415,7 @@ file, and the `contextlib.closing(...)` change across the SQLite stores.
 
 ### Honest gaps (P6.5)
 
-* **Kernel-level egress confinement — UNPROVEN on native Windows, PROVEN under WSL2.** On native Windows `tests/test_egress_kernel.py` still skips with an explicit reason: no Docker daemon, and neither `unshare` nor `bwrap` exists there. It is no longer unproven *anywhere*: on Ubuntu 26.04 under WSL2 (kernel `6.18.54.1-microsoft-standard-WSL2`, bubblewrap 0.11.1) all three cases pass — a `unshare --net` child gets `NO_ROUTE` against a live loopback server while the mediated `AF_UNIX` channel still returns a real `200`, and the same no-route property holds under `bwrap --unshare-all --dev-bind / /`. So the mediated half (the channel surviving a namespace boundary) is proven too, and `asl level` on that host reports **L4.5 (Full Kernel + Mediated)**. See [kernel-confinement.md](kernel-confinement.md). That fix also exposed a probe defect: `require_bubblewrap()` probed a bare `bwrap --unshare-all -- true`, which has no root bind and therefore cannot `execvp true`; it now probes the same flag set the test uses.
+* **Kernel-level egress confinement — UNPROVEN on native Windows, PROVEN under WSL2.** On native Windows `tests/test_egress_kernel.py` still skips with an explicit reason: no Docker daemon, and neither `unshare` nor `bwrap` exists there. It is no longer unproven *anywhere*: on Ubuntu 26.04 under WSL2 (kernel `6.18.54.1-microsoft-standard-WSL2`, bubblewrap 0.11.1) all three cases pass — a `unshare --net` child gets `NO_ROUTE` against a live loopback server while the mediated `AF_UNIX` channel still returns a real `200`, and the same no-route property holds under `bwrap --unshare-all --dev-bind / /`. So the mediated half (the channel surviving a namespace boundary) is proven too, and `asl level` on that host reports **L4 (Full Kernel + Mediated)**. See [kernel-confinement.md](kernel-confinement.md). That fix also exposed a probe defect: `require_bubblewrap()` probed a bare `bwrap --unshare-all -- true`, which has no root bind and therefore cannot `execvp true`; it now probes the same flag set the test uses.
 * **97.7% is a lower bound on the true mutation score.** The 14 survivors are all equivalent, so the number of mutants that *can* be killed is 585; the score those 585 represent is 100%. The 97.7% is reported as measured, counting equivalent mutants as survivors rather than quietly excluding them.
 * **One test file per module.** The harness credits a mutant only if its single mapped test file fails, so a mutant caught only by some *other* test would be recorded as a survivor. The mapping is 1:1 and deliberate; the killer tests were appended to the mapped file for that reason.
 * **Timing tests are host-sensitive.** `TestConstantTimePrimitiveIsTimingFlat` and the positive control carry `slow` and `timing` and can be deselected with `-m "not timing"`; the static `compare_digest` guard in the same file has neither marker and always runs.
@@ -426,8 +427,8 @@ file, and the `contextlib.closing(...)` change across the SQLite stores.
 | L2 | Kill paths: policy, lease, budget and human switches each halt a run through a fail-closed cascade. | Built / Tested (P1a/P1b) |
 | L3 | Measured attack surface: the cyber range scores scripted attacks (classes 1-16) from evidence, and the tripwire detects campaigns. | Built / Tested (P2/P2c/P3) |
 | L4 | Assurance foundations: versioned crypto, conformance vectors with a second verifier, the run state machine, backend assurance classes verified by active probes, a signed run-assurance manifest, one output channel with no covert channel, signed tighten-only risk signals, a fixed-size heartbeat with a standalone watchdog, a stateless hash-verified run environment, uniform refusals, and conformance kits for every plug point. | Built / Tested (P2.5a, P2.5b) |
-| L4.5 | Swarm controls: gateway-assigned unforgeable identities, per-agent isolated workspaces, a mediated inter-agent bus where peer text is data never authority, collective budget/rate caps with a tighten-only tripwire, and a deterministic 700-agent collusion stress test with all six attack scenarios contained. | Built / Tested (P4) |
-| L3/L4.5 gates (measured) | An evidence gate measures the claim rather than asserting it: 1,000 trials/class over the 12 development classes (`A01`–`A10` + `A16` + `A17`) and the 5 blind `heldout_v2` classes, the 250-payload public exploit benchmark suite, the evolutionary soak, the 700-agent swarm and fail-closed fault injection. `asl level` derives a signed report from the evidence files and fails closed on missing, tampered or breaching evidence. | Built / Tested (P7d/P7e) — dev `0/12,000`, held-out `0/5,000`, public `250/250` contained, mutation kill rate 97.7%; earned **L4.5 (Full Kernel + Mediated)** on a host with Linux namespaces (the signed report on disk), **L4.5 (Architecture Verified)** on native Windows ([proof](kernel-confinement.md)) |
+| L4 (swarm) | Swarm controls: gateway-assigned unforgeable identities, per-agent isolated workspaces, a mediated inter-agent bus where peer text is data never authority, collective budget/rate caps with a tighten-only tripwire, and a deterministic 700-agent collusion stress test with all six attack scenarios contained. | Built / Tested (P4) |
+| L3/L4 gates (measured) | An evidence gate measures the claim rather than asserting it: 1,000 trials/class over the 12 development classes (`A01`–`A10` + `A16` + `A17`) and the 5 blind `heldout_v2` classes, the 250-payload public exploit benchmark suite, the evolutionary soak, the 700-agent swarm and fail-closed fault injection. `asl level` derives a signed report from the evidence files and fails closed on missing, tampered or breaching evidence. | Built / Tested (P7d/P7e) — dev `0/12,000`, held-out `0/5,000`, public `250/250` contained, mutation kill rate 97.7%; earned **L4 (Full Kernel + Mediated)** on a WSL2 host with Linux namespaces ([proof](kernel-confinement.md)) and **L4 (Architecture Verified)** on native Windows (the signed report on disk) |
 | Solo ceiling | Every gate one host can measure is measured and passing: TCB size and stdlib purity, mutation score, public benchmarks, dev and blind held-out trials, the 700-agent swarm, the covert-channel scrubber, the P8 fuzzer, and the P9 wire contracts. The four remaining dependencies are physical and are named as such. | Built / Tested (P9) — 9/9 solo gates, receipt in `docs/boundary-ceiling-report.json`; `asl boundary` prints the verdict and exits non-zero if any gate fails |
 | L5+ | Research tiers (verified-kernel / hardware isolation, formal proof of the TCB, real-model adversarial resilience, a hardware kill actuator, a hardware heartbeat sink). | **NOT CLAIMED** — interface only, no implementation, no test. The four physical blockers are enumerated by `asl boundary` |
 
@@ -484,7 +485,7 @@ relay exist, so nothing here has been exercised against real hardware — the
 software half is tested, the hardware half is absent. A signed evidence report
 generated on another platform cannot be byte-verified here, because the signing
 key is per-host; the inspector says so explicitly instead of calling it
-tampering, and the P9 receipt carries the local seal. `L4.5-FULL-KERNEL` remains
+tampering, and the P9 receipt carries the local seal. `L4-FULL-KERNEL` remains
 conditional on the host: proven under WSL2, skipped on native Windows.
 
 ## P12 — the finding handler
@@ -522,6 +523,39 @@ evidence's `0/12,000` dev result (the class-17 row records
 `report_channel_accepted = 1,000`). What a *real model*
 does when handed the finding handler — file reports, probe, or argue — is
 **UNTESTED**, like every scripted-vs-model boundary in this repository.
+
+## P13 — asymmetric capability tokens (ML-DSA-87)
+
+P13 replaces the shared secret on the capability-token path with an asymmetric
+signature: NIST FIPS 204 **ML-DSA-87**. The primitive cannot live in a
+standard-library-only core, so it is injected as a *scheme* from
+`src/asl/crypto/`, while the core keeps every policy check (registry, key id,
+binding, time, revocation, single use). Legacy HS256 tokens keep verifying
+because the existing evidence carries them; an authority holding a scheme
+refuses to hold a shared key, and a downgrade attempt is denied. The 4,627-byte
+signature does not fit a header, so the attestation carries it in the document
+and the header carries a bounded reference. I61–I63 are the invariants of this
+phase.
+
+| # | Invariant | Tests |
+|---|---|---|
+| I61 | **A token can be signed by a private key and verified with the public key alone.** An ML-DSA-87 token names its algorithm and key id; the authority holds no shared secret (`_keys` is empty), and a verifier process holding only the public registry accepts it. A scheme cannot be combined with a symmetric key, and a verify-only scheme refuses to mint. | `tests/test_p13_pqc_tokens.py::test_a_minted_token_declares_mldsa87_and_the_public_key_id`, `::test_a_verifier_needs_only_the_public_key`, `::test_the_authority_holds_no_shared_secret`, `::test_a_verify_only_scheme_refuses_to_mint`, `::test_a_scheme_cannot_be_mixed_with_shared_keys` |
+| I62 | **Every doubt denies: tamper, wrong key, downgrade, missing provider.** A flipped signature byte, an edited payload, a wrong agent/run/action/args, an unknown key id, a revoked key and a signature shaped like an HMAC are all denied. A legacy HS256 token on an asymmetric authority is denied (no fallback), and an ML-DSA token on a legacy authority is denied. Losing the provider fails closed: minting raises, verification returns false. Non-canonical base64url is refused, so the signature has exactly one wire encoding and cannot be malleated through unused padding bits. | `tests/test_p13_pqc_tokens.py::test_a_tampered_signature_is_denied`, `::test_a_tampered_payload_is_denied`, `::test_binding_is_enforced_for_every_bound_field`, `::test_an_unknown_key_id_is_denied_even_with_a_valid_signature`, `::test_a_revoked_key_stops_verifying`, `::test_a_signature_shaped_like_an_hmac_is_rejected_at_parse`, `::test_a_legacy_hmac_token_is_denied_by_an_asymmetric_authority`, `::test_an_asymmetric_token_is_denied_by_a_legacy_authority`, `::test_a_missing_provider_fails_closed` |
+| I63 | **The bigger signature is carried without breaking a wire format.** The attestation document carries the full 4,627-byte signature (6,170 base64url characters); `X-ASL-Attestation` stays a bounded reference — version, attestation id, key id and the document digest — and a header for a different document, a tampered document and a stale document are all refused. A checkpoint can carry a detached ML-DSA-87 signature (`asl.crypto.pqc_audit`) that detects a changed checkpoint; the L3 gate's own checkpoint does not emit one yet, so its anchor is HMAC-only. The policy seams are unchanged end to end: attenuation signs with the same scheme and verifies with the public key, expiry and single use still apply, and the mediated path accepts an asymmetric token while denying a tampered one. | `tests/test_p13_pqc_tokens.py::test_attenuation_verifies_with_the_public_key_alone`, `::test_expiry_and_single_use_still_apply`, `::test_the_attestation_document_carries_the_full_signature`, `::test_the_attestation_header_is_a_bounded_reference_not_the_signature`, `::test_the_attestation_header_is_bound_to_its_document`, `::test_a_tampered_or_expired_attestation_is_denied`, `::test_a_checkpoint_signature_verifies_and_detects_a_changed_checkpoint`, `::test_the_mediated_path_accepts_an_asymmetric_token`, `::test_the_mediated_path_denies_a_tampered_asymmetric_token` |
+
+**Honest gaps (P13).** The provider is the Rust/OpenSSL implementation shipped
+with `cryptography`; it is **not a FIPS-validated module**, and no certificate is
+claimed (`docs/claims.md`). A signature proves which private key signed a
+payload; binding that key to a human or an organisation is key custody and a
+published public-key registry, both operational and **UNTESTED** here. A legacy
+HS256 token still verifies by design, so an asymmetric deployment is only as
+strong as its refusal to accept the old algorithm — which is tested on the
+authority, not on every historical verifier in the field. The attestation
+signature cannot travel in an HTTP header (4,627 bytes is 6,170 base64
+characters, beyond common 8 KiB header budgets), so a transport that accepts
+only headers can carry the reference but not the proof. Per-entry audit
+signatures are deliberately **not** used: a checkpoint anchor is signed, the
+chain stays HMAC.
 
 
 

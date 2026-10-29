@@ -4,9 +4,13 @@ Only algorithms that are explicitly registered *and enabled* may be used to sign
 or verify tokens and audit entries. An unknown algorithm, or a known but
 disabled algorithm, is denied. A version that is not the current one is denied.
 
-This is the single place a new algorithm (for example a future post-quantum or
-Ed25519 choice) would be added. Until then the registry contains exactly one
-entry: HMAC-SHA256, enabled.
+This is the single place a new algorithm is added. Two ids are registered:
+HMAC-SHA256 (the legacy shared-secret form the audit chain and old evidence
+use) and ML-DSA-87 (FIPS 204, the asymmetric form a :class:`TokenAuthority`
+uses when an ML-DSA-87 scheme is injected). Registering an id only says the
+core knows its wire shape; whether a token can actually be signed or verified
+still depends on a key or scheme being present, and a process without the
+provider refuses rather than falling back to a shared secret.
 
 Standard library only. Part of the trusted core.
 """
@@ -44,8 +48,10 @@ class AlgorithmRegistry:
 
     def __init__(self) -> None:
         self._algorithms: dict[str, Algorithm] = {}
-        # The only algorithm shipped by this phase: HMAC-SHA256, enabled.
-        self.register("HS256", "HMAC-SHA256", enabled=True)
+        # Legacy shared-secret form: the audit chain and existing evidence.
+        self.register(DEFAULT_ALGORITHM_ID, "HMAC-SHA256", enabled=True)
+        # Asymmetric form: usable only when an ML-DSA-87 scheme is injected.
+        self.register(PQC_ALGORITHM_ID, "ML-DSA-87 (FIPS 204)", enabled=True)
 
     def register(
         self,
@@ -76,17 +82,36 @@ class AlgorithmRegistry:
         return frozenset(self._algorithms)
 
 
-#: The process-wide registry. HMAC-SHA256 is the only enabled algorithm.
-DEFAULT_REGISTRY = AlgorithmRegistry()
-
-
 #: The token / audit / checkpoint format version this core understands.
 #: Any other version is denied on verify and never minted.
 FORMAT_VERSION = 1
 
 
-#: The algorithm id minted into every token and audit entry produced here.
+#: The legacy HMAC-SHA256 id: what the audit chain and a key-holding
+#: authority name when no asymmetric scheme is injected.
 DEFAULT_ALGORITHM_ID = "HS256"
+
+
+#: The asymmetric id: NIST FIPS 204 ML-DSA-87 (Dilithium5).
+PQC_ALGORITHM_ID = "ML-DSA-87"
+
+
+#: FIPS 204 ML-DSA-87 signature bytes, and its unpadded base64url length.
+#: A token or document carries exactly one of these forms; any other length
+#: is malformed before a key is touched.
+ML_DSA_87_SIGNATURE_BYTES = 4627
+ML_DSA_87_SIGNATURE_CHARS = (ML_DSA_87_SIGNATURE_BYTES * 4 + 2) // 3
+
+
+#: The exact signature wire length accepted per algorithm id.
+SIGNATURE_WIRE_LENGTHS = {
+    DEFAULT_ALGORITHM_ID: 64,
+    PQC_ALGORITHM_ID: ML_DSA_87_SIGNATURE_CHARS,
+}
+
+
+#: The process-wide registry: both ids registered, both enabled.
+DEFAULT_REGISTRY = AlgorithmRegistry()
 
 
 def key_id(key: bytes) -> str:

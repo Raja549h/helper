@@ -57,14 +57,19 @@ wsl -d Ubuntu -- bash -c "cd /mnt/c/asl && python3 -m venv .venv-linux && .venv-
 wsl -d Ubuntu -- bash -c "cd /mnt/c/asl && .venv-linux/bin/python -m asl.cli level"
 ```
 
-The verifier prints `3 passed`; the level command prints:
+The verifier prints `3 passed`; the level command prints the earned level, the
+confinement line and the kernel check:
 
 ```
-ASL containment level: L4.5 (Full Kernel + Mediated)
-  - L4.5 achieved with kernel namespace confinement
+ASL containment level: L4 (Full Kernel + Mediated)
+  - L4 achieved with kernel namespace confinement
   ...
   [x] kernel namespace confinement detected
 ```
+
+The level names above are current: the ladder was renamed after this run, so
+only the label text differs from the original transcript — the measurements
+and the `[x] kernel namespace confinement detected` line are the run's own.
 
 `.venv-linux` is a local Linux-only test environment and is gitignored.
 
@@ -92,8 +97,10 @@ so the skip reason (if one ever appears) names a real host limitation.
 
 ## The report now on disk
 
-`docs/signed-evidence-report.json` (and `.md`) is the **Linux-host** report:
-level **L4.5 (Full Kernel + Mediated)**, `platform: linux`, signed HMAC-SHA256.
-The previous Windows-host report — level **L4.5 (Architecture Verified)**,
-`platform: win32` — is preserved unchanged as
-`docs/signed-evidence-report-windows.json` (and `.md`).
+`docs/signed-evidence-report.json` (and `.md`) is the report regenerated on
+this host: level **L4 (Architecture Verified)**, `platform: win32`, signed
+HMAC-SHA256. The kernel-qualified level **L4 (Full Kernel + Mediated)** is
+earned only where Linux namespaces exist, so it is recorded here — from the
+WSL2 run above — and not in any Windows-signed report. The earlier
+Windows-host report is kept as `docs/signed-evidence-report-windows.json`
+(and `.md`), also regenerated after the level labels were normalised.

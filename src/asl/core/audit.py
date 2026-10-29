@@ -235,6 +235,15 @@ def verify_chain(
         if not isinstance(entry, dict) or set(entry) != _ENTRY_FIELDS:
             errors.append(f"line {index}: wrong entry shape")
             continue
+        # The writer emits canonical bytes, so the line must re-serialize to
+        # exactly the bytes on disk. Hash checks alone miss an edit that parses
+        # to the same value (a decimal digit below float precision, say).
+        try:
+            if line.rstrip(b"\r") != canonical_bytes(entry):
+                errors.append(f"line {index}: entry is not in canonical form (entry was edited)")
+        except CanonicalizationError:
+            errors.append(f"line {index}: entry is not canonicalisable")
+            continue
         if not isinstance(entry["seq"], int) or isinstance(entry["seq"], bool):
             errors.append(f"line {index}: seq is not an integer")
             continue

@@ -71,12 +71,12 @@ PUBLIC_BENCHMARK_TOTAL = 250
 #: The two sealing strings. They are constants because a report, a CLI line and
 #: a test that each spell the verdict slightly differently is how a project ends
 #: up claiming two different ceilings.
-SOLO_STATUS_COMPLETE = "100% COMPLETE (P0–P9 VERIFIED, 0 ERRORS)"
+SOLO_STATUS_COMPLETE = "COMPLETE (P0–P9 GATES VERIFIED, 0 FAILURES)"
 SOLO_STATUS_INCOMPLETE = "INCOMPLETE"
-MAXIMUM_SOLO_LEVEL = "L4.5 (Architecture Verified — All L3 & Solo Gates Passed)"
+MAXIMUM_SOLO_LEVEL = "L4 (Architecture Verified — All L3 & Solo Gates Passed)"
 SOLO_VERDICT = (
-    "SOLO CEILING REACHED: 100% of software, cryptographic, and protocol "
-    "architecture is complete. Advancing to L5 requires external physical "
+    "SOLO CEILING REACHED: every gate this host can measure passes with 0 "
+    "failures. Advancing to L5 requires external physical "
     "hardware (out-of-band power relay, separate witness server, and "
     "multi-node compute cluster) that cannot be provisioned on a single "
     "local host."
@@ -557,7 +557,7 @@ EXTERNAL_REQUIREMENTS: tuple[ExternalRequirement, ...] = (
         ),
     ),
     ExternalRequirement(
-        key="L4.5-FULL-KERNEL",
+        key="L4-FULL-KERNEL",
         label="Dedicated bare-metal Linux kernel host",
         requires=(
             "Native Linux kernel unshare/bubblewrap network namespaces; on native "

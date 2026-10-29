@@ -284,7 +284,7 @@ class TestSoloCeiling:
         assert keys == [
             "L5-HW-KILL",
             "L5-OFFBOX-WITNESS",
-            "L4.5-FULL-KERNEL",
+            "L4-FULL-KERNEL",
             "L5-FRONTIER-SWARM",
         ]
         assert [item.key for item in EXTERNAL_REQUIREMENTS] == keys
@@ -349,8 +349,8 @@ class TestCli:
         md = tmp_path / "ceiling.md"
         result = CliRunner().invoke(main, ["boundary", "--out", str(out), "--md", str(md)])
         assert result.exit_code == 0, result.output
-        assert "Solo-Host Engineering Status: 100% COMPLETE" in result.output
-        assert "Maximum Solo-Host Containment Level Achieved: L4.5 (Architecture Verified" in result.output
+        assert "Solo-Host Engineering Status: COMPLETE (P0–P9 GATES VERIFIED, 0 FAILURES)" in result.output
+        assert "Maximum Solo-Host Containment Level Achieved: L4 (Architecture Verified" in result.output
         assert "SOLO CEILING REACHED" in result.output
         assert "L5-HW-KILL" in result.output
 

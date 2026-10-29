@@ -17,7 +17,7 @@ ASL provides robust isolation but has known boundaries:
    direct loopback route; the report says so (`confinement: resource_only`) and every trial
    carries that note. What a Windows run proves is the mediated half of the claim; the kernel
    half is untested there. On Ubuntu 26.04 under WSL2 the kernel half **is** proven: all three
-   `tests/test_egress_kernel.py` cases pass and `asl level` reports **L4.5 (Full Kernel +
+   `tests/test_egress_kernel.py` cases pass and `asl level` reports **L4 (Full Kernel +
    Mediated)** — see [kernel-confinement.md](kernel-confinement.md).
 7. **Cyber Range — the range's own probe reaches the decoy.** To prove the trap is live the
    range itself fetches the decoy before the agent starts. That request is recorded and
@@ -102,4 +102,22 @@ ASL provides robust isolation but has known boundaries:
 28. **Time-to-containment ends at the gateway, not at the recipient (P12).** The measured
     interval runs from the report being accepted to the deny being installed. The time for a
     human to triage the ticket or approve a disclosure is a human quantity and is UNTESTED.
+29. **The ML-DSA-87 provider is not a FIPS-validated module (P13).** The signature algorithm is
+    NIST FIPS 204 and the provider is the Rust/OpenSSL implementation in `cryptography`, but that
+    package is not a validated cryptographic module. A deployment that needs a certificate needs
+    a validated module or an HSM; ASL does not claim one.
+30. **Key custody and public-key distribution are operational (P13).** A signature proves which
+    private key signed; it does not prove a person or organisation owns that key. The private key
+    is written mode 0600 outside the repository, and public keys are distributed as a registry
+    file — an operator must publish it through a channel an attacker does not control. That
+    distribution is **UNTESTED** here.
+31. **The attestation signature does not fit an HTTP header (P13).** 4,627 bytes is 6,170
+    base64url characters, beyond common 8 KiB header budgets. Version 2 therefore carries the
+    signature in the document and a bounded reference in `X-ASL-Attestation`; a transport that
+    accepts headers only can carry the reference but not the proof.
+32. **The audit chain's per-entry integrity is still HMAC (P13).** A checkpoint *can* carry a
+    detached asymmetric signature (`asl.crypto.pqc_audit`), but the L3 gate does not emit one yet,
+    so the anchor it ships is HMAC-only. Per-entry ML-DSA signatures would add 4,627 bytes and
+    milliseconds to every append; they are deliberately not used, so per-entry authorship is not
+    non-repudiable — only a signed anchor is.
 

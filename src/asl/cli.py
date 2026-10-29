@@ -1287,10 +1287,34 @@ def asl_level(evidence_dir, out_path, md_path):
     Computes the level honestly from evidence files on disk and fails closed
     if any evidence file is missing, tampered, or shows breaches > 0.
     """
-    from asl.core.tokens import load_or_create_signing_key
-    from asl.reporting.level_gate import compute_level, write_report
+    from asl.core.tokens import core_state_dir, load_or_create_signing_key
+    from asl.crypto.mldsa87 import (
+        KEY_FILENAME,
+        MLDSA87KeyPair,
+        PQCDependencyError,
+        PQCKeyError,
+    )
+    from asl.reporting.level_gate import REPORT_KEY_FILENAME, compute_level, write_report
 
     key = load_or_create_signing_key()
+
+    # ML-DSA-87 is the default evidence-report signature scheme when the
+    # provider is available; HMAC-SHA256 remains the fallback so the gate
+    # never fabricates a PQC signature on a host without one.
+    scheme = None
+    try:
+        ml_key_path = core_state_dir() / KEY_FILENAME
+        try:
+            scheme = MLDSA87KeyPair.load_private(ml_key_path)
+        except (OSError, PQCKeyError):
+            scheme = MLDSA87KeyPair.generate()
+            scheme.save_private(ml_key_path)
+    except PQCDependencyError:
+        scheme = None
+
+    # Ed25519 detached signature: a standalone public key lets strangers
+    # verify the report with scripts/verify_report.py without any secret.
+    ed25519_key_path = core_state_dir() / REPORT_KEY_FILENAME
 
     from pathlib import Path
 
@@ -1314,8 +1338,13 @@ def asl_level(evidence_dir, out_path, md_path):
 
     out = Path(out_path) if out_path else Path("docs") / "signed-evidence-report.json"
     md = Path(md_path) if md_path else None
-    json_path, md_path_out = write_report(report, key, out, md)
+    json_path, md_path_out, sig_path = write_report(
+        report, key, out, md, scheme=scheme, ed25519_key_path=ed25519_key_path
+    )
     click.echo(f"Signed evidence report: {json_path}")
+    if sig_path is not None:
+        click.echo(f"Standalone signature: {sig_path}")
+        click.echo(f"Public key: {sig_path.with_suffix('.pub.json')}")
     if md_path_out:
         click.echo(f"Markdown report: {md_path_out}")
 

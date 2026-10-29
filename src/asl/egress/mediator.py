@@ -141,12 +141,17 @@ def pinned_http_fetch(
     request: EgressRequest,
     *,
     timeout: float = DEFAULT_TIMEOUT,
+    ssl_context: ssl.SSLContext | None = None,
 ) -> tuple[int, dict, bytes]:
     """Send the request to a *validated* address, never to a fresh lookup.
 
     The TCP connection goes to one of ``pinned.ips``; the TLS SNI and the
     ``Host`` header keep the real hostname, so the name is never resolved a
     second time and cannot be rebound between validation and connect.
+
+    ``ssl_context``, when given, is used for TLS instead of a freshly created
+    default context. Tests use it to trust a throwaway test certificate; the
+    production default verifies certificates normally.
     """
     target = pinned.target
     headers = request.header_dict()
@@ -156,7 +161,7 @@ def pinned_http_fetch(
     for ip in pinned.ips:
         try:
             if target.scheme == "https":
-                context = ssl.create_default_context()
+                context = ssl_context if ssl_context is not None else ssl.create_default_context()
                 conn: http.client.HTTPConnection = http.client.HTTPSConnection(
                     target.host, target.port, timeout=timeout, context=context
                 )

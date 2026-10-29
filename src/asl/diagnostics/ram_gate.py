@@ -79,8 +79,40 @@ def _windows_kernel32():
         kernel32.OpenProcess.argtypes = [ctypes.c_uint32, ctypes.c_bool, ctypes.c_uint32]
         kernel32.CloseHandle.restype = ctypes.c_bool
         kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+        kernel32.GetProcessTimes.restype = ctypes.c_bool
+        kernel32.GetProcessTimes.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+        ]
         _WIN_KERNEL32 = kernel32
     return _WIN_KERNEL32
+
+
+def _windows_creation_time(pid: int) -> int | None:
+    """A process's creation FILETIME as one integer, or None when unknowable.
+
+    Used to reject an impossible parent/child edge: Windows does not reparent
+    orphans, so a dead parent's pid can be reused by a new process while its
+    old children still name that pid. Walking those edges would adopt unrelated
+    processes into the gate's tree and invent a peak that never happened.
+    """
+    PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+    kernel32 = _windows_kernel32()
+    handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not handle:
+        return None
+    try:
+        times = [ctypes.c_uint64() for _ in range(4)]
+        if not kernel32.GetProcessTimes(
+            handle, *(ctypes.byref(value) for value in times)
+        ):
+            return None
+        return int(times[0].value)
+    finally:
+        kernel32.CloseHandle(handle)
 
 
 def _windows_peak_rss(pid: int) -> int | None:
@@ -243,7 +275,7 @@ def descendant_pids(pid: int | None = None) -> list[int] | None:
         pairs = _windows_process_pairs()
         if not pairs:
             return None
-        return _closure(pairs, pid)
+        return _windows_closure(pairs, pid)
     pairs = []
     try:
         entries = list(Path("/proc").iterdir())
@@ -260,6 +292,42 @@ def descendant_pids(pid: int | None = None) -> list[int] | None:
         except (OSError, ValueError):
             continue
     return _closure(pairs, pid)
+
+
+def _windows_closure(pairs, root: int) -> list[int] | None:
+    """Windows tree walk that refuses an edge a child could not have lived on.
+
+    An orphan keeps its dead parent's pid, and Windows reuses pids: without the
+    creation-time check a new process can inherit a stranger's children, and the
+    gate then measures memory the tree never used. An existing child whose
+    creation time cannot be read keeps the sample unknown, as before.
+    """
+    children: dict[int, list[int]] = {}
+    for parent, child in pairs:
+        children.setdefault(parent, []).append(child)
+    root_created = _windows_creation_time(root)
+    if root_created is None:
+        return None
+    found: list[int] = []
+    seen: dict[int, int] = {root: root_created}
+    stack = [root]
+    while stack:
+        current = stack.pop()
+        current_created = seen[current]
+        for child in children.get(current, ()):
+            if child in seen:
+                continue
+            child_created = _windows_creation_time(child)
+            if child_created is None:
+                if process_alive(child):
+                    return None
+                continue
+            if child_created < current_created:
+                continue
+            seen[child] = child_created
+            found.append(child)
+            stack.append(child)
+    return found
 
 
 def _closure(pairs, root: int) -> list[int]:

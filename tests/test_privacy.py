@@ -99,7 +99,7 @@ def test_export_requires_consent(tmp_path, monkeypatch):
 def test_redaction_canary():
     from asl.privacy.export import redact_sensitive_data
 
-    payload = "Path C:\\Users\\lokes\\secrets.txt, and /home/user/.ssh/id_rsa, email user@example.com, and URL https://api.com?token=abc-123.xyz or Bearer my_secret_token"
+    payload = "Path C:\\Users\\jsmith\\secrets.txt, and /home/user/.ssh/id_rsa, email user@example.com, and URL https://api.com?token=abc-123.xyz or Bearer my_secret_token"
     redacted = redact_sensitive_data(payload)
     assert "C:\\Users" not in redacted
     assert "/home/user" not in redacted

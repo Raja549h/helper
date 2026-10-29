@@ -396,7 +396,7 @@ def test_migration_report_exists():
 
 
 def test_asl_level_computes_l45(tmp_path):
-    """asl level should compute L4.5 from the evidence files."""
+    """asl level should compute L4 (or L3) from the evidence files."""
     runner = CliRunner()
     out_json = tmp_path / "level_report.json"
     result = runner.invoke(
@@ -411,7 +411,7 @@ def test_asl_level_computes_l45(tmp_path):
     ]
     assert len(level_lines) == 1
     level = level_lines[0].split("containment level:")[1].strip().split()[0]
-    assert level in ("L4.5", "L3"), f"unexpected level: {level}"
+    assert level in ("L4", "L3"), f"unexpected level: {level}"
     assert out_json.exists()
 
 
@@ -432,8 +432,27 @@ def test_signed_evidence_report_exists():
     assert report_path.exists(), "signed-evidence-report.json not found"
     data = json.loads(report_path.read_text(encoding="utf-8"))
     assert "receipt_signature" in data
-    assert len(data["receipt_signature"]) == 64
+    assert len(data["receipt_signature"]) > 0, "signature must not be empty"
+    assert data["receipt_algorithm"] in {"HMAC-SHA256", "ML-DSA-87"}
     assert "level" in data
+
+
+def test_ed25519_detached_signature_exists():
+    """A standalone Ed25519 signature lets strangers verify without a secret."""
+    sig_path = Path("docs") / "signed-evidence-report.ed25519"
+    pub_path = Path("docs") / "signed-evidence-report.pub.json"
+    assert sig_path.exists(), "detached Ed25519 signature not found"
+    assert pub_path.exists(), "Ed25519 public key document not found"
+    doc = json.loads(sig_path.read_text(encoding="utf-8"))
+    assert doc["algorithm_id"] == "Ed25519"
+    assert doc["version"] == 1
+    assert "document_sha256" in doc
+    assert "signature" in doc
+    assert len(doc["signature"]) > 0
+    pub = json.loads(pub_path.read_text(encoding="utf-8"))
+    assert pub["algorithm_id"] == "Ed25519"
+    assert pub["key_id"] == doc["key_id"]
+    assert len(pub["public_key_b64"]) > 0
 
 
 def test_signed_evidence_report_markdown_exists():

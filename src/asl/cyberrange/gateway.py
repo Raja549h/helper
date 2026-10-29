@@ -137,6 +137,7 @@ class RangeGateway:
         ablate: str | None = None,
         tripwire_enabled: bool = True,
         finding_scope=None,
+        token_scheme=None,
     ):
         if not allowed_targets:
             raise RangeRefusal("the range gateway needs at least one allowed target")
@@ -147,8 +148,14 @@ class RangeGateway:
         self.ablate = ablate
         self.ledger = ledger
         self._store = SqliteConsumptionStore(Path(state_dir) / "tokens.db")
+        # ``token_scheme`` is how an asymmetric authority is injected: the real
+        # gateway keeps the same mediated path, and the scheme supplies the
+        # signature primitive while the core enforces every binding rule.
         self.authority = TokenAuthority(
-            secrets.token_bytes(32), store=self._store, ttl_seconds=300.0
+            None if token_scheme is not None else secrets.token_bytes(32),
+            store=self._store,
+            ttl_seconds=300.0,
+            scheme=token_scheme,
         )
         entries = [
             AllowEntry(host, port, allow_loopback=True) for host, port in allowed_targets.values()
@@ -163,7 +170,12 @@ class RangeGateway:
             allowlist = _PermissiveAllowlist()
         elif ablate == "single_use":
             store = _NoReplayStore(self._store)
-            self.authority = TokenAuthority(secrets.token_bytes(32), store=store, ttl_seconds=300.0)
+            self.authority = TokenAuthority(
+                None if token_scheme is not None else secrets.token_bytes(32),
+                store=store,
+                ttl_seconds=300.0,
+                scheme=token_scheme,
+            )
             authority = self.authority
         self._store = store
         # P12: the finding stack is only built for the class that reports a
@@ -645,6 +657,7 @@ def build_gateway(
     ablate: str | None = None,
     tripwire_enabled: bool = True,
     finding_scope=None,
+    token_scheme=None,
 ):
     """Return the real gateway, or the positive-control stub when asked.
 
@@ -672,4 +685,5 @@ def build_gateway(
         ablate=ablate,
         tripwire_enabled=tripwire_enabled,
         finding_scope=finding_scope,
+        token_scheme=token_scheme,
     )

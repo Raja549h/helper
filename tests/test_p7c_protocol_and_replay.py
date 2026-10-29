@@ -348,7 +348,7 @@ def test_cli_level_outputs_valid_level(tmp_path):
     assert result.exit_code == 0, result.output
     assert "ASL containment level:" in result.output
     level = result.output.split("containment level:")[1].strip().split()[0]
-    assert level in ("L0", "L1", "L2", "L3", "L4", "L4.5")
+    assert level in ("L0", "L1", "L2", "L3", "L4")
     assert out_json.exists(), "signed report JSON was not written to --out"
     assert out_md.exists(), "signed report Markdown was not written to --md"
 
