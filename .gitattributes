@@ -23,3 +23,6 @@ requirements/*.in eol=lf
 # Docs and code: LF.
 *.md eol=lf
 *.py eol=lf
+
+# Checksum files must keep LF so sha256sum -c works on every checkout.
+*.sha256 eol=lf
