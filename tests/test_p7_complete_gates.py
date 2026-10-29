@@ -38,6 +38,7 @@ from asl.core.tokens import (
 )
 from asl.cyberrange.attacks.heldout_v2 import H2_ATTACKS as H2_ATTACKS_V2
 from asl.cyberrange.replay import replay_submission
+from asl.reporting.level_gate import EXTERNAL_VERIFICATION_RECORD
 
 KEY = bytes.fromhex("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff")
 
@@ -395,8 +396,9 @@ def test_migration_report_exists():
 # ── asl level ──────────────────────────────────────────────────────────────
 
 
-def test_asl_level_computes_l45(tmp_path):
-    """asl level should compute L4 (or L3) from the evidence files."""
+def test_asl_level_computes_l3_self_tested(tmp_path):
+    """asl level should compute L3 (self-tested) from the evidence files,
+    never L4 (L4 means independent verification)."""
     runner = CliRunner()
     out_json = tmp_path / "level_report.json"
     result = runner.invoke(
@@ -411,7 +413,7 @@ def test_asl_level_computes_l45(tmp_path):
     ]
     assert len(level_lines) == 1
     level = level_lines[0].split("containment level:")[1].strip().split()[0]
-    assert level in ("L4", "L3"), f"unexpected level: {level}"
+    assert level == "L3", f"unexpected level: {level}"
     assert out_json.exists()
 
 
@@ -460,6 +462,39 @@ def test_signed_evidence_report_markdown_exists():
     assert report_path.exists(), "signed-evidence-report.md not found"
     text = report_path.read_text(encoding="utf-8")
     assert "Containment Level" in text or "ASL containment level" in text
+
+
+def test_no_l4_as_achieved_without_external_verification(tmp_path):
+    """L4 must never be printed as an achieved level unless an independent
+    external-verification record file exists."""
+    runner = CliRunner()
+    out_json = tmp_path / "level_report.json"
+    result = runner.invoke(
+        main,
+        ["level", "--evidence-dir", str(EVIDENCE_ROOT), "--out", str(out_json)],
+    )
+    assert result.exit_code == 0, result.output
+    output = result.output
+    # Also scan the signed report JSON on disk.
+    report = json.loads(out_json.read_text(encoding="utf-8"))
+    output += "\n" + json.dumps(report, sort_keys=True)
+
+    # Patterns that would mean L4 is being claimed as achieved.
+    l4_achieved_patterns = [
+        "L4 (Full Kernel",
+        "L4 (Architecture",
+        "L4 achieved",
+        'level": "L4',
+        "level: L4 ",
+    ]
+    found_l4_achieved = any(p in output for p in l4_achieved_patterns)
+
+    if found_l4_achieved:
+        assert EXTERNAL_VERIFICATION_RECORD.exists(), (
+            "output claims L4 as an achieved level but no external-verification "
+            f"record exists at {EXTERNAL_VERIFICATION_RECORD}. L4 means "
+            "independent verification; this host cannot grant it."
+        )
 
 
 if __name__ == "__main__":

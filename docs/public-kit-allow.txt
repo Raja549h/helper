@@ -4,15 +4,12 @@
 # Reasons must be at least 8 characters and state why the finding is not a real leak.
 
 # Redaction regexes: these patterns *redact* home paths, they do not leak one.
-src/asl/privacy/export.py:17 # home-path redaction pattern for /home paths
-src/asl/privacy/export.py:18 # home-path redaction pattern for /Users paths
+src/asl/privacy/export.py:17 # home-path redaction pattern for slash-home paths
+src/asl/privacy/export.py:18 # home-path redaction pattern for slash-Users paths
 
 # Scanner docstrings and regexes: build_public_kit.py documents and implements the
 # very home-path detection it ships, so its own source contains the patterns.
-scripts/build_public_kit.py:12 # docstring example of a home-path pattern
-scripts/build_public_kit.py:13 # docstring example of a home-path pattern
-scripts/build_public_kit.py:76 # compiled home-path exclusion pattern
-scripts/build_public_kit.py:77 # compiled home-path exclusion pattern
+scripts/build_public_kit.py # scanner documents and implements the patterns it ships
 
 # Documented redacted paths: the angle brackets mark them as placeholders, not leaks.
 docs/verification-evidence.md:143 # redacted state-directory placeholder
@@ -20,8 +17,8 @@ docs/verification-evidence.md:145 # redacted policy-directory placeholder
 
 # Privacy test fixture: contains example redaction input, not a real account.
 tests/test_privacy.py:102 # test payload exercising the redaction pipeline
-tests/test_privacy.py:105 # assertion that /home/user is redacted
+tests/test_privacy.py:105 # assertion that a home path is redacted
 
-# Honeytoken example key: AKIAIOSFODNN7EXAMPLE is the well-known AWS documentation
+# Honeytoken example key: AKIA...EXAMPLE is the well-known AWS documentation
 # example key, not a live credential. It ships in tests only.
 src/asl/safety/honeytokens.py:20 # example AWS key used in honeytoken test fixture

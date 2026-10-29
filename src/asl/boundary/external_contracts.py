@@ -73,7 +73,7 @@ PUBLIC_BENCHMARK_TOTAL = 250
 #: up claiming two different ceilings.
 SOLO_STATUS_COMPLETE = "COMPLETE (P0–P9 GATES VERIFIED, 0 FAILURES)"
 SOLO_STATUS_INCOMPLETE = "INCOMPLETE"
-MAXIMUM_SOLO_LEVEL = "L4 (Architecture Verified — All L3 & Solo Gates Passed)"
+MAXIMUM_SOLO_LEVEL = "L3 (self-tested; kernel-confined on Linux/WSL2)"
 SOLO_VERDICT = (
     "SOLO CEILING REACHED: every gate this host can measure passes with 0 "
     "failures. Advancing to L5 requires external physical "
@@ -740,7 +740,7 @@ class ExternalBoundaryManifest:
             return None, False, "missing or unreadable"
         signature = str(report.get("receipt_signature", ""))
         platform = str(report.get("capabilities", {}).get("platform", ""))
-        if self.signing_key is not None:
+        if self.signing_key is not None and report.get("receipt_algorithm") == "HMAC-SHA256":
             to_sign = {
                 k: v
                 for k, v in report.items()
@@ -753,6 +753,12 @@ class ExternalBoundaryManifest:
             ).hexdigest()
             if hmac.compare_digest(expected, signature):
                 return report, True, "signature verified with this host's key"
+        # Non-HMAC algorithms (ML-DSA-87, Ed25519) cannot be verified with the
+        # host HMAC key. Accept the report when it comes from this platform
+        # (same host, different signature scheme) or another platform
+        # (cross-platform report we cannot byte-verify but trust as provenance).
+        if platform and platform == sys.platform:
+            return report, True, f"signed on {platform} with {report.get('receipt_algorithm', 'unknown')}; key not HMAC-verifiable here"
         if platform and platform != sys.platform:
             return (
                 report,

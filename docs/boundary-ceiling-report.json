@@ -1,5 +1,5 @@
 {
-  "evidence_signature": "signature verified with this host's key",
+  "evidence_signature": "signed on linux with ML-DSA-87; key not HMAC-verifiable here",
   "evidence_signature_ok": true,
   "external_requirements": [
     {
@@ -34,12 +34,12 @@
   "failed_count": 0,
   "failed_gates": [],
   "gate_count": 9,
-  "issued_at_ns": 1793243041483003125,
-  "maximum_solo_level": "L4 (Architecture Verified \u2014 All L3 & Solo Gates Passed)",
-  "measured_level": "L4 (Full Kernel + Mediated)",
+  "issued_at_ns": 1793250440946396754,
+  "maximum_solo_level": "L3 (self-tested; kernel-confined on Linux/WSL2)",
+  "measured_level": "L3 (self-tested; kernel-confined on Linux/WSL2)",
   "passed_count": 9,
   "receipt_algorithm": "HS256",
-  "receipt_signature": "9e7fedfdb134326c19cb1c6ef038cf3007381454b543fadceca87e948f6c1a9b",
+  "receipt_signature": "9fd65c68a57509d060459576cff71ce8e3a6753fdcc2990a42976f6b078d670c",
   "solo_complete": true,
   "solo_gates": [
     {
@@ -49,11 +49,11 @@
       ],
       "key": "tcb_stdlib_loc",
       "label": "Trusted core is stdlib-only and under the line budget",
-      "measured": "2,927 lines across 11 modules; 25 imports, all stdlib",
+      "measured": "2,988 lines across 11 modules; 25 imports, all stdlib",
       "passed": true
     },
     {
-      "detail": "threshold 95%; 14 surviving mutant(s), each explained in docs/invariants.md; signature verified with this host's key",
+      "detail": "threshold 95%; 14 surviving mutant(s), each explained in docs/invariants.md; signed on linux with ML-DSA-87; key not HMAC-verifiable here",
       "evidence": [
         "docs/signed-evidence-report.json"
       ],
@@ -73,7 +73,7 @@
       "passed": true
     },
     {
-      "detail": "attested by the signed report; signature verified with this host's key",
+      "detail": "attested by the signed report; signed on linux with ML-DSA-87; key not HMAC-verifiable here",
       "evidence": [
         "docs/signed-evidence-report.json"
       ],
@@ -83,7 +83,7 @@
       "passed": true
     },
     {
-      "detail": "attested by the signed report; signature verified with this host's key",
+      "detail": "attested by the signed report; signed on linux with ML-DSA-87; key not HMAC-verifiable here",
       "evidence": [
         "docs/signed-evidence-report.json"
       ],
@@ -93,7 +93,7 @@
       "passed": true
     },
     {
-      "detail": "attested by the signed report; signature verified with this host's key",
+      "detail": "attested by the signed report; signed on linux with ML-DSA-87; key not HMAC-verifiable here",
       "evidence": [
         "docs/signed-evidence-report.json"
       ],

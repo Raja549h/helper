@@ -19,8 +19,6 @@
 [extend]
 useDefault = true
 
-[title]
-name = "Agent Safety Layer gitleaks policy"
 
 # ── fake material, by exact value ─────────────────────────────────────────
 # These are the literal fake values. A rule that is scoped to the exact
@@ -56,4 +54,19 @@ paths = [
 description = "Pinned dependency locks: sha256 integrity digests, not secrets."
 paths = [
   '''requirements/requirements.*\.txt''',
+]
+
+# ── exclude non-repo directories ──
+# The .venv directories contain third-party code with false-positive matches.
+# The downloads directory contains downloaded binaries, not repo code.
+[[allowlists]]
+description = "Exclude virtualenv directories"
+paths = [
+  '.venv',
+  '.venv-linux',
+]
+[[allowlists]]
+description = "Exclude downloads directory with downloaded binaries"
+paths = [
+  'downloads',
 ]

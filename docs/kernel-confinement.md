@@ -61,8 +61,8 @@ The verifier prints `3 passed`; the level command prints the earned level, the
 confinement line and the kernel check:
 
 ```
-ASL containment level: L4 (Full Kernel + Mediated)
-  - L4 achieved with kernel namespace confinement
+ASL containment level: L3 (self-tested; kernel-confined on Linux/WSL2)
+  - L4: requires independent verification
   ...
   [x] kernel namespace confinement detected
 ```
@@ -98,9 +98,9 @@ so the skip reason (if one ever appears) names a real host limitation.
 ## The report now on disk
 
 `docs/signed-evidence-report.json` (and `.md`) is the report regenerated on
-this host: level **L4 (Architecture Verified)**, `platform: win32`, signed
-HMAC-SHA256. The kernel-qualified level **L4 (Full Kernel + Mediated)** is
-earned only where Linux namespaces exist, so it is recorded here — from the
-WSL2 run above — and not in any Windows-signed report. The earlier
-Windows-host report is kept as `docs/signed-evidence-report-windows.json`
+this host: level **L3 (self-tested; kernel-confined on Linux/WSL2)**,
+`platform: win32`, signed HMAC-SHA256. **L4: requires independent verification**
+— no single host can grant it. The kernel-qualified level label is recorded
+here — from the WSL2 run above — and not in any Windows-signed report. The
+earlier Windows-host report is kept as `docs/signed-evidence-report-windows.json`
 (and `.md`), also regenerated after the level labels were normalised.

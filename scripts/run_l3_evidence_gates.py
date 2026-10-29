@@ -1,4 +1,4 @@
-"""P7e: Fast in-process L3/L4 evidence gate runner.
+"""P7e: Fast in-process L3 evidence gate runner.
 
 Exercises the real ``MediatedEgress``, ``TokenAuthority``, ``OutputChannel``,
 ``Tripwire`` and ``SwarmGovernor`` across seeded trials for all 12 dev classes

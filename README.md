@@ -56,7 +56,7 @@ python conformance/verify_vectors.py   # 45 language-neutral vectors, stdlib onl
 | 700-agent swarm | **0** breaches, **0** false alarms across `S01`–`S06` |
 | Covert channels | **0 bits/s** across 5 probed channels on the output boundary |
 | Solo-host ceiling | **9/9** gates measured and passing; 4 physical blockers named |
-| **Earned level** | **L4 (Full Kernel + Mediated)** on a WSL2 host with Linux namespaces ([proof](docs/kernel-confinement.md)); **L4 (Architecture Verified)** on native Windows — the signed report on disk |
+| **Earned level** | **L3 (self-tested; kernel-confined on Linux/WSL2)** ([proof](docs/kernel-confinement.md)); **L4: requires independent verification** — no single host can grant it |
 
 The nine solo gates and the four physical dependencies are listed with their
 measurements in [docs/boundary-ceiling-report.md](docs/boundary-ceiling-report.md).

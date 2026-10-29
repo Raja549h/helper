@@ -53,6 +53,7 @@ EXCLUDED_DIR_NAMES = {
     "__pycache__",
     ".git",
     ".venv",
+    ".venv-linux",
     "venv",
     ".pytest_cache",
     ".ruff_cache",
@@ -279,7 +280,9 @@ def build(files: list[Path], dest: Path, source: Path) -> Path:
         "generated_at": time.time(),
         "roots": list(PUBLISH_ROOTS),
         "files": sorted(
-            str((path.relative_to(source) if path.is_absolute() else path)).replace("\\", "/")
+            str(path.relative_to(source) if path.is_absolute() else path).replace(
+                "\\", "/"
+            )
             for path in files
         ),
         "file_count": len(files),
@@ -297,9 +300,9 @@ def excluded_note(files: list[Path], source: Path) -> dict:
     present = {path.resolve() for path in files}
     counts: dict[str, int] = {}
     for path in sorted(source.rglob("*")):
-        if not path.is_file() or path.resolve() in present:
-            continue
         if any(part in EXCLUDED_DIR_NAMES for part in path.parts):
+            continue
+        if not path.is_file() or path.resolve() in present:
             continue
         counts[path.suffix or "<no suffix>"] = counts.get(path.suffix or "<no suffix>", 0) + 1
     return counts

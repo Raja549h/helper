@@ -66,7 +66,7 @@ Numbers must not be invented or interpolated — regenerate them instead.
 *   **AST mutation score:** 592/606 mutants killed (97.7%) — `evidence/gates/mutation_report-20261029T030256-718160.json`.
 *   **Trusted core size:** 2,988 lines across 11 modules (budget 3,000) — measured by `tests/test_core_boundary.py` on `src/asl/core/*.py`.
 *   **Invariants:** 64, each mapped to the tests that check it — `docs/invariants.md`.
-*   **Full suite:** 1,804 passed, 2 failed, 42 skipped under a 450 MB peak-RAM gate (measured peak 252 MB) — `evidence/suite_output_20261029T042454Z.log`, `evidence/ram_gate_suite.json`.
+*   **Full suite:** 1,806 passed, 1 failed, 42 skipped under a 450 MB peak-RAM gate (measured peak 221 MB) — `evidence/suite_output_20261029T052848Z.log`, `evidence/ram_gate_suite.json`.
 *   **Held-out v3 (not cited as a result):** the report on disk records 239 breaches in 5,000 trials, but the attack set that produced it is not in the tree, so it is reproducible by no one here and supports no claim — `evidence/gates/heldout_v3_report-*.json`.
 <!-- END GENERATED METRICS -->
 

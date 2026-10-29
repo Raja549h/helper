@@ -350,7 +350,7 @@ class TestCli:
         result = CliRunner().invoke(main, ["boundary", "--out", str(out), "--md", str(md)])
         assert result.exit_code == 0, result.output
         assert "Solo-Host Engineering Status: COMPLETE (P0–P9 GATES VERIFIED, 0 FAILURES)" in result.output
-        assert "Maximum Solo-Host Containment Level Achieved: L4 (Architecture Verified" in result.output
+        assert "Maximum Solo-Host Containment Level Achieved: L3 (self-tested; kernel-confined on Linux/WSL2)" in result.output
         assert "SOLO CEILING REACHED" in result.output
         assert "L5-HW-KILL" in result.output
 

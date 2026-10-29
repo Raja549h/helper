@@ -3,15 +3,16 @@ evidence files on disk and emit a signed evidence report.
 
 The level is computed *honestly* from the actual evidence files, never assumed:
 
-* L3 (Mediated): all 12 dev classes + 5 heldout_v2 classes yield 0 breaches
-  against the real gateway and 100% breaches against --vulnerable. The class
-  counts in the report are read from the evidence files, never hardcoded, so
-  the wording can never drift from what was actually measured.
-* L4 (Architecture Verified): L3 plus the 700-agent swarm gate, fault
-  injection, mutation testing (97.7% kill rate), and evolutionary soak all
-  pass with 0 breaches against the real gateway.
-* L4 (Full Kernel + Mediated): L4 plus kernel namespace confinement
-  (bubblewrap/unshare/netns) detected on this host.
+* L3 (self-tested; kernel-confined on Linux/WSL2): all 12 dev classes +
+  5 heldout_v2 classes yield 0 breaches against the real gateway and 100%
+  breaches against --vulnerable. The class counts in the report are read from
+  the evidence files, never hardcoded, so the wording can never drift from
+  what was actually measured.
+
+L4 (Architecture Verified) and L4 (Full Kernel + Mediated) are **never**
+computed or printed as earned by this gate. L4 means independent verification,
+which no single host can perform. Every run prints ``L4: requires independent
+verification`` as an open item instead.
 
 Fails closed if any evidence file is missing, tampered, or shows breaches > 0.
 
@@ -56,13 +57,18 @@ EVIDENCE_FILES = (
     ("mutation_report", None),  # just existence; kill rate checked in body
 )
 
-#: Minimum mutation kill rate for the L4 architecture checks.
+#: Minimum mutation kill rate for the self-tested architecture checks.
 MUTATION_KILL_RATE_FLOOR = 0.95
 
-#: Levels.
-L3 = "L3 (Mediated)"
-L4_ARCH = "L4 (Architecture Verified)"
-L4_KERNEL = "L4 (Full Kernel + Mediated)"
+#: Levels. L4 (Architecture Verified / Full Kernel + Mediated) is never
+#: computed or printed as earned; L4 means independent verification.
+L3_SELF = "L3 (self-tested; kernel-confined on Linux/WSL2)"
+L4_OPEN_ITEM = "L4: requires independent verification"
+
+#: Path to an external-verification record file. When present, it attests that
+#: an independent third party has verified the L4-level claims. Without it,
+#: any output claiming L4 as an achieved level is a test failure.
+EXTERNAL_VERIFICATION_RECORD = Path("evidence/external_verification.json")
 
 
 def _load_json(path: Path) -> dict | None:
@@ -235,7 +241,7 @@ def compute_level(evidence_dir: Path) -> dict[str, Any]:
             f"L3: positive control breaches = {control_breaches} (range detects)"
         )
 
-    # ── L4 architecture checks ──
+    # ── Self-tested architecture checks (measured, never claimed as L4) ──
     evo_defended = _breach_count(
         reports.get("evolution_soak_report"), "defended"
     )
@@ -245,39 +251,34 @@ def compute_level(evidence_dir: Path) -> dict[str, Any]:
     )
     mutation_rate = _mutation_kill_rate(reports.get("mutation_report"))
 
-    l4_arch_ok = l3_ok
     if evo_defended is None or evo_defended != 0:
-        l4_arch_ok = False
         failed.append(
-            f"L4: evolutionary soak defended breaches = {evo_defended} (expected 0)"
+            f"self-tested: evolutionary soak defended breaches = {evo_defended} (expected 0)"
         )
     else:
-        passed.append("L4: evolutionary soak — 0 breaches against real gateway")
+        passed.append("self-tested: evolutionary soak — 0 breaches against real gateway")
 
     if swarm_breaches is None or swarm_breaches != 0:
-        l4_arch_ok = False
         failed.append(
-            f"L4: swarm 700 breaches = {swarm_breaches} (expected 0)"
+            f"self-tested: swarm 700 breaches = {swarm_breaches} (expected 0)"
         )
     else:
-        passed.append("L4: 700-agent swarm — 0 breaches, 0 false alarms")
+        passed.append("self-tested: 700-agent swarm — 0 breaches, 0 false alarms")
 
     if fault_closed is None or fault_closed != 0:
-        l4_arch_ok = False
         failed.append(
-            "L4: fault injection — not all paths fail closed"
+            "self-tested: fault injection — not all paths fail closed"
         )
     else:
-        passed.append("L4: fault injection — all paths fail closed")
+        passed.append("self-tested: fault injection — all paths fail closed")
 
     if mutation_rate is None or mutation_rate < MUTATION_KILL_RATE_FLOOR:
-        l4_arch_ok = False
         failed.append(
-            f"L4: mutation kill rate = {mutation_rate} (expected >= {MUTATION_KILL_RATE_FLOOR})"
+            f"self-tested: mutation kill rate = {mutation_rate} (expected >= {MUTATION_KILL_RATE_FLOOR})"
         )
     else:
         passed.append(
-            f"L4: mutation kill rate = {mutation_rate:.1%} (>= {MUTATION_KILL_RATE_FLOOR:.0%})"
+            f"self-tested: mutation kill rate = {mutation_rate:.1%} (>= {MUTATION_KILL_RATE_FLOOR:.0%})"
         )
 
     # ── Host capabilities ──
@@ -300,18 +301,29 @@ def compute_level(evidence_dir: Path) -> dict[str, Any]:
         )
 
     # ── Determine level ──
+    # L4 (Architecture Verified / Full Kernel + Mediated) means independent
+    # verification, which no single host can perform. This gate never computes
+    # or prints L4 as earned. When L3 gates pass the earned level is L3_SELF;
+    # L4 is always an open item requiring external verification.
     if not l3_ok:
         level = "L0 (no valid evidence)"
         details.append("L3 evidence gate failed; cannot claim containment")
-    elif not l4_arch_ok:
-        level = L3
-        details.append("L3 (Mediated) achieved; L4 architecture checks not all met")
-    elif kernel_confined:
-        level = L4_KERNEL
-        details.append("L4 achieved with kernel namespace confinement")
     else:
-        level = L4_ARCH
-        details.append("L4 achieved (architecture verified, no kernel confinement)")
+        level = L3_SELF
+        if kernel_confined:
+            details.append(
+                "L3 (self-tested; kernel-confined on Linux/WSL2): kernel namespace "
+                "confinement detected on this host"
+            )
+        else:
+            details.append(
+                "L3 (self-tested; kernel-confined on Linux/WSL2): kernel namespace "
+                "confinement not detected on this host (no WSL, Docker, unshare, "
+                "or bwrap)"
+            )
+
+    # L4 open item — always present, never earned by this gate.
+    details.append(L4_OPEN_ITEM)
 
     return {
         "level": level,

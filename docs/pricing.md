@@ -11,13 +11,13 @@ ASL is sold as safety infrastructure, not as a guarantee. Pricing reflects the c
 | Tier | Agents / month | Includes | Price (indicative) |
 |------|---------------|----------|-------------------|
 | Pilot | up to 5 | L3 gate evidence, signed reports, audit chain | Free (pilot only) |
-| Standard | 5–50 | L3 + L4 (Architecture Verified), mutation reports, boundary ceiling | $250/agent/month |
+| Standard | 5–50 | L3 gate evidence, mutation reports, boundary ceiling | $250/agent/month |
 | Professional | 50–200 | Standard + ML-DSA-87 signing, Ed25519 detached verification, priority support | $150/agent/month |
 | Enterprise | 200+ | Professional + SLA, custom scope inventory, onboarding, governance pack | Quote |
 
 ## Model B: Per-Gate-Run
 
-Charged per L3/L4 gate execution, suitable for teams that run audits intermittently rather than continuously.
+Charged per L3 gate execution, suitable for teams that run audits intermittently rather than continuously.
 
 - Dev gate (12 classes × 1,000 trials): $50/run
 - Full gate (all classes + swarm + fault + mutation): $200/run

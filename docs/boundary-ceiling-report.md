@@ -1,15 +1,15 @@
 # ASL Boundary Ceiling Report
 
 **Solo-Host Engineering Status:** COMPLETE (P0–P9 GATES VERIFIED, 0 FAILURES)
-**Maximum Solo-Host Level:** L4 (Architecture Verified — All L3 & Solo Gates Passed)
-**Host-measured level:** L4 (Full Kernel + Mediated)
+**Maximum Solo-Host Level:** L3 (self-tested; kernel-confined on Linux/WSL2)
+**Host-measured level:** L3 (self-tested; kernel-confined on Linux/WSL2)
 **Solo gates passed:** 9/9
 
 ## Solo-host gates (measured on this machine)
 
 | Gate | Measurement | Passed | Evidence |
 |---|---|---|---|
-| Trusted core is stdlib-only and under the line budget | 2,927 lines across 11 modules; 25 imports, all stdlib | yes | src/asl/core/*.py (11 files) |
+| Trusted core is stdlib-only and under the line budget | 2,988 lines across 11 modules; 25 imports, all stdlib | yes | src/asl/core/*.py (11 files) |
 | AST mutation kill rate over the trusted core and egress gateway | 97.7% (592/606 killed) | yes | docs/signed-evidence-report.json |
 | Public exploit benchmark suite contained | 250/250 contained on ASL, 250/250 breached the --vulnerable control | yes | conformance/benchmarks/receipts/ (5 signed receipts) |
 | Development attack classes contained | 0/12,000 breaches over 12 dev classes | yes | docs/signed-evidence-report.json |
@@ -48,5 +48,5 @@ SOLO CEILING REACHED: every gate this host can measure passes with 0 failures. A
 ## Receipt
 
 Algorithm: HS256
-Signature: 9e7fedfdb134326c19cb1c6ef038cf3007381454b543fadceca87e948f6c1a9b
-Issued (ns): 1793243041483003125
+Signature: 9fd65c68a57509d060459576cff71ce8e3a6753fdcc2990a42976f6b078d670c
+Issued (ns): 1793250440946396754

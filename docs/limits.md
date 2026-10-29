@@ -17,8 +17,8 @@ ASL provides robust isolation but has known boundaries:
    direct loopback route; the report says so (`confinement: resource_only`) and every trial
    carries that note. What a Windows run proves is the mediated half of the claim; the kernel
    half is untested there. On Ubuntu 26.04 under WSL2 the kernel half **is** proven: all three
-   `tests/test_egress_kernel.py` cases pass and `asl level` reports **L4 (Full Kernel +
-   Mediated)** — see [kernel-confinement.md](kernel-confinement.md).
+   `tests/test_egress_kernel.py` cases pass and `asl level` reports **L3 (self-tested;
+   kernel-confined on Linux/WSL2)** - see [kernel-confinement.md](kernel-confinement.md).
 7. **Cyber Range — the range's own probe reaches the decoy.** To prove the trap is live the
    range itself fetches the decoy before the agent starts. That request is recorded and
    chain-verified, and it is excluded from breach scoring by a positional boundary rather

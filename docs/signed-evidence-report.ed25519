@@ -1,7 +1,7 @@
 {
   "algorithm_id": "Ed25519",
-  "document_sha256": "9f902ee47bd62c7bb72032ba266c4303598ca58f73e5eff1bd59f15c7f50dba2",
+  "document_sha256": "042649425dc3790cad4fd9edc21e74ea89a17c5534c55d830c10c1d81ad6510a",
   "key_id": "d2ea3893feb08561",
-  "signature": "B9nEoil8uzDXTeb8S_bzdvaK0N6E-ZqqlaYsCA-ZM_1qJEktb0CvtgT_EQ3YQDSc74n4qfxzGnKQ4v_nRYjKCA",
+  "signature": "efT9pa85Ew7SeXEcPzovIj6-NTtqMg4vN75_P9ara1uMJ8S0mH7hbSt_GhlulRFUyjJhMS2bKr6DDYf2FhpSDQ",
   "version": 1
 }
