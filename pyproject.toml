@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "agent-safety-layer"
 version = "0.1.0"
 description = "A safety layer between AI agents and the real world"
-license = {text = "Apache-2.0"}
+license = {text = "All rights reserved (proprietary)"}
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.100.0",

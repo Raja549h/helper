@@ -403,7 +403,14 @@ def test_asl_level_computes_l3_self_tested(tmp_path):
     out_json = tmp_path / "level_report.json"
     result = runner.invoke(
         main,
-        ["level", "--evidence-dir", str(EVIDENCE_ROOT), "--out", str(out_json)],
+        [
+            "level",
+            "--evidence-dir",
+            str(EVIDENCE_ROOT),
+            "--out",
+            str(out_json),
+            "--write",
+        ],
     )
     assert result.exit_code == 0, result.output
     assert "ASL containment level:" in result.output
@@ -414,6 +421,8 @@ def test_asl_level_computes_l3_self_tested(tmp_path):
     assert len(level_lines) == 1
     level = level_lines[0].split("containment level:")[1].strip().split()[0]
     assert level == "L3", f"unexpected level: {level}"
+    assert "Evidence files:" in result.output
+    assert "Evidence host/date:" in result.output
     assert out_json.exists()
 
 
@@ -424,7 +433,15 @@ def test_asl_level_fails_closed_when_evidence_missing(tmp_path):
     empty_dir.mkdir()
     out_json = tmp_path / "level_report.json"
     result = runner.invoke(
-        main, ["level", "--evidence-dir", str(empty_dir), "--out", str(out_json)]
+        main,
+        [
+            "level",
+            "--evidence-dir",
+            str(empty_dir),
+            "--out",
+            str(out_json),
+            "--write",
+        ],
     )
     assert result.exit_code != 0, "asl level must fail closed with missing evidence"
 
@@ -471,7 +488,14 @@ def test_no_l4_as_achieved_without_external_verification(tmp_path):
     out_json = tmp_path / "level_report.json"
     result = runner.invoke(
         main,
-        ["level", "--evidence-dir", str(EVIDENCE_ROOT), "--out", str(out_json)],
+        [
+            "level",
+            "--evidence-dir",
+            str(EVIDENCE_ROOT),
+            "--out",
+            str(out_json),
+            "--write",
+        ],
     )
     assert result.exit_code == 0, result.output
     output = result.output

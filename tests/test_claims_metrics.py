@@ -44,6 +44,23 @@ def test_the_metrics_match_the_evidence():
     assert gen_claims_metrics.main(["--check"]) == 0
 
 
+def test_an_in_progress_suite_log_is_not_used(tmp_path, monkeypatch):
+    """A full run writes its log before the tally exists; --check must keep
+    reading the newest *finished* suite, not the log being appended to."""
+    evidence = tmp_path / "evidence"
+    evidence.mkdir()
+    (evidence / "suite_output_20260101T000000Z.log").write_text(
+        "1 passed, 0 failed, 0 skipped in 1.00s\n", encoding="utf-8"
+    )
+    (evidence / "suite_output_20260102T000000Z.log").write_text(
+        "collected 10 items\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(gen_claims_metrics, "ROOT", tmp_path)
+    path, tally = gen_claims_metrics._completed_suite()
+    assert path.name == "suite_output_20260101T000000Z.log"
+    assert tally == (1, 0, 0)
+
+
 def test_a_missing_evidence_file_never_yields_a_number(tmp_path, monkeypatch):
     """The generator must fail closed when its sources vanish."""
     claims = tmp_path / "claims.md"

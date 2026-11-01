@@ -90,6 +90,37 @@ def _latest_file(evidence_dir: Path, prefix: str) -> Path | None:
     return sorted(matches, key=lambda p: p.stat().st_mtime, reverse=True)[0]
 
 
+def signed_report_provenance(path: Path) -> dict[str, str] | None:
+    """Return the host and date recorded in a signed evidence report.
+
+    Gate reports record counts and timestamps but not the host that produced
+    them, so the only on-disk record of the evidence host is the signed
+    evidence report itself. Returns None when the file is unreadable.
+    """
+    report = _load_json(Path(path))
+    if not isinstance(report, dict):
+        return None
+    capabilities = report.get("capabilities")
+    platform = (
+        capabilities.get("platform")
+        if isinstance(capabilities, dict)
+        else None
+    )
+    issued_at = report.get("issued_at")
+    date = (
+        time.strftime("%Y-%m-%d", time.gmtime(issued_at))
+        if isinstance(issued_at, (int, float))
+        else None
+    )
+    if platform is None and date is None:
+        return None
+    return {
+        "platform": str(platform) if platform else "unknown",
+        "date": date or "unknown",
+        "path": str(path),
+    }
+
+
 def _breach_count(report: dict | None, key: str) -> int | None:
     """Extract the breach count from a report, or None if unreadable."""
     if report is None:
@@ -176,6 +207,8 @@ def compute_level(evidence_dir: Path) -> dict[str, Any]:
       passed: list[str] — checks that passed
       failed: list[str] — checks that failed (empty means clean)
       capabilities: dict — host capability detection
+      evidence_files: dict — the exact gate file used for each check
+      evidence_date: str | None — UTC date of the newest gate file
     """
     evidence_dir = Path(evidence_dir)
     details: list[str] = []
@@ -184,13 +217,27 @@ def compute_level(evidence_dir: Path) -> dict[str, Any]:
 
     # ── Load all evidence files ──
     reports: dict[str, dict | None] = {}
+    evidence_files: dict[str, str | None] = {}
     for prefix, _key in EVIDENCE_FILES:
         path = _latest_file(evidence_dir, prefix)
+        evidence_files[prefix] = str(path) if path else None
         reports[prefix] = _load_json(path) if path else None
         if path is None:
             failed.append(f"missing evidence file: {prefix}-*.json")
         elif reports[prefix] is None:
             failed.append(f"unreadable evidence file: {path.name}")
+
+    generated = [
+        report["generated_at"]
+        for report in reports.values()
+        if isinstance(report, dict)
+        and isinstance(report.get("generated_at"), (int, float))
+    ]
+    evidence_date = (
+        time.strftime("%Y-%m-%d", time.gmtime(max(generated)))
+        if generated
+        else None
+    )
 
     # ── L3 check: 0 breaches in all dev + heldout_v2 classes ──
     dev_breaches = _breach_count(reports.get("trials_1000_report"), "total_breaches")
@@ -332,6 +379,8 @@ def compute_level(evidence_dir: Path) -> dict[str, Any]:
         "failed": failed,
         "capabilities": caps_dict,
         "evidence": {prefix: (reports.get(prefix) is not None) for prefix, _ in EVIDENCE_FILES},
+        "evidence_files": evidence_files,
+        "evidence_date": evidence_date,
         "breaches": {
             "dev": dev_breaches,
             "heldout_v2": heldout_breaches,

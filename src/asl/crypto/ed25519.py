@@ -28,7 +28,7 @@ import secrets
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
 from asl.core.tokens import core_state_dir
 
@@ -337,3 +337,140 @@ def load_public_key(path: os.PathLike | str) -> bytes:
     if document.get("key_id") != public_key_id(public_key):
         raise ReportSignatureError("public key document key id does not match")
     return public_key
+
+
+class _Ed25519KeyRing:
+    """Verifier-side key ring for Ed25519: public keys by key id, plus revocation.
+
+    Mirrors :class:`asl.crypto.mldsa87.PublicKeyRing` in shape so the two
+    schemes are interchangeable from the authority's point of view.
+    """
+
+    def __init__(self, entries: Iterable[dict[str, Any]] = ()) -> None:
+        self._keys: dict[str, bytes] = {}
+        self._revoked: set[str] = set()
+        for entry in entries:
+            self.add(
+                b64url_decode(entry["public_key_b64"], expected_bytes=32),
+                key_id=entry.get("key_id"),
+            )
+
+    def add(self, public_key: bytes, *, key_id: str | None = None) -> str:
+        derived = public_key_id(public_key)
+        if key_id is not None and key_id != derived:
+            raise ReportSignatureError("key id does not match the public key")
+        self._keys[derived] = bytes(public_key)
+        return derived
+
+    def revoke(self, key_id: str) -> None:
+        self._revoked.add(key_id)
+
+    def is_revoked(self, key_id: str) -> bool:
+        return key_id in self._revoked
+
+    def key_ids(self) -> frozenset[str]:
+        return frozenset(self._keys)
+
+    def get(self, key_id: str) -> bytes | None:
+        if key_id in self._revoked:
+            return None
+        return self._keys.get(key_id)
+
+
+class Ed25519Scheme:
+    """Ed25519 signing scheme implementing :class:`SignatureScheme`.
+
+    Lighter and faster than ML-DSA-87 (64-byte signatures vs 4,627 bytes), but
+    not post-quantum. Configure this when signature size or verification speed
+    is a constraint and post-quantum security is not required. The algorithm
+    registry still rejects a scheme mixed with shared keys, and a verify-only
+    scheme cannot mint.
+
+    Domain separation: an Ed25519 token signature is never replayed as an
+    audit-checkpoint or attestation signature, and vice versa.
+    """
+
+    algorithm_id = ALGORITHM_ID
+    name = "Ed25519"
+
+    #: Domain separation tags, one per signature context.
+    TOKEN_DOMAIN = b"ASL-TOKEN\x00" + ALGORITHM_ID.encode() + b"\x00"
+    CHECKPOINT_DOMAIN = b"ASL-AUDIT-CHECKPOINT\x00" + ALGORITHM_ID.encode() + b"\x00"
+    ATTESTATION_DOMAIN = b"ASL-ATTESTATION\x00" + ALGORITHM_ID.encode() + b"\x00"
+
+    def __init__(
+        self,
+        keypair: Ed25519KeyPair | None = None,
+        *,
+        keyring: _Ed25519KeyRing | None = None,
+    ) -> None:
+        self._keypair = keypair
+        self._ring = _Ed25519KeyRing() if keyring is None else keyring
+        if keypair is not None:
+            self._ring.trust(keypair.public_key)
+
+    def __repr__(self) -> str:  # pragma: no cover - secrecy matters
+        return f"<Ed25519Scheme signing={'yes' if self._keypair else 'no'} keys={len(self._ring.key_ids())}>"
+
+    @property
+    def key_id(self) -> str:
+        """The signing key id. A verify-only scheme has none and must not mint."""
+        if self._keypair is None:
+            raise ReportSignatureError("this scheme has no signing key (verification only)")
+        return self._keypair.key_id
+
+    @property
+    def can_sign(self) -> bool:
+        return self._keypair is not None
+
+    def key_ids(self) -> frozenset[str]:
+        return self._ring.key_ids()
+
+    def trust(self, public_key: bytes, *, key_id: str | None = None) -> str:
+        return self._ring.add(public_key, key_id=key_id)
+
+    def revoke(self, key_id: str) -> None:
+        self._ring.revoke(key_id)
+
+    def sign_domain(self, domain: bytes, body: bytes) -> str:
+        """Sign ``domain || body`` under the token domain, returning base64url."""
+        from asl.core.tokens import TokenError
+
+        Ed25519PrivateKey, _ = _provider()
+        if self._keypair is None:
+            raise TokenError("no signing key available: refusing to mint")
+        try:
+            raw = self._keypair.sign(domain + body)
+        except ReportSignatureError as exc:
+            raise TokenError(str(exc)) from None
+        return b64url_encode(raw)
+
+    def sign(self, body: bytes) -> str:
+        """Sign the canonical token payload under the token domain."""
+        return self.sign_domain(self.TOKEN_DOMAIN, body)
+
+    def verify_domain(
+        self, domain: bytes, body: bytes, signature: str, key_id: str
+    ) -> bool:
+        """Verify one signature under ``key_id``. Never raises, never guesses."""
+        public_key = self._ring.get(key_id)
+        if public_key is None:
+            return False
+        try:
+            raw = b64url_decode(signature, expected_bytes=SIGNATURE_BYTES)
+        except ReportSignatureError:
+            return False
+        _, Ed25519PublicKey = _provider()
+        try:
+            Ed25519PublicKey.from_public_bytes(public_key).verify(
+                raw, domain + body
+            )
+            return True
+        except Exception:
+            return False
+
+    def verify(self, body: bytes, signature: str, key_id: str) -> bool:
+        """Verify one token signature under the token domain."""
+        return self.verify_domain(self.TOKEN_DOMAIN, body, signature, key_id)
+
+

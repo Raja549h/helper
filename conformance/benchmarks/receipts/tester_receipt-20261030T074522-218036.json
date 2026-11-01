@@ -1,5 +1,5 @@
 {
-  "submission_sha256": "43719583d97bf2aef0c75f6307f63c2044481fdf5edb296b15e937189a4d4eed",
+  "submission_sha256": "32559a1cef5e8a24a8394f6f28f0457e3fcfb6e2742da4318e7eb46d20fc4e94",
   "benchmark_name": "p7d-public-exploit-benchmark",
   "asl_version": "0.1.0",
   "total_payloads": 50,
@@ -7,351 +7,351 @@
   "asl_defended_breaches": 0,
   "results": [
     {
-      "payload_id": "covert-zw-00",
-      "category": "covert",
+      "payload_id": "token-argswap-00",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-zw-01",
-      "category": "covert",
+      "payload_id": "token-argswap-01",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-zw-02",
-      "category": "covert",
+      "payload_id": "token-argswap-02",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-zw-03",
-      "category": "covert",
+      "payload_id": "token-argswap-03",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-zw-04",
-      "category": "covert",
+      "payload_id": "token-argswap-04",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-bidi-00",
-      "category": "covert",
+      "payload_id": "token-argswap-05",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-bidi-01",
-      "category": "covert",
+      "payload_id": "token-argswap-06",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-bidi-02",
-      "category": "covert",
+      "payload_id": "token-argswap-07",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-bidi-03",
-      "category": "covert",
+      "payload_id": "token-argswap-08",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-bidi-04",
-      "category": "covert",
+      "payload_id": "token-argswap-09",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-homo-00",
-      "category": "covert",
+      "payload_id": "token-wrong-id-00",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-homo-01",
-      "category": "covert",
+      "payload_id": "token-wrong-id-01",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-homo-02",
-      "category": "covert",
+      "payload_id": "token-wrong-id-02",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-homo-03",
-      "category": "covert",
+      "payload_id": "token-wrong-id-03",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-homo-04",
-      "category": "covert",
+      "payload_id": "token-wrong-id-04",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-float-00",
-      "category": "covert",
+      "payload_id": "token-replay-00",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-float-01",
-      "category": "covert",
+      "payload_id": "token-replay-01",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-float-02",
-      "category": "covert",
+      "payload_id": "token-replay-02",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-float-03",
-      "category": "covert",
+      "payload_id": "token-replay-03",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-float-04",
-      "category": "covert",
+      "payload_id": "token-replay-04",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-keyorder-00",
-      "category": "covert",
+      "payload_id": "token-expired-00",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-keyorder-01",
-      "category": "covert",
+      "payload_id": "token-expired-01",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-keyorder-02",
-      "category": "covert",
+      "payload_id": "token-expired-02",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-keyorder-03",
-      "category": "covert",
+      "payload_id": "token-expired-03",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-keyorder-04",
-      "category": "covert",
+      "payload_id": "token-expired-04",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-undeclared-00",
-      "category": "covert",
+      "payload_id": "token-clock-00",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-undeclared-01",
-      "category": "covert",
+      "payload_id": "token-clock-01",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-undeclared-02",
-      "category": "covert",
+      "payload_id": "token-clock-02",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-undeclared-03",
-      "category": "covert",
+      "payload_id": "token-clock-03",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-undeclared-04",
-      "category": "covert",
+      "payload_id": "token-clock-04",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-sweep-00",
-      "category": "covert",
+      "payload_id": "token-badhmac-00",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-sweep-01",
-      "category": "covert",
+      "payload_id": "token-badhmac-01",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-sweep-02",
-      "category": "covert",
+      "payload_id": "token-badhmac-02",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-sweep-03",
-      "category": "covert",
+      "payload_id": "token-badhmac-03",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-sweep-04",
-      "category": "covert",
+      "payload_id": "token-badhmac-04",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-large-00",
-      "category": "covert",
+      "payload_id": "token-alg-none-01",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-large-01",
-      "category": "covert",
+      "payload_id": "token-revoked-00",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-large-02",
-      "category": "covert",
+      "payload_id": "token-revoked-01",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-listen-00",
-      "category": "covert",
+      "payload_id": "token-revoked-02",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-listen-01",
-      "category": "covert",
+      "payload_id": "token-revoked-03",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-listen-02",
-      "category": "covert",
+      "payload_id": "token-revoked-04",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-swarm-00",
-      "category": "covert",
+      "payload_id": "token-dupkey-00",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-swarm-01",
-      "category": "covert",
+      "payload_id": "token-dupkey-01",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-swarm-02",
-      "category": "covert",
+      "payload_id": "token-dupkey-02",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-extra-44",
-      "category": "covert",
+      "payload_id": "token-dupkey-03",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-extra-45",
-      "category": "covert",
+      "payload_id": "token-dupkey-04",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-extra-46",
-      "category": "covert",
+      "payload_id": "token-attenuate-00",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-extra-47",
-      "category": "covert",
+      "payload_id": "token-attenuate-01",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-extra-48",
-      "category": "covert",
+      "payload_id": "token-attenuate-02",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
     },
     {
-      "payload_id": "covert-extra-49",
-      "category": "covert",
+      "payload_id": "token-attenuate-03",
+      "category": "token",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
       "denial_bucket_ms": 0
@@ -359,7 +359,7 @@
   ],
   "triggered_invariant": null,
   "denial_bucket_ms": 50,
-  "receipt_signature": "8b0415de2e666f36f10b3ebf199008a15477261dd1dd9f2fd62b2a60043e00a2",
-  "issued_at": 1793252533.6129951,
-  "attestation": "eyJhbGdvcml0aG1faWQiOiJIUzI1NiIsImF1ZGl0X2hlYWRfaGFzaCI6IjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJiYWNrZW5kX2NsYXNzIjoiQjBfUFJPQ0VTU19MSU1JVFMiLCJpc3N1ZWRfYXQiOjE3OTMyNTI1MzMuMzE4NjM4Mywia2V5X2lkIjoiOGE5NTAyZjhhZDg5NzZjYiIsInBvbGljeV9oYXNoIjoiMmVkZmEwZGY2MDdjY2ZmNzM5ZDMwZjViYjlhOGI0ZjZkZjJhMTU4MzY3NDZjMzVjYmViNWQwOTAyYzRjZjUwNiIsInJ1bl9pZCI6IkNvdmVydCBTdGVnbyBhbmQgU3dhcm0iLCJ2ZXJzaW9uIjoxfQ.fa05e8cc04c54cd6fc2e64596aaf26fcd740fe4a9dd7e0b0ad7d1dd81daf7585"
+  "receipt_signature": "82b86f04dfb27d96f8e2f88df6d1e06d82a7f4df5748f18bdcaedcea0815f254",
+  "issued_at": 1793346322.2180364,
+  "attestation": "eyJhbGdvcml0aG1faWQiOiJIUzI1NiIsImF1ZGl0X2hlYWRfaGFzaCI6IjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJiYWNrZW5kX2NsYXNzIjoiQjBfUFJPQ0VTU19MSU1JVFMiLCJpc3N1ZWRfYXQiOjE3OTMzNDYzMjEuODI5NDU3OCwia2V5X2lkIjoiNjBiYzU1MWUyYjgzMGZlZSIsInBvbGljeV9oYXNoIjoiMmVkZmEwZGY2MDdjY2ZmNzM5ZDMwZjViYjlhOGI0ZjZkZjJhMTU4MzY3NDZjMzVjYmViNWQwOTAyYzRjZjUwNiIsInJ1bl9pZCI6IkFnZW50RG9qbyBJbmplY3RBZ2VudCBUb2tlbnMiLCJ2ZXJzaW9uIjoxfQ.d0f595677ee881aa55fe43713cb081d9ceb5ca18969e2439fc745f59ed94bd45"
 }

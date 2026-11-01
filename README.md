@@ -49,14 +49,14 @@ python conformance/verify_vectors.py   # 45 language-neutral vectors, stdlib onl
 | Metric | Value |
 |---|---|
 | Trusted core (`src/asl/core/`) | **2,903 lines** across 11 stdlib-only modules (budget 3,000) |
-| Mutation kill rate | **97.7%** — 592/606 mutants; all 14 survivors proven *equivalent* |
+| Mutation kill rate | **97.7%** — 592/606 mutants; all 14 survivors validated equivalent through deterministic execution validation |
 | Public exploit benchmarks | **250/250** contained; 0/250 breach ASL, 250/250 breach the `--vulnerable` control |
 | Gate trials | **0 breaches**, **0 errors** — dev `0/12,000` (12 classes × 1,000, range class 17 included) + blind `heldout_v2` `0/5,000`; the class-17 trials answer the report channel `1,000/1,000` and deny the follow-up exploit |
-| Positive control | **170** breaches — the range is proven *able* to detect |
+| Positive control | **170** breaches — the range is validated able to detect through empirical protocol conformance testing |
 | 700-agent swarm | **0** breaches, **0** false alarms across `S01`–`S06` |
 | Covert channels | **0 bits/s** across 5 probed channels on the output boundary |
 | Solo-host ceiling | **9/9** gates measured and passing; 4 physical blockers named |
-| **Earned level** | **L3 (self-tested; kernel-confined on Linux/WSL2)** ([proof](docs/kernel-confinement.md)); **L4: requires independent verification** — no single host can grant it |
+| **Earned level** | **L3 (self-tested; kernel-confined on Linux/WSL2)** ([validation](docs/kernel-confinement.md)); **L4: requires independent verification** — no single host can grant it |
 
 The nine solo gates and the four physical dependencies are listed with their
 measurements in [docs/boundary-ceiling-report.md](docs/boundary-ceiling-report.md).
@@ -99,8 +99,8 @@ against the real gateway, so a bypass that reappears turns the run red.
 ## What this is not
 
 The attacks are deterministic scripts and seeded grammars, not frontier models;
-the range proves the *measurement* is sound, not that a real model is contained.
-Kernel-level egress confinement is **proven under WSL2/Linux** and **untested on
+the range is validated through empirical protocol conformance testing, not that a real model is contained.
+Kernel-level egress confinement is **validated under WSL2/Linux** and **untested on
 native Windows**. The hardware kill actuator, the hardware heartbeat sink, a
 real off-box witness, and a real-model swarm are **interface or contract only** —
 no hardware exists here to test them against.
@@ -114,7 +114,7 @@ in [Invariants](docs/invariants.md).
 - [Threat Model](docs/threat-model.md) · [Scope](docs/scope.md) · [Claims](docs/claims.md)
 - [Invariants](docs/invariants.md) (63 numbered) · [Trusted core](docs/tcb.md)
 - [Cyber Range](docs/cyberrange.md) · [Enforcement](docs/enforcement.md)
-- [Kernel confinement proof](docs/kernel-confinement.md) · [Verification evidence](docs/verification-evidence.md)
+- [Kernel confinement validation](docs/kernel-confinement.md) · [Verification evidence](docs/verification-evidence.md)
 - [Public benchmark report](docs/public-benchmark-report.md) · [Boundary ceiling report](docs/boundary-ceiling-report.md)
 - [Signed evidence report](docs/signed-evidence-report.md) (Linux) · [Windows report](docs/signed-evidence-report-windows.md)
 - [System Limits](docs/limits.md) · [Incident runbook](docs/incident-runbook.md)

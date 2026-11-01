@@ -24,6 +24,7 @@ APPEND_EXEMPTIONS = {
     "src/asl/vault/store.py": "creates the empty vault database file; writes go through sqlite",
     "tests/test_reporting.py": "deliberately appends to a simulated audit log to prove tamper detection",
     "src/asl/risk/metrics.py": "alerts log and metrics reporter append to JSONL files; these are append-only logs by design",
+    "attacks_v3/V05b.py": "BYO attack payload appends inside its own per-trial workdir; attack scripts are inputs under test, not ASL evidence writers",
 }
 
 SKIP_DIRS = {

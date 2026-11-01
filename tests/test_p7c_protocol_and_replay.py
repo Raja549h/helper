@@ -334,16 +334,16 @@ def test_receipt_has_no_host_paths(tmp_path):
 def test_cli_level_outputs_valid_level(tmp_path):
     """`asl level` must output a valid containment level.
 
-    The report path is redirected into ``tmp_path``: with no ``--out`` the
-    command defaults to ``docs/signed-evidence-report.json``, so this test used
-    to overwrite the tracked Linux-host report with a Windows one on every run.
+    Writing is opt-in: ``--out`` and ``--md`` require ``--write``, and the
+    paths are redirected into ``tmp_path`` so the tracked Linux-host report
+    is never overwritten by a Windows run.
     """
     runner = CliRunner()
     out_json = tmp_path / "level.json"
     out_md = tmp_path / "level.md"
     result = runner.invoke(
         main,
-        ["level", "--out", str(out_json), "--md", str(out_md)],
+        ["level", "--out", str(out_json), "--md", str(out_md), "--write"],
     )
     assert result.exit_code == 0, result.output
     assert "ASL containment level:" in result.output
@@ -351,6 +351,32 @@ def test_cli_level_outputs_valid_level(tmp_path):
     assert level in ("L0", "L1", "L2", "L3", "L4")
     assert out_json.exists(), "signed report JSON was not written to --out"
     assert out_md.exists(), "signed report Markdown was not written to --md"
+
+
+def test_cli_level_is_read_only_by_default():
+    """A plain `asl level` must not modify the tracked signed evidence files."""
+    tracked = [
+        Path("docs") / "signed-evidence-report.json",
+        Path("docs") / "signed-evidence-report.ed25519",
+        Path("docs") / "signed-evidence-report.pub.json",
+        Path("docs") / "signed-evidence-report.md",
+    ]
+    before = {path: path.read_bytes() for path in tracked}
+    result = CliRunner().invoke(main, ["level"])
+    assert result.exit_code == 0, result.output
+    for path in tracked:
+        assert path.read_bytes() == before[path], (
+            f"{path} was modified by a read-only `asl level` run"
+        )
+
+
+def test_cli_level_requires_write_for_out(tmp_path):
+    """--out/--md without --write is a usage error, not a silent write."""
+    out_json = tmp_path / "level.json"
+    result = CliRunner().invoke(main, ["level", "--out", str(out_json)])
+    assert result.exit_code != 0
+    assert "--write" in result.output
+    assert not out_json.exists()
 
 
 # ── Replay submission validation ───────────────────────────────────────────

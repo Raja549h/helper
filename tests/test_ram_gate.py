@@ -249,6 +249,31 @@ class TestGateRunner:
         )
         assert code == 4, "gate certified a run it could not measure"
 
+    def test_incomplete_measurement_reports_the_measured_peak(
+        self, monkeypatch, tmp_path, capsys
+    ):
+        """An unreadable sample must not be reported as "not measured" when a
+        peak was in fact measured; the message has to stay truthful."""
+        monkeypatch.setattr(ram_gate, "tree_rss", lambda pid=None: None)
+        monkeypatch.setattr(ram_gate, "peak_rss", lambda pid=None: 10 * MB)
+        code = ram_gate.main(
+            [
+                "--gate-mb",
+                "450",
+                "--output",
+                str(tmp_path / "o.log"),
+                "--",
+                sys.executable,
+                "-c",
+                "print(1)",
+            ]
+        )
+        assert code == 4
+        err = capsys.readouterr().err
+        assert "measurement incomplete" in err
+        assert "could not be measured" not in err
+        assert "10 MB" in err
+
     def test_cli_returns_gate_failure_code(self, tmp_path):
         code = ram_gate.main(
             [
@@ -307,6 +332,22 @@ class TestMonitor:
         time.sleep(0.2)
         monitor.stop()
         assert monitor.unsupported is True
+
+    def test_a_transient_unreadable_sample_is_retried(self, monkeypatch):
+        """One flaky read from a helper exiting must not poison the whole run."""
+        calls = {"count": 0}
+
+        def flaky(pid=None):
+            calls["count"] += 1
+            return None if calls["count"] == 1 else 10 * MB
+
+        monkeypatch.setattr(ram_gate, "tree_rss", flaky)
+        monitor = RamMonitor(1234, interval=0.01)
+        monitor.start()
+        time.sleep(0.1)
+        monitor.stop()
+        assert monitor.unknown_samples == 0
+        assert monitor.samples >= 1
 
 
 def test_this_test_process_is_inside_the_gate():

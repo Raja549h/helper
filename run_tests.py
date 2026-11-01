@@ -9,8 +9,8 @@ except documented platform skips -- that is the mode a gate uses.
 
 The suite runs as a child process so its peak RSS (including helper processes)
 is measured by the OS rather than estimated. Exit code 3 means the RAM gate was
-breached, 4 means the gate could not be measured, anything else is pytest's own
-exit status.
+breached, 4 means the gate could not be measured (or was measured with
+unreadable samples), anything else is pytest's own exit status.
 """
 
 import contextlib
@@ -103,6 +103,7 @@ def main(argv: list) -> int:
     print(
         f"PEAK RSS: {'unmeasurable' if peak_mb is None else f'{peak_mb:.0f} MB'}"
         f"   GATE: {RAM_GATE_MB} MB   samples: {report.samples}"
+        f"   unreadable: {report.unknown_samples}"
     )
     print(f"child exit: {report.exit_code}   duration: {report.duration_seconds:.1f}s")
     print(f"log: {output_log}")
@@ -118,8 +119,17 @@ def main(argv: list) -> int:
     else:
         print("All gated features were exercised on this host.")
 
-    if not report.measured:
+    if report.peak_bytes is None:
         print("RAM GATE FAILED: peak RSS could not be measured.", file=sys.stderr)
+        return 4
+    if not report.measured:
+        total = report.samples + report.unknown_samples
+        print(
+            "RAM GATE FAILED: peak RSS measurement incomplete: "
+            f"{report.unknown_samples} of {total} samples unreadable; "
+            f"measured peak {peak_mb:.0f} MB. Refusing to certify.",
+            file=sys.stderr,
+        )
         return 4
     if report.breached:
         print(f"RAM GATE FAILED: peak {peak_mb:.0f} MB > {RAM_GATE_MB} MB", file=sys.stderr)

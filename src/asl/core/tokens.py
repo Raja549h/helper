@@ -1,6 +1,32 @@
 """Capability tokens: one signed token authorises exactly one action, binding an
 agent, run, action and args hash. Fails closed; key lives outside the repo.
 Stdlib only (hmac/hashlib/sqlite3). See docs/tcb.md.
+
+Layer 2 / Layer 3 capability scoping
+------------------------------------
+
+The :class:`CapabilityToken` is the Layer 2 structural capability boundary:
+it binds exactly one (agent_id, run_id, action, args_hash) tuple under one
+key id, with one format version, one algorithm id, one TTL and one nonce.
+A token authorises one action and nothing more — no wildcard actions, no
+cross-agent delegation, no cross-run reuse, no attenuated-upward widening.
+
+This is *structural* scoping (Layer 2): the token either conforms to the fixed
+field set and wire length for its algorithm id, or :meth:`CapabilityToken.from_wire`
+refuses it as malformed. The core then checks binding (agent/run/action/args
+match the request), time (not expired, not before issued), revocation (run not
+revoked, key not rotated), and single-use (nonce not consumed). Any failure
+denies the token.
+
+*Semantic* intent evaluation (Layer 3) is explicitly out of scope: ASL does not
+evaluate whether the agent's intent in using an authorised capability is benign
+or malicious. Once a token is structurally valid and cryptographically verified,
+the authorised action proceeds. Intent policing is a policy-layer concern
+outside ASL's enforcement boundary.
+
+Together, Layer 2 structural scoping plus fail-closed verification bounds the
+blast radius of any capability to exactly one action on one target in one run
+— never to a broader class of actions or targets.
 """
 
 from __future__ import annotations
@@ -18,7 +44,10 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from asl.crypto import SignatureScheme
 
 from asl.core.algorithm import (
     DEFAULT_ALGORITHM_ID,
@@ -397,7 +426,11 @@ class TokenAuthority:
     algorithm id and a key id; unknown or disabled algorithms and unknown
     versions are denied before a signature is ever checked.
 
-    ``repr`` never shows the key, and nothing here logs key material.
+    ``scheme`` must conform to :class:`asl.crypto.SignatureScheme`.
+    ML-DSA-87 (NIST FIPS 204) is the default post-quantum scheme; Ed25519
+    (:class:`asl.crypto.ed25519.Ed25519Scheme`) can be injected instead when
+    signature size (~64 bytes vs ~4,627 bytes) or verification speed is a
+    constraint. ``repr`` never shows the key, and nothing here logs key material.
     """
 
     def __init__(
@@ -406,7 +439,7 @@ class TokenAuthority:
         *,
         keys: dict[str, bytes] | None = None,
         current_key_id: str | None = None,
-        scheme: Any | None = None,
+        scheme: "SignatureScheme | None" = None,
         store: SqliteConsumptionStore | None = None,
         ttl_seconds: float = DEFAULT_TTL_SECONDS,
         clock=None,

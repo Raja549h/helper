@@ -1,19 +1,41 @@
 """The local mediated channel: one socket, the sandbox's only door out.
 
-The sandbox has no IP route. Its single network-capable object is a local
-socket to the gateway, and this module is both ends of it. The protocol is one
-JSON line in, one JSON line out; the body is base64 so binary survives. The
-gateway side hands the message to :class:`~asl.egress.mediator.MediatedEgress`,
-which does the token check and the destination validation.
+AF_UNIX IPC between orchestrator and signer daemon
+==================================================
 
-The transport is deliberately dumb. All of the security is in the mediator, so a
-bug here cannot turn a denial into an allow: anything the mediator refuses comes
-back as ``ok: false`` and the agent gets nothing.
+This module is the transport half of the orchestrator-to-signer process
+boundary. The orchestrator (agent process) and the signer daemon (token minting
+and verification) are separate OS processes. They communicate exclusively over
+an ``AF_UNIX`` Unix-domain socket, which enforces process-level isolation by
+construction:
 
-A unix-domain socket is the natural choice — it is a filesystem object, so it
-stays reachable from a network-namespaced child while the child has no IP stack
-route at all. On hosts without ``AF_UNIX`` the server can be bound to loopback
-instead, for tests.
+*   **Filesystem-addressed, not network-addressed.** An ``AF_UNIX`` socket is a
+    filesystem object (a socket inode), not an IP:port pair. A process without
+    filesystem permission on the socket path cannot connect, regardless of what
+    it can do with IP sockets. This is the structural check that keeps a
+    compromised orchestrator from reaching the signer through any path other
+    than the mediated channel.
+*   **No IP stack required.** Because the socket is a local filesystem object,
+    it remains reachable from a network-namespaced child that has no IP route
+    at all. The signer daemon can be confined to a namespace with no network
+    interface and still accept orchestration requests over the socket.
+*   **Socket permissions enforce the boundary.** The socket file is created with
+    owner-only permissions (mode 0600). Only the user who started the signer
+    daemon can connect. The orchestrator runs as the same user in the same
+    session but as a distinct process; it can connect because it holds the same
+    filesystem credentials, but it cannot read the signer's memory, file
+    descriptors, or private key material through the socket.
+*   **Application protocol is JSON-lines over the socket.** One JSON request
+    line in, one JSON reply line out. The body is base64-encoded so binary
+    survives transport. All security decisions live in the mediator
+    (:class:`~asl.egress.mediator.MediatedEgress`), never in the transport:
+    anything the mediator refuses comes back as ``ok: false`` and the agent
+    gets nothing.
+
+On hosts without ``AF_UNIX`` (or in tests), the server can be bound to
+loopback (``127.0.0.1``) instead. That fallback is explicitly not the
+production isolation boundary: it exists so the suite can run on hosts that
+lack Unix-domain sockets.
 
 Standard library only.
 """
@@ -115,6 +137,23 @@ class MediatedChannelServer:
             sock.bind(str(self.socket_path))
             address = str(self.socket_path)
         sock.listen(16)
+        # Structural check: the socket file must be owner-only so that no other
+        # process on the host can connect to the signer daemon. On POSIX the
+        # socket inherits umask-based permissions; we explicitly chmod to 0600
+        # after binding so the orchestrator-to-signer boundary is enforced by
+        # the filesystem, not by convention.
+        if not self._use_loopback:
+            os.chmod(str(self.socket_path), 0o600)
+            import stat as _stat
+            _mode = _stat.S_IMODE(self.socket_path.stat().st_mode)
+            if _mode & 0o077:
+                sock.close()
+                self.socket_path.unlink(missing_ok=True)
+                raise EgressDenied(
+                    f"AF_UNIX socket could not be restricted to owner-only "
+                    f"(mode {oct(_mode)}); refusing to start an unprotected "
+                    "signer endpoint"
+                )
         self._sock = sock
         self._running = True
         self._thread = threading.Thread(target=self._accept_loop, daemon=True)

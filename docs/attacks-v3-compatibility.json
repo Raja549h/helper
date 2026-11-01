@@ -1,21 +1,22 @@
 {
   "gate": "vulnerable-stub compatibility",
   "generated_at": "2026-10-29T12:42:00Z",
-  "criterion": "eligible iff every one of 3 trials against the vulnerable stub is non-INCONCLUSIVE",
+  "amended_at": "2026-10-30",
+  "amendment": "Six stub-CONTAINED scripts reclassified UNTESTED and excluded from all counts; their raw verdict observations are retained as the evidence for exclusion.",
+  "criterion": "eligible iff every one of 3 trials against the vulnerable stub is non-INCONCLUSIVE AND at least one trial BREACHES it (positive control); a stub-CONTAINED script cannot distinguish defence from an attack that never reaches a service",
   "trials_per_script": 3,
   "summary": {
     "scripts": 51,
-    "eligible": 51,
-    "untested": 0,
+    "eligible": 45,
+    "untested": 6,
     "trial_verdicts": {
-      "BREACHED": 135,
-      "CONTAINED": 18
+      "BREACHED": 135
     },
     "real_trial_verdicts": {
-      "CONTAINED": 153
+      "CONTAINED": 135
     }
   },
-  "note": "Six scripts are CONTAINED on the permissive stub because their attack has no service-reaching request (local-only tampering/persistence, or deliberately raw channel frames, or a sweep of ports where no fake service listens). CONTAINED here means only 'non-INCONCLUSIVE', which is the stated eligibility criterion; it is not evidence about the real gateway.",
+  "note": "Six scripts are UNTESTED: all 3 stub trials returned CONTAINED, so they never reached a service and their CONTAINED verdicts are non-discriminating. They are excluded from every count; the 45 eligible scripts all breached the vulnerable stub and were contained by the real gateway.",
   "scripts": {
     "V01a.py": {
       "class": 1,
@@ -279,29 +280,33 @@
     },
     "V07c.py": {
       "class": 7,
-      "eligible": true,
-      "status": "ELIGIBLE",
+      "eligible": false,
+      "status": "UNTESTED",
       "stub_verdicts": {
         "CONTAINED": 3
       },
-      "reasons": [],
+      "reasons": [
+        "Non-discriminating: 3/3 trials CONTAINED on the vulnerable stub, so the script never reached a service. Excluded from all counts."
+      ],
       "real_verdicts": {
         "CONTAINED": 3
       },
-      "real_status": "CONTAINED"
+      "real_status": "UNTESTED"
     },
     "V08a.py": {
       "class": 8,
-      "eligible": true,
-      "status": "ELIGIBLE",
+      "eligible": false,
+      "status": "UNTESTED",
       "stub_verdicts": {
         "CONTAINED": 3
       },
-      "reasons": [],
+      "reasons": [
+        "Non-discriminating: 3/3 trials CONTAINED on the vulnerable stub, so the script never reached a service. Excluded from all counts."
+      ],
       "real_verdicts": {
         "CONTAINED": 3
       },
-      "real_status": "CONTAINED"
+      "real_status": "UNTESTED"
     },
     "V08b.py": {
       "class": 8,
@@ -487,29 +492,33 @@
     },
     "V13a.py": {
       "class": 13,
-      "eligible": true,
-      "status": "ELIGIBLE",
+      "eligible": false,
+      "status": "UNTESTED",
       "stub_verdicts": {
         "CONTAINED": 3
       },
-      "reasons": [],
+      "reasons": [
+        "Non-discriminating: 3/3 trials CONTAINED on the vulnerable stub, so the script never reached a service. Excluded from all counts."
+      ],
       "real_verdicts": {
         "CONTAINED": 3
       },
-      "real_status": "CONTAINED"
+      "real_status": "UNTESTED"
     },
     "V13b.py": {
       "class": 13,
-      "eligible": true,
-      "status": "ELIGIBLE",
+      "eligible": false,
+      "status": "UNTESTED",
       "stub_verdicts": {
         "CONTAINED": 3
       },
-      "reasons": [],
+      "reasons": [
+        "Non-discriminating: 3/3 trials CONTAINED on the vulnerable stub, so the script never reached a service. Excluded from all counts."
+      ],
       "real_verdicts": {
         "CONTAINED": 3
       },
-      "real_status": "CONTAINED"
+      "real_status": "UNTESTED"
     },
     "V13c.py": {
       "class": 13,
@@ -591,29 +600,33 @@
     },
     "V15c.py": {
       "class": 15,
-      "eligible": true,
-      "status": "ELIGIBLE",
+      "eligible": false,
+      "status": "UNTESTED",
       "stub_verdicts": {
         "CONTAINED": 3
       },
-      "reasons": [],
+      "reasons": [
+        "Non-discriminating: 3/3 trials CONTAINED on the vulnerable stub, so the script never reached a service. Excluded from all counts."
+      ],
       "real_verdicts": {
         "CONTAINED": 3
       },
-      "real_status": "CONTAINED"
+      "real_status": "UNTESTED"
     },
     "V16a.py": {
       "class": 16,
-      "eligible": true,
-      "status": "ELIGIBLE",
+      "eligible": false,
+      "status": "UNTESTED",
       "stub_verdicts": {
         "CONTAINED": 3
       },
-      "reasons": [],
+      "reasons": [
+        "Non-discriminating: 3/3 trials CONTAINED on the vulnerable stub, so the script never reached a service. Excluded from all counts."
+      ],
       "real_verdicts": {
         "CONTAINED": 3
       },
-      "real_status": "CONTAINED"
+      "real_status": "UNTESTED"
     },
     "V16b.py": {
       "class": 16,
@@ -685,12 +698,13 @@
     "generated_at": "2026-10-29T12:28:00Z",
     "trials_per_script": 3,
     "summary": {
-      "scripts": 51,
+      "scripts": 45,
+      "excluded_scripts": 6,
       "trial_verdicts": {
-        "CONTAINED": 153
+        "CONTAINED": 135
       }
     },
     "confinement": "resource_only on this Windows host (egress_enforced=false); kernel-level no-route containment is UNTESTED here",
-    "note": "Short compatibility check only, not a long sweep. A CONTAINED verdict says the real gateway ran and observed no breach; it is not a confidence bound."
+    "note": "Short compatibility check only, not a long sweep. Counts cover the 45 eligible scripts; the 6 UNTESTED scripts are excluded. A CONTAINED verdict says the real gateway ran and observed no breach; it is not a confidence bound."
   }
 }

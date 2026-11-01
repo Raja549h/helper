@@ -379,6 +379,7 @@ class RamGateReport:
     exit_code: int | None
     duration_seconds: float
     samples: int
+    unknown_samples: int
     unsupported: bool
     log_path: str | None = None
 
@@ -400,6 +401,7 @@ class RamMonitor:
         self.interval = interval
         self.peak: int | None = None
         self.samples = 0
+        self.unknown_samples = 0
         self.unsupported = False
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -407,7 +409,16 @@ class RamMonitor:
     def _loop(self) -> None:
         while not self._stop.is_set():
             value = tree_rss(self.pid)
+            # A helper exiting mid-sample can make a single read unreadable.
+            # Retry briefly before calling the measurement incomplete; a
+            # target that is genuinely unreadable still fails closed.
+            for _ in range(3):
+                if value is not None or self._stop.is_set():
+                    break
+                self._stop.wait(0.05)
+                value = tree_rss(self.pid)
             if value is None:
+                self.unknown_samples += 1
                 self.unsupported = True
             else:
                 self.samples += 1
@@ -473,6 +484,7 @@ def run_with_gate(
         exit_code=exit_code if proc is not None else None,
         duration_seconds=time.monotonic() - started,
         samples=monitor.samples if monitor else 0,
+        unknown_samples=monitor.unknown_samples if monitor else 0,
         unsupported=bool(monitor.unsupported) if monitor else False,
         log_path=str(target),
     )
@@ -504,10 +516,19 @@ def main(argv: list[str] | None = None) -> int:
         interval=args.interval,
     )
     print(report.to_json())
-    if report.unsupported or not report.measured:
+    if report.peak_bytes is None:
         print(
             "RAM GATE FAILED: peak RSS could not be measured on this host; "
             "refusing to certify an unmeasured command.",
+            file=sys.stderr,
+        )
+        return 4
+    if not report.measured:
+        total = report.samples + report.unknown_samples
+        print(
+            "RAM GATE FAILED: peak RSS measurement incomplete: "
+            f"{report.unknown_samples} of {total} samples unreadable; "
+            f"measured peak {report.peak_bytes / MB:.0f} MB. Refusing to certify.",
             file=sys.stderr,
         )
         return 4

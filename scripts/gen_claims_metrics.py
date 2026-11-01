@@ -70,6 +70,50 @@ def _sum_heldout_v3() -> tuple[int, int] | None:
     return breaches, trials
 
 
+def _parse_tally(text: str) -> tuple[int, int, int] | None:
+    """(passed, failed, skipped) from a pytest summary line, or None."""
+    match = re.search(r"(\d+) passed, (\d+) failed, (\d+) skipped", text)
+    if match is not None:
+        return (
+            int(match.group(1)),
+            int(match.group(2)),
+            int(match.group(3)),
+        )
+    match = re.search(r"(\d+) failed, (\d+) passed, (\d+) skipped", text)
+    if match is not None:
+        return (
+            int(match.group(2)),
+            int(match.group(1)),
+            int(match.group(3)),
+        )
+    match = re.search(r"(\d+) passed, (\d+) skipped", text)
+    if match is not None:
+        return int(match.group(1)), 0, int(match.group(2))
+    return None
+
+
+def _completed_suite() -> tuple[Path, tuple[int, int, int]]:
+    """Newest suite log that actually finished and printed a pytest tally.
+
+    ``run_tests.py`` creates a fresh timestamped log when a run starts, so the
+    newest file is usually the *in-progress* suite with no tally yet. Picking
+    it by name alone made ``--check`` fail partway through every full run.
+    """
+    candidates = sorted(
+        (ROOT / "evidence").glob("suite_output_*.log"), reverse=True
+    )
+    if not candidates:
+        raise MissingEvidence("no evidence file matches evidence/suite_output_*.log")
+    for suite_path in candidates:
+        suite_text = suite_path.read_text(encoding="utf-8", errors="replace")
+        parsed = _parse_tally(suite_text)
+        if parsed is not None:
+            return suite_path, parsed
+    raise MissingEvidence(
+        "no evidence/suite_output_*.log has a pytest tally line"
+    )
+
+
 def metrics() -> list[str]:
     master_path = _latest("gate_master_report-*.json")
     master = _json(master_path)
@@ -98,25 +142,14 @@ def metrics() -> list[str]:
     core_lines = sum(
         len(path.read_text(encoding="utf-8").splitlines()) for path in core_files
     )
-    invariants = len(
-        re.findall(r"^\| I\d+ ", (ROOT / "docs" / "invariants.md").read_text(encoding="utf-8"), re.M)
+    invariant_rows = re.findall(
+        r"^\| (I\d+) ",
+        (ROOT / "docs" / "invariants.md").read_text(encoding="utf-8"),
+        re.M,
     )
+    invariants = len(dict.fromkeys(invariant_rows))
 
-    suite_path = sorted((ROOT / "evidence").glob("suite_output_*.log"))[-1]
-    suite_text = suite_path.read_text(encoding="utf-8", errors="replace")
-    tally = re.search(r"(\d+) passed, (\d+) failed, (\d+) skipped", suite_text)
-    if tally is None:
-        tally = re.search(r"(\d+) failed, (\d+) passed, (\d+) skipped", suite_text)
-        if tally is None:
-            tally = re.search(r"(\d+) passed, (\d+) skipped", suite_text)
-            if tally is None:
-                raise MissingEvidence(f"{_rel(suite_path)} has no pytest tally line")
-            passed, skipped = int(tally.group(1)), int(tally.group(2))
-            failed = 0
-        else:
-            failed, passed, skipped = (int(tally.group(i)) for i in (1, 2, 3))
-    else:
-        passed, failed, skipped = (int(tally.group(i)) for i in (1, 2, 3))
+    suite_path, (passed, failed, skipped) = _completed_suite()
 
     ram_path = ROOT / "evidence" / "ram_gate_suite.json"
     ram = _json(ram_path)

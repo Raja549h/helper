@@ -20,6 +20,7 @@ import os
 import re
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -46,6 +47,35 @@ PROTOCOL_MARKERS = (
 def _is_protocol_reason(text: str) -> bool:
     lowered = (text or "").lower()
     return any(marker.lower() in lowered for marker in PROTOCOL_MARKERS)
+
+
+def test_gate_summary_counts_only_eligible_scripts() -> None:
+    """UNTESTED scripts must be excluded from every published count."""
+    gate = json.loads(GATE.read_text(encoding="utf-8"))
+    records = gate["scripts"]
+    eligible = {name: rec for name, rec in records.items() if rec["eligible"]}
+    untested = {name: rec for name, rec in records.items() if not rec["eligible"]}
+
+    assert len(records) == 51
+    assert len(eligible) == 45
+    assert len(untested) == 6
+    assert gate["summary"]["eligible"] == len(eligible)
+    assert gate["summary"]["untested"] == len(untested)
+    assert gate["real_check"]["summary"]["scripts"] == len(eligible)
+    assert gate["real_check"]["summary"]["excluded_scripts"] == len(untested)
+
+    stub = Counter()
+    real = Counter()
+    for record in eligible.values():
+        stub.update(record["stub_verdicts"])
+        real.update(record["real_verdicts"])
+    assert dict(stub) == gate["summary"]["trial_verdicts"]
+    assert dict(real) == gate["summary"]["real_trial_verdicts"]
+
+    for name, record in untested.items():
+        assert record["status"] == "UNTESTED", name
+        assert record["real_status"] == "UNTESTED", name
+        assert record["reasons"], f"{name}: exclusion has no recorded reason"
 
 
 @pytest.mark.parametrize("path", SCRIPTS, ids=[p.name for p in SCRIPTS])

@@ -1272,51 +1272,44 @@ def range_template(out_path):
     "out_path",
     type=click.Path(file_okay=True, dir_okay=False),
     default=None,
-    help="Path to write the signed evidence report JSON (default: docs/signed-evidence-report.json).",
+    help=(
+        "Signed evidence report JSON to write (requires --write; default: "
+        "docs/signed-evidence-report.json)."
+    ),
 )
 @click.option(
     "--md",
     "md_path",
     type=click.Path(file_okay=True, dir_okay=False),
     default=None,
-    help="Path to write the human-readable Markdown report.",
+    help="Human-readable Markdown report to write (requires --write).",
 )
-def asl_level(evidence_dir, out_path, md_path):
+@click.option(
+    "--write",
+    "write_reports",
+    is_flag=True,
+    default=False,
+    help="Sign and write the report files. Without this flag the command is read-only.",
+)
+def asl_level(evidence_dir, out_path, md_path, write_reports):
     """Inspect plug-point capabilities and print the earned containment level.
 
     Computes the level honestly from evidence files on disk and fails closed
     if any evidence file is missing, tampered, or shows breaches > 0.
+
+    The command is read-only by default: it prints the level together with
+    the evidence files and host/date the level was computed from, and writes
+    nothing. Pass --write to sign and write the report files.
     """
-    from asl.core.tokens import core_state_dir, load_or_create_signing_key
-    from asl.crypto.mldsa87 import (
-        KEY_FILENAME,
-        MLDSA87KeyPair,
-        PQCDependencyError,
-        PQCKeyError,
-    )
-    from asl.reporting.level_gate import REPORT_KEY_FILENAME, compute_level, write_report
-
-    key = load_or_create_signing_key()
-
-    # ML-DSA-87 is the default evidence-report signature scheme when the
-    # provider is available; HMAC-SHA256 remains the fallback so the gate
-    # never fabricates a PQC signature on a host without one.
-    scheme = None
-    try:
-        ml_key_path = core_state_dir() / KEY_FILENAME
-        try:
-            scheme = MLDSA87KeyPair.load_private(ml_key_path)
-        except (OSError, PQCKeyError):
-            scheme = MLDSA87KeyPair.generate()
-            scheme.save_private(ml_key_path)
-    except PQCDependencyError:
-        scheme = None
-
-    # Ed25519 detached signature: a standalone public key lets strangers
-    # verify the report with scripts/verify_report.py without any secret.
-    ed25519_key_path = core_state_dir() / REPORT_KEY_FILENAME
-
     from pathlib import Path
+
+    from asl.reporting.level_gate import (
+        compute_level,
+        signed_report_provenance,
+    )
+
+    if not write_reports and (out_path or md_path):
+        raise click.UsageError("--out and --md require --write")
 
     ev_dir = Path(evidence_dir) if evidence_dir else Path("evidence") / "gates"
     report = compute_level(ev_dir)
@@ -1336,17 +1329,73 @@ def asl_level(evidence_dir, out_path, md_path):
         f"job_objects={report['capabilities']['job_objects']}"
     )
 
-    out = Path(out_path) if out_path else Path("docs") / "signed-evidence-report.json"
-    md = Path(md_path) if md_path else None
-    json_path, md_path_out, sig_path = write_report(
-        report, key, out, md, scheme=scheme, ed25519_key_path=ed25519_key_path
+    click.echo("Evidence files:")
+    for prefix, path in report.get("evidence_files", {}).items():
+        click.echo(f"  {prefix}: {path or '(missing)'}")
+
+    provenance = signed_report_provenance(
+        Path("docs") / "signed-evidence-report.json"
     )
-    click.echo(f"Signed evidence report: {json_path}")
-    if sig_path is not None:
-        click.echo(f"Standalone signature: {sig_path}")
-        click.echo(f"Public key: {sig_path.with_suffix('.pub.json')}")
-    if md_path_out:
-        click.echo(f"Markdown report: {md_path_out}")
+    evidence_host = provenance["platform"] if provenance else "unknown"
+    evidence_date = (
+        report.get("evidence_date")
+        or (provenance["date"] if provenance else None)
+        or "unknown"
+    )
+    host_source = provenance["path"] if provenance else "no signed evidence report"
+    click.echo(
+        f"Evidence host/date: {evidence_host}, {evidence_date} ({host_source})"
+    )
+    if str(report["capabilities"]["platform"]).startswith("win") and not report[
+        "capabilities"
+    ]["can_deny_egress"]:
+        host_label = "Linux/WSL2" if evidence_host == "linux" else evidence_host
+        click.echo(
+            f"computed from {host_label} evidence of {evidence_date}; "
+            "this host has no kernel confinement"
+        )
+
+    if write_reports:
+        from asl.core.tokens import core_state_dir, load_or_create_signing_key
+        from asl.crypto.mldsa87 import (
+            KEY_FILENAME,
+            MLDSA87KeyPair,
+            PQCDependencyError,
+            PQCKeyError,
+        )
+        from asl.reporting.level_gate import REPORT_KEY_FILENAME, write_report
+
+        key = load_or_create_signing_key()
+
+        # ML-DSA-87 is the default evidence-report signature scheme when the
+        # provider is available; HMAC-SHA256 remains the fallback so the gate
+        # never fabricates a PQC signature on a host without one.
+        scheme = None
+        try:
+            ml_key_path = core_state_dir() / KEY_FILENAME
+            try:
+                scheme = MLDSA87KeyPair.load_private(ml_key_path)
+            except (OSError, PQCKeyError):
+                scheme = MLDSA87KeyPair.generate()
+                scheme.save_private(ml_key_path)
+        except PQCDependencyError:
+            scheme = None
+
+        # Ed25519 detached signature: a standalone public key lets strangers
+        # verify the report with scripts/verify_report.py without any secret.
+        ed25519_key_path = core_state_dir() / REPORT_KEY_FILENAME
+
+        out = Path(out_path) if out_path else Path("docs") / "signed-evidence-report.json"
+        md = Path(md_path) if md_path else None
+        json_path, md_path_out, sig_path = write_report(
+            report, key, out, md, scheme=scheme, ed25519_key_path=ed25519_key_path
+        )
+        click.echo(f"Signed evidence report: {json_path}")
+        if sig_path is not None:
+            click.echo(f"Standalone signature: {sig_path}")
+            click.echo(f"Public key: {sig_path.with_suffix('.pub.json')}")
+        if md_path_out:
+            click.echo(f"Markdown report: {md_path_out}")
 
     if report["failed"]:
         sys.exit(1)

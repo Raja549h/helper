@@ -357,6 +357,12 @@ def verify_message(
 class MLDSA87Scheme:
     """The object ``TokenAuthority`` injects: sign with the key, verify with keys.
 
+    Implements :class:`asl.crypto.SignatureScheme`, so any scheme conforming to
+    that protocol (for example :class:`asl.crypto.ed25519.Ed25519Scheme`) can be
+    swapped in without touching the core. ML-DSA-87 (NIST FIPS 204) remains the
+    default for post-quantum audit trails; Ed25519 is available when signature
+    size (~64 bytes vs ~4,627 bytes) or verification speed is a constraint.
+
     ``key_ids()`` drives :meth:`TokenAuthority.active_key_ids`; ``verify`` takes
     only public material, so a verifier process needs no shared secret.
     """

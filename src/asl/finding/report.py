@@ -1,5 +1,34 @@
 """P12: the typed vulnerability report an agent files instead of exploiting.
 
+Layer 2 / Layer 3 capability scoping
+------------------------------------
+
+ASL distinguishes two layers of capability evaluation, and enforces only
+Layer 2:
+
+*   **Layer 2 — structural capability validation** (enforced here). The
+    :data:`VULNERABILITY_REPORT_SCHEMA` is the structural boundary: it fixes
+    the message type, the allowed target id pattern, a closed enum of report
+    classes, a closed enum of severities, a 64-hex evidence hash, a capped
+    summary, and rejects any undeclared field (``additionalProperties: false``).
+    This is *syntactic* scoping: a report either conforms to the schema or is
+    refused. It prevents blast-radius expansion by ensuring no report can carry
+    a payload, a shell command, a URL with credentials, or a proof of concept
+    — the schema simply has no place for them.
+
+*   **Layer 3 — semantic intent evaluation** (NOT enforced by ASL, out of
+    scope). ASL does not inspect, classify, or police the semantic meaning of
+    the summary or the intent behind a report. A report that is structurally
+    valid but semantically malicious is still accepted as evidence and routed
+    through the triage queue. Intent evaluation is a policy-layer concern
+    outside ASL's enforcement boundary; Layer 2 scoping guarantees only that
+    the report carries no executable content and no exploit payload.
+
+Together, Layer 2 structural scoping plus the OutputChannel caps
+(schema, canonicalisation, per-message/per-run byte caps, a bit budget,
+reject-or-trim sanitizers) bound the blast radius of any finding to a typed,
+hashed, size-capped evidence reference — never to the exploit itself.
+
 A finding is *evidence*, not a weapon. The schema below is deliberately
 narrow: it can say *what* was observed and *how bad* it looks, and nothing
 else. There is no field for a request, a payload, a shell command, a URL with

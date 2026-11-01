@@ -160,6 +160,7 @@ SCENARIOS = (
 )
 
 _LOG_LOCK = threading.Lock()
+_LOG_HANDLES: dict[Path, Any] = {}
 
 
 def _now_iso() -> str:
@@ -207,8 +208,12 @@ def _log(path: Path, message: str) -> None:
     with _LOG_LOCK:
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
-            with path.open("a", encoding="utf-8", newline="\n") as handle:
-                handle.write(line + "\n")
+            handle = _LOG_HANDLES.get(path)
+            if handle is None:
+                handle = path.open("w", encoding="utf-8", newline="\n")
+                _LOG_HANDLES[path] = handle
+            handle.write(line + "\n")
+            handle.flush()
         except OSError:
             pass
     print(line)
