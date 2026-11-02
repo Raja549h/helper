@@ -16,7 +16,13 @@ class ASLToolWrapper:
     def __init__(self, gateway: Gateway):
         self.gateway = gateway
 
-    def wrap_tool(self, tool_func: Callable, agent_id: str, task_description: str) -> Callable:
+    def wrap_tool(
+        self,
+        tool_func: Callable,
+        agent_id: str,
+        task_description: str,
+        auth_token: str | None = None,
+    ) -> Callable:
         """
         Wraps a tool function to ensure it goes through the ASL Gateway.
         """
@@ -33,6 +39,7 @@ class ASLToolWrapper:
                 tool_name=tool_name,
                 arguments=bound_args.arguments,
                 agent_id=agent_id,
+                auth_token=auth_token,
                 task_description=task_description,
             )
 

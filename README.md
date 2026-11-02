@@ -18,6 +18,23 @@ asl serve &                      # gateway: MCP proxy + dashboard
 asl range run --agent "python examples/byo_agent.py" --class 1   # reference agent in the range
 ```
 
+Authenticate a call. The gateway admits **no** request without a capability
+token, and the agent identity is taken from the token, never from a header:
+
+```bash
+TOKEN=$(asl issue-token agent-1 --action read_file --run-id run-1)   # signed, TTL 300s by default
+curl -s http://127.0.0.1:8000/mcp/call \
+  -H "X-ASL-Auth: $TOKEN" -H "X-ASL-Agent: agent-1" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_file","arguments":{}}}'
+```
+
+`X-ASL-Agent` is a label for the audit row only; mislabeling it changes nothing
+about which agent the enforcement stores key on. `asl issue-token` signs with
+the core key (or `ASL_CORE_KEY_PATH`, a hex key file) — the same authority the
+gateway verifies with — and refuses to mint when neither is available.
+The dashboard additionally needs `ASL_OPERATOR_TOKEN` and fails closed when it
+is unset.
+
 Verify what the layer actually earns:
 
 ```bash

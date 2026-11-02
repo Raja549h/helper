@@ -72,8 +72,16 @@ HARDENED_MODULES = (
     "asl.audit.verify",
     "asl.audit.export",
     "asl.gateway.auth",
-    "asl.gateway.core",
 )
+
+#: Modules that hold no secret comparison of their own: they authenticate by
+#: delegating to ``asl.core.tokens.TokenAuthority.verify``, which compares in
+#: constant time (see gateway/core.py ``_authenticate``). Demanding the literal
+#: ``compare_digest`` inside a delegating module encoded the defect -- an ad-hoc
+#: comparison in the gateway -- instead of the property being guarded: a
+#: constant-time primitive on the verification path. These modules are asserted
+#: to delegate instead, so silently dropping the call still fails this guard.
+DELEGATING_MODULES = frozenset({"asl.gateway.core"})
 
 
 def _warm_up(seconds: float = 0.05) -> None:
@@ -214,3 +222,23 @@ class TestHardenedCallSitesUseCompareDigest:
             "these modules compare secrets but no longer call a constant-time "
             f"primitive (compare_digest): {missing}"
         )
+
+    def test_delegating_modules_rely_on_the_constant_time_verifier(self):
+        """A module that outsources its secret check must outsource it for real.
+
+        Dropping the delegated verify call would leave the module comparing
+        tokens itself, or not comparing them at all -- either way this guard
+        fires, so the delegation list cannot become a blind spot.
+        """
+        for name in sorted(DELEGATING_MODULES):
+            module = importlib.import_module(name)
+            source = inspect.getsource(module)
+            assert "token_authority.verify(" in source, (
+                f"{name} is listed as delegating its token check but no longer "
+                "calls token_authority.verify(); a constant-time comparison is "
+                "no longer on this path"
+            )
+            assert "compare_digest" not in source, (
+                f"{name} both delegates and compares locally; move the check "
+                "into the token authority"
+            )

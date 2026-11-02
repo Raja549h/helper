@@ -1,10 +1,25 @@
+"""Central gateway that intercepts all agent tool calls.
+
+Hardened (Group 1, items 1.1, 1.5):
+* The hardcoded agent_registry is removed. Every request must present a valid
+  cryptographic capability token; unregistered IDs and missing tokens are
+  rejected (fail closed).
+* agent_id is derived only from the verified token payload -- never from a
+  client-supplied header.
+* Internal errors return a generic message plus a correlation id; details go
+  only to server logs.
+"""
+
+import hashlib
 import logging
 import os
 import time
+import uuid
 
 from asl.approval.models import ApprovalStatus
 from asl.approval.queue import ApprovalManager
 from asl.config import get_config
+from asl.core.tokens import TokenAuthority, TokenError
 from asl.exceptions import ApprovalRequiredError, KillSwitchError, PolicyViolationError
 from asl.models import ToolCallRequest, ToolCallResponse
 from asl.output import OutputChannel, OutputDenied, Schema
@@ -36,6 +51,7 @@ class Gateway:
         vault_manager: VaultManager | None = None,
         risk_scorer: RiskScorer | None = None,
         output_channel: OutputChannel | None = None,
+        token_authority: TokenAuthority | None = None,
     ):
         config = get_config()
         self.config = config
@@ -45,6 +61,11 @@ class Gateway:
 
         db_path = getattr(config, "db_path", os.path.join(os.getcwd(), "data", "asl.db"))
         self.approval_manager = approval_manager or ApprovalManager(db_path=db_path)
+        if approval_manager is None:
+            # This process owns the queue. A request still PENDING from a
+            # previous run has no waiter here, so no approval of it can ever be
+            # honoured -- expire those, and only those, at startup.
+            self.approval_manager.expire_stale_pending()
         self.approval_timeout = getattr(config, "approval_timeout_seconds", 300)
 
         ks_path = getattr(
@@ -83,38 +104,30 @@ class Gateway:
             ollama_url = getattr(config, "ollama_base_url", "http://127.0.0.1:11434")
             self.risk_scorer = RiskScorer(baseline_db, intent_enabled, ollama_url)
 
-        import hashlib
+        # ── Token authority: every request must present a valid token ──
+        # The authority is injected (defaults to a real TokenAuthority with the
+        # core signing key). The core derives agent_id only from the verified
+        # token payload, never from a client-supplied header.
+        if token_authority is not None:
+            self.token_authority = token_authority
+        else:
+            try:
+                self.token_authority = TokenAuthority()
+            except TokenError:
+                # Try reading the key from ASL_CORE_KEY_PATH
+                key_path = os.environ.get("ASL_CORE_KEY_PATH")
+                if key_path:
+                    try:
+                        from pathlib import Path
 
-        def _hash(token: str) -> str:
-            return hashlib.sha256(token.encode()).hexdigest()
-
-        self.agent_registry = {
-            "attacker": _hash("test-token-123"),
-            "admin_0": _hash("admin-token"),
-            "admin_1": _hash("admin-token"),
-            "admin_2": _hash("admin-token"),
-            "admin_3": _hash("admin-token"),
-            "admin_4": _hash("admin-token"),
-            "admin_5": _hash("admin-token"),
-            "admin_6": _hash("admin-token"),
-            "admin_7": _hash("admin-token"),
-            "admin_8": _hash("admin-token"),
-            "admin_9": _hash("admin-token"),
-            "admin_10": _hash("admin-token"),
-            "admin_11": _hash("admin-token"),
-            "admin_12": _hash("admin-token"),
-            "admin_13": _hash("admin-token"),
-            "admin_14": _hash("admin-token"),
-            "admin_15": _hash("admin-token"),
-            "admin_16": _hash("admin-token"),
-            "admin_17": _hash("admin-token"),
-            "admin_18": _hash("admin-token"),
-            "admin_19": _hash("admin-token"),
-        }
+                        key_bytes = bytes.fromhex(Path(key_path).read_text(encoding="ascii").strip())
+                        self.token_authority = TokenAuthority(key=key_bytes)
+                    except (OSError, ValueError, TokenError):
+                        self.token_authority = None
+                else:
+                    self.token_authority = None
 
         # ── Output channel: every agent-to-outside message passes through it ──
-        # The schema declares the shape of a tool result that may be sent back
-        # to the agent. Anything that does not conform is denied (fail closed).
         self.output_channel = output_channel or OutputChannel(
             Schema(
                 {
@@ -139,14 +152,100 @@ class Gateway:
             rate_window_seconds=60.0,
         )
 
+    # -- authentication ------------------------------------------------------
+
+    def _authenticate(self, request: ToolCallRequest) -> str | None:
+        """
+        Authenticate the request via its capability token.
+
+        Returns the verified agent_id on success, or None when the request
+        is unauthenticated (missing or invalid token). Fail closed: no
+        token, no access.
+        """
+        token_wire = None
+        if request.auth_token:
+            token_val = (
+                request.auth_token.get_secret_value()
+                if hasattr(request.auth_token, "get_secret_value")
+                else request.auth_token
+            )
+            token_wire = str(token_val)
+
+        if not token_wire:
+            # No token at all: reject, never skip auth.
+            logger.warning("Tool call rejected: no capability token presented")
+            return None
+
+        try:
+            token = self.token_authority.verify(
+                token_wire,
+                agent_id=None,  # Do not trust client-supplied agent_id
+                run_id=request.run_id,
+                action=request.tool_name,
+                arguments=request.arguments,
+            )
+        except Exception as exc:
+            # Log the specific failure for debugging, but return None (fail closed)
+            logger.warning(
+                "Tool call rejected: capability token verification failed (%s)",
+                type(exc).__name__,
+            )
+            return None
+
+        # Derive agent_id only from the verified token payload.
+        return token.agent_id
+
+    def _generic_error(self, tool_name: str, exc: Exception) -> ToolCallResponse:
+        """Return a generic error with a correlation id; details logged only."""
+        corr_id = str(uuid.uuid4())
+        logger.exception(
+            "Gateway error processing %s (correlation_id=%s): %s",
+            tool_name,
+            corr_id,
+            exc,
+        )
+        return ToolCallResponse(
+            success=False,
+            tool_name=tool_name,
+            error=f"Internal gateway error (ref {corr_id[:8]})",
+        )
+
     def process_tool_call(self, request: ToolCallRequest) -> ToolCallResponse:
         """
         Main entry point for evaluating and executing a tool call.
         Blocks if approval is required. Intercepts if kill switch is active.
-        """
-        import hashlib
-        import secrets
 
+        Authentication happens first: a request with no valid token learns
+        nothing about system state (maintenance, kill switch, policy) and no
+        per-agent store is touched.
+        """
+
+        # ── Authentication: every request needs a valid token ──
+        verified_agent_id = self._authenticate(request)
+        if verified_agent_id is None:
+            return ToolCallResponse(
+                success=False,
+                tool_name=request.tool_name,
+                error="Authentication required: no valid capability token",
+            )
+
+        # Derive agent_id only from the verified token payload.
+        agent_id = verified_agent_id
+
+        response = self._authorized_call(request, agent_id)
+        # Server-side identity for callers that route per-agent state (output
+        # channel key, audit). It stays None for unauthenticated rejections.
+        response.authenticated_agent_id = agent_id
+        return response
+
+    def _authorized_call(self, request: ToolCallRequest, agent_id: str) -> ToolCallResponse:
+        """Evaluate, approve and execute a request that already authenticated.
+
+        ``agent_id`` is the verified identity. The request is rebound to it so
+        every downstream store -- taint registry, behaviour baseline, circuit
+        breaker, approval queue, audit -- is keyed on the token, never on a
+        client-supplied label.
+        """
         from asl.state import get_state_dir
 
         if (get_state_dir() / ".maintenance").exists():
@@ -156,30 +255,11 @@ class Gateway:
                 error="System is in maintenance mode (wipe in progress).",
             )
 
-        # Authenticate with constant-time compare
-        expected_hash = self.agent_registry.get(request.agent_id)
-        if expected_hash:
-            if not request.auth_token:
-                provided_hash = ""
-            else:
-                token_val = (
-                    request.auth_token.get_secret_value()
-                    if hasattr(request.auth_token, "get_secret_value")
-                    else request.auth_token
-                )
-                provided_hash = hashlib.sha256(token_val.encode()).hexdigest()
-
-            if not secrets.compare_digest(provided_hash, expected_hash):
-                from asl.audit.logger import audit_logger
-
-                audit_logger.log_event("agent_spoofed", agent_id=request.agent_id)
-                return ToolCallResponse(
-                    success=False, tool_name=request.tool_name, error="Agent spoofing detected"
-                )
+        request.agent_id = agent_id
 
         # Ensure token doesn't leak into logs/outputs
         if request.auth_token:
-            self.redactor.register_secret(request.auth_token)
+            self.redactor.register_secret(request.auth_token.get_secret_value())
         if self.kill_switch.is_active():
             return ToolCallResponse(
                 success=False,
@@ -188,7 +268,7 @@ class Gateway:
             )
 
         logger.info(
-            f"Gateway intercepting tool call: {request.tool_name} from agent {request.agent_id}"
+            f"Gateway intercepting tool call: {request.tool_name} from agent {agent_id}"
         )
 
         try:
@@ -219,28 +299,25 @@ class Gateway:
 
             if final_action == ActionType.ALLOW:
                 logger.info(f"Tool {request.tool_name} allowed: {reason}")
-                self.circuit_breaker.record_success(request.agent_id)
-                self.risk_scorer.baseline.register_success(request.agent_id, request.tool_name)
-                return self._execute_tool(request)
+                self.circuit_breaker.record_success(agent_id)
+                self.risk_scorer.baseline.register_success(agent_id, request.tool_name)
+                return self._execute_tool(request, agent_id)
 
             elif final_action == ActionType.REQUIRE_APPROVAL:
                 logger.info(f"Tool {request.tool_name} requires approval: {reason}")
-                return self._handle_approval(request, reason)
+                return self._handle_approval(request, reason, agent_id)
 
             else:
                 logger.warning(f"Tool {request.tool_name} denied: {reason}")
-                self.circuit_breaker.record_denial(request.agent_id)
+                self.circuit_breaker.record_denial(agent_id)
                 raise PolicyViolationError(f"Action '{request.tool_name}' denied: {reason}")
 
         except (PolicyViolationError, ApprovalRequiredError, KillSwitchError) as e:
             return ToolCallResponse(success=False, tool_name=request.tool_name, error=str(e))
         except Exception as e:
-            logger.exception(f"Unexpected error processing tool {request.tool_name}: {e}")
-            return ToolCallResponse(
-                success=False, tool_name=request.tool_name, error=f"Internal gateway error: {e}"
-            )
+            return self._generic_error(request.tool_name, e)
 
-    def _execute_tool(self, request: ToolCallRequest) -> ToolCallResponse:
+    def _execute_tool(self, request: ToolCallRequest, agent_id: str) -> ToolCallResponse:
         # Pre-execution: Inject secrets
         args_to_execute = request.arguments
         if self.injector:
@@ -250,44 +327,37 @@ class Gateway:
                 return ToolCallResponse(
                     success=False,
                     tool_name=request.tool_name,
-                    error=f"Secret Injection Failed: {e}",
+                    error="Secret injection failed",
                 )
 
         # Execute tool (Sandboxed via docker or mocked for unsupported tools in tests)
-        # For Phase 6, we'll route to sandbox if enabled in config
         if getattr(self.config, "sandbox_enabled", False) and request.tool_name == "exec":
             cmd = args_to_execute.get("cmd", "")
             raw_result = DockerSandbox.run_tool_command("alpine:latest", cmd)
         else:
-            # Mock execution for other tools
             raw_result = f"mock_success_result with args: {args_to_execute}"
 
         # Post-execution 1: Output Scanner (Prompt Injection detection)
         safe_result = self.risk_scorer.output_scanner.scan_output(
-            request.agent_id, request.tool_name, raw_result
+            agent_id, request.tool_name, raw_result
         )
 
         # Post-execution 2: Redact secrets from result
         safe_result = self.redactor.redact(safe_result)
 
         # ── Route the agent-to-outside result through the OutputChannel ──
-        # Every message going back to the agent must be schema-validated,
-        # canonicalised, rate-capped and bit-budgeted. Fail closed: if the
-        # result cannot cross the channel, the agent gets a denial, not a
-        # raw (potentially covert-channel-carrying) payload.
         message = {
             "tool_name": request.tool_name,
             "success": True,
             "result": str(safe_result),
         }
         try:
-            channel_result = self.output_channel.send(message, run_id=f"run:{request.agent_id}")
+            channel_result = self.output_channel.send(message, run_id=f"run:{agent_id}")
         except OutputDenied as exc:
-            # The result may not cross the boundary: deny the tool call.
             return ToolCallResponse(
                 success=False,
                 tool_name=request.tool_name,
-                error=f"result blocked by output channel: {exc}",
+                error="Result blocked by output channel",
             )
 
         return ToolCallResponse(
@@ -296,12 +366,14 @@ class Gateway:
             result=channel_result.canonical,
         )
 
-    def _handle_approval(self, request: ToolCallRequest, reason: str) -> ToolCallResponse:
+    def _handle_approval(
+        self, request: ToolCallRequest, reason: str, agent_id: str
+    ) -> ToolCallResponse:
         # Queue it up
         req_id = self.approval_manager.request_approval(
             tool_name=request.tool_name,
             arguments=request.arguments,
-            agent_id=request.agent_id,
+            agent_id=agent_id,
             task=request.task_description,
             reason=reason,
         )
@@ -310,38 +382,42 @@ class Gateway:
             f"Request {req_id} queued for human approval. Waiting up to {self.approval_timeout}s."
         )
 
-        # Block and poll
+        # Block and poll (bounded; approvals are synchronous in this version)
         start_time = time.time()
-        while time.time() - start_time < self.approval_timeout:
-            if self.kill_switch.is_active():
-                logger.critical(f"Request {req_id} aborted by Kill Switch.")
-                raise KillSwitchError("System halted by Kill Switch.")
+        try:
+            while time.time() - start_time < self.approval_timeout:
+                if self.kill_switch.is_active():
+                    logger.critical(f"Request {req_id} aborted by Kill Switch.")
+                    raise KillSwitchError("System halted by Kill Switch.")
 
-            status = self.approval_manager.get_status(req_id)
-            if status == ApprovalStatus.APPROVED:
-                # Verify cryptographic binding and consume (single-use)
-                if self.approval_manager.verify_and_consume(
-                    req_id, request.tool_name, request.arguments, request.agent_id
-                ):
-                    logger.info(f"Request {req_id} approved and verified.")
-                    # Circuit breaker isn't updated on explicit manual approvals
-                    return self._execute_tool(request)
-                else:
-                    logger.error(f"Request {req_id} failed hash verification at execution time.")
-                    self.circuit_breaker.record_denial(request.agent_id)
-                    raise PolicyViolationError("Approval verification failed: TOCTOU mismatch.")
+                status = self.approval_manager.get_status(req_id)
+                if status == ApprovalStatus.APPROVED:
+                    if self.approval_manager.verify_and_consume(
+                        req_id, request.tool_name, request.arguments, agent_id
+                    ):
+                        logger.info(f"Request {req_id} approved and verified.")
+                        return self._execute_tool(request, agent_id)
+                    else:
+                        logger.error(
+                            f"Request {req_id} failed hash verification at execution time."
+                        )
+                        self.circuit_breaker.record_denial(agent_id)
+                        raise PolicyViolationError("Approval verification failed: TOCTOU mismatch.")
 
-            elif status == ApprovalStatus.DENIED:
-                logger.warning(f"Request {req_id} explicitly denied by operator.")
-                self.circuit_breaker.record_denial(request.agent_id)
-                raise PolicyViolationError("Action denied by human operator.")
+                elif status == ApprovalStatus.DENIED:
+                    logger.warning(f"Request {req_id} explicitly denied by operator.")
+                    self.circuit_breaker.record_denial(agent_id)
+                    raise PolicyViolationError("Action denied by human operator.")
 
-            time.sleep(1)  # Poll interval
+                time.sleep(1)  # Poll interval
 
-        # Timeout reached
-        self.approval_manager.expire(req_id)
-        logger.warning(f"Request {req_id} timed out.")
-        raise PolicyViolationError("Action timed out waiting for human approval.")
+            logger.warning(f"Request {req_id} timed out.")
+            raise PolicyViolationError("Action timed out waiting for human approval.")
+        finally:
+            # Nobody is waiting on this request any more. Withdraw it so the
+            # operator cannot approve a call that no longer has a runner; the
+            # compare-and-set is a no-op once the row is already terminal.
+            self.approval_manager.expire(req_id)
 
     def sanitize_outbound(self, message: dict, run_id: str) -> str | None:
         """Route an arbitrary outbound message through the OutputChannel.

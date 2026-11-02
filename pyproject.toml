@@ -17,6 +17,10 @@ dependencies = [
     "click>=8.0",
     "httpx>=0.24.0",
     "jinja2>=3.0.0",
+    # Item 1.6: the enterprise authenticator verifies OIDC id tokens with real
+    # signature checking. 2.10.0 is the floor: earlier releases were affected by
+    # the denylist-bypass and None-clobber bearer-token issues (CVE-2024-53861).
+    "PyJWT>=2.10.0",
 ]
 
 [project.optional-dependencies]

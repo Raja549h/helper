@@ -22,7 +22,7 @@
         .btn-deny { background: #d9534f; color: white; }
     </style>
 </head>
-<body>
+<body hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}'>
 
     <header>
         <h1>Agent Safety Layer</h1>

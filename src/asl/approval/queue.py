@@ -19,7 +19,6 @@ class ApprovalManager:
         self.db_path = db_path
         self.max_queue_size = max_queue_size
         self._init_db()
-        self._expire_all_pending_on_restart()
 
     def _init_db(self):
         # Enforce strict permissions (0600) on DB if it doesn't exist
@@ -49,8 +48,15 @@ class ApprovalManager:
                 "CREATE INDEX IF NOT EXISTS idx_hash_status ON approval_queue (hash_binding, status)"
             )
 
-    def _expire_all_pending_on_restart(self):
-        """Expire any requests that were pending before the system restarted."""
+    def expire_stale_pending(self) -> int:
+        """Expire requests left PENDING by a previous run; returns the count.
+
+        A PENDING row only means something while the thread that queued it is
+        still polling. Once the process that owned it is gone no approval can
+        be honoured, so a starting run sweeps them. Opening the database is NOT
+        a restart: the dashboard and the CLI construct managers per request, and
+        expiring on construction wiped live queues on every poll.
+        """
         with contextlib.closing(sqlite3.connect(self.db_path, isolation_level=None)) as conn, conn:
             cursor = conn.execute(
                 "UPDATE approval_queue SET status = ? WHERE status = ?",
@@ -58,6 +64,7 @@ class ApprovalManager:
             )
             if cursor.rowcount > 0:
                 audit_logger.log_event("queue_restart_expire", count=cursor.rowcount)
+            return cursor.rowcount
 
     def _compute_hash(self, tool_name: str, arguments: dict, agent_id: str) -> str:
         """Computes a strict SHA-256 binding for the call."""

@@ -72,16 +72,34 @@ def test_output_redactor():
 def test_gateway_integration(vault):
     from unittest.mock import MagicMock
 
+    from asl.core.tokens import TokenAuthority
+
     vault.set_secret("token", "secret123")
 
     engine = MagicMock()
     engine.evaluate.return_value = (ActionType.ALLOW, "test")
 
     # Initialize gateway with vault
-    gateway = Gateway(policy_engine=engine, vault_manager=vault)
+    authority = TokenAuthority(key=os.urandom(32))
+    gateway = Gateway(
+        policy_engine=engine, vault_manager=vault, token_authority=authority
+    )
+
+    arguments = {"auth": "{{secret:token}}"}
+    # R5: this call used to reach secret injection and execution with no
+    # capability token at all -- an unauthenticated request spending another
+    # agent's secrets. The token is the identity the enforcement path keys on,
+    # so the fixture now presents one (the redaction expectations are unchanged).
+    token = authority.mint(
+        agent_id="a", run_id="default", action="test", arguments=arguments
+    ).to_wire()
 
     req = ToolCallRequest(
-        tool_name="test", arguments={"auth": "{{secret:token}}"}, agent_id="a", task_description="t"
+        tool_name="test",
+        arguments=arguments,
+        agent_id="a",
+        auth_token=token,
+        task_description="t",
     )
 
     res = gateway.process_tool_call(req)

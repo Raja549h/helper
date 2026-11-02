@@ -25,6 +25,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from fastapi.testclient import TestClient
 
+from asl.core.tokens import TokenAuthority
 from asl.gateway.core import Gateway
 from asl.gateway.mcp import app
 from asl.models import ToolCallRequest
@@ -60,7 +61,20 @@ def mock_policy_engine():
 
 @pytest.fixture
 def gateway(mock_policy_engine):
-    return Gateway(policy_engine=mock_policy_engine)
+    # R5: the gateway fails closed without a capability token, so the fixture
+    # carries a test authority the tests mint with. Behaviour under test
+    # (response routed through OutputChannel) is unchanged.
+    return Gateway(policy_engine=mock_policy_engine, token_authority=_authority())
+
+
+def _authority():
+    return TokenAuthority(key=os.urandom(32))
+
+
+def _token(gateway, agent_id, action, arguments=None):
+    return gateway.token_authority.mint(
+        agent_id=agent_id, run_id="default", action=action, arguments=arguments or {}
+    ).to_wire()
 
 
 def test_output_channel_routes_model_response(gateway):
@@ -73,6 +87,7 @@ def test_output_channel_routes_model_response(gateway):
         tool_name="read_file",
         arguments={"path": "test.txt"},
         agent_id="test-model",
+        auth_token=_token(gateway, "test-model", "read_file", {"path": "test.txt"}),
         task_description="read a file",
     )
     response = gateway.process_tool_call(request)

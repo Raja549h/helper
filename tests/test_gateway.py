@@ -1,6 +1,16 @@
+"""Tests for gateway/core.py — token-based authentication (Group 1, item 1.1).
+
+The hardcoded agent_registry ("attacker"/"test-token-123", admin_0..19/"admin-token")
+has been removed. Every request must present a valid cryptographic capability
+token; agent_id is derived only from the verified token payload.
+"""
+
+import os
+
 import pytest
 from fastapi.testclient import TestClient
 
+from asl.core.tokens import TokenAuthority
 from asl.exceptions import PolicyViolationError
 from asl.gateway.core import Gateway
 from asl.gateway.mcp import app
@@ -24,7 +34,6 @@ def mock_policy_engine():
         if req.tool_name == "allowed_tool":
             return ActionType.ALLOW, "mock allowed"
         elif req.tool_name == "error_tool":
-            # Gateway catches internal errors, so we simulate an internal error in evaluate or let the tool fail
             raise RuntimeError("Internal gateway processing error")
         else:
             return ActionType.DENY, "denied by default policy"
@@ -34,8 +43,14 @@ def mock_policy_engine():
 
 
 @pytest.fixture
-def gateway(mock_policy_engine):
-    return Gateway(policy_engine=mock_policy_engine)
+def token_authority():
+    """A TokenAuthority with a random key for test token minting."""
+    return TokenAuthority(key=os.urandom(32))
+
+
+@pytest.fixture
+def gateway(mock_policy_engine, token_authority):
+    return Gateway(policy_engine=mock_policy_engine, token_authority=token_authority)
 
 
 @pytest.fixture
@@ -43,12 +58,24 @@ def sdk_wrapper(gateway):
     return ASLToolWrapper(gateway)
 
 
-def test_core_allowed_call_passes(gateway):
-    """Test that a known allowed tool call passes the gateway core."""
+def _mint_token(authority, agent_id, action, arguments=None, run_id="default"):
+    """Mint a capability token for the given agent/action, return wire string."""
+    return authority.mint(
+        agent_id=agent_id,
+        run_id=run_id,
+        action=action,
+        arguments=arguments or {},
+    ).to_wire()
+
+
+def test_core_allowed_call_passes(gateway, token_authority):
+    """Test that a known allowed tool call passes the gateway core with a valid token."""
+    token = _mint_token(token_authority, "test_agent", "allowed_tool", {"arg": 1})
     request = ToolCallRequest(
         tool_name="allowed_tool",
         arguments={"arg": 1},
         agent_id="test_agent",
+        auth_token=token,
         task_description="test",
     )
     response = gateway.process_tool_call(request)
@@ -56,44 +83,107 @@ def test_core_allowed_call_passes(gateway):
     assert "mock_success_result" in response.result
 
 
-def test_core_unknown_tool_is_denied(gateway):
-    """Test that an unknown tool is denied by default."""
+def test_core_rejects_missing_token(gateway):
+    """A request with no capability token is rejected (fail closed)."""
     request = ToolCallRequest(
-        tool_name="unknown_tool", arguments={}, agent_id="test_agent", task_description="test"
+        tool_name="allowed_tool",
+        arguments={"arg": 1},
+        agent_id="test_agent",
+        run_id="run1",
+        task_description="test",
+    )
+    response = gateway.process_tool_call(request)
+    assert response.success is False
+    assert "Authentication required" in response.error
+
+
+def test_core_rejects_invalid_token(gateway, token_authority):
+    """A forged or invalid token is rejected."""
+    request = ToolCallRequest(
+        tool_name="allowed_tool",
+        arguments={"arg": 1},
+        agent_id="test_agent",
+        run_id="run1",
+        auth_token="not-a-valid-token",
+        task_description="test",
+    )
+    response = gateway.process_tool_call(request)
+    assert response.success is False
+    assert "Authentication required" in response.error
+
+
+def test_core_unknown_tool_is_denied(gateway, token_authority):
+    """An unknown tool is denied by default policy (after auth succeeds)."""
+    token = _mint_token(token_authority, "test_agent", "unknown_tool")
+    request = ToolCallRequest(
+        tool_name="unknown_tool",
+        arguments={},
+        agent_id="test_agent",
+        auth_token=token,
+        task_description="test",
     )
     response = gateway.process_tool_call(request)
     assert response.success is False
     assert "denied by default policy" in response.error
 
 
-def test_core_gateway_error_blocks_call(gateway):
-    """Test that an internal gateway error fails closed."""
+def test_core_gateway_error_blocks_call(gateway, token_authority):
+    """An internal gateway error fails closed with a generic message + correlation id."""
+    token = _mint_token(token_authority, "test_agent", "error_tool")
     request = ToolCallRequest(
-        tool_name="error_tool", arguments={}, agent_id="test_agent", task_description="test"
+        tool_name="error_tool",
+        arguments={},
+        agent_id="test_agent",
+        auth_token=token,
+        task_description="test",
     )
     response = gateway.process_tool_call(request)
     assert response.success is False
-    assert "Internal gateway error" in response.error
+    assert "ref" in response.error  # correlation id present
 
 
-def test_sdk_wrapper_allowed_call(sdk_wrapper):
-    """Test the SDK wrapper executes allowed calls."""
+def test_core_agent_id_from_token_not_header(gateway, token_authority):
+    """agent_id is derived from the verified token, not the request field."""
+    # Token is minted for "legitimate_agent"; request claims "attacker"
+    # The gateway should use the token's agent_id, not the request's claim.
+    token = _mint_token(token_authority, "legitimate_agent", "allowed_tool", {"arg": 1})
+    request = ToolCallRequest(
+        tool_name="allowed_tool",
+        arguments={"arg": 1},
+        agent_id="attacker",  # spoofed claim -- ignored by gateway
+        auth_token=token,
+        task_description="test",
+    )
+    response = gateway.process_tool_call(request)
+    # Accepted: agent_id comes from the verified token, not the request claim
+    assert response.success is True
+
+
+def test_sdk_wrapper_allowed_call(sdk_wrapper, token_authority):
+    """Test the SDK wrapper executes allowed calls with a token."""
 
     def allowed_tool(arg: int):
         return arg * 2
 
-    wrapped_tool = sdk_wrapper.wrap_tool(allowed_tool, "test_agent", "test task")
+    # Token must be bound to the exact arguments the tool will be called with
+    token = _mint_token(token_authority, "test_agent", "allowed_tool", {"arg": 5})
+    wrapped_tool = sdk_wrapper.wrap_tool(
+        allowed_tool, "test_agent", "test task", auth_token=token
+    )
     result = wrapped_tool(5)
     assert result == 10
 
 
-def test_sdk_wrapper_denied_call_raises(sdk_wrapper):
+def test_sdk_wrapper_denied_call_raises(sdk_wrapper, token_authority):
     """Test the SDK wrapper raises an exception for denied calls."""
 
     def unknown_tool():
         pass  # pragma: no cover
 
-    wrapped_tool = sdk_wrapper.wrap_tool(unknown_tool, "test_agent", "test task")
+    token = _mint_token(token_authority, "test_agent", "unknown_tool")
+    wrapped_tool = sdk_wrapper.wrap_tool(
+        unknown_tool, "test_agent", "test task", auth_token=token
+    )
     with pytest.raises(PolicyViolationError) as exc_info:
         wrapped_tool()
     assert "blocked" in str(exc_info.value) or "denied" in str(exc_info.value)
@@ -105,8 +195,33 @@ def patch_mcp_gateway(monkeypatch, gateway):
     monkeypatch.setattr("asl.gateway.mcp.gateway", gateway)
 
 
-def test_mcp_proxy_allowed_call(patch_mcp_gateway):
-    """Test the MCP proxy endpoint with an allowed tool."""
+def test_mcp_proxy_allowed_call(patch_mcp_gateway, token_authority):
+    """Test the MCP proxy endpoint with an allowed tool and valid token."""
+    token = _mint_token(token_authority, "test_agent", "allowed_tool")
+    response = client.post(
+        "/mcp/call",
+        json={
+            "jsonrpc": "2.0",
+            "method": "tools/call",
+            "params": {"name": "allowed_tool", "arguments": {}},
+            "id": 1,
+        },
+        headers={"X-ASL-Auth": str(token)},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert "result" in data
+    assert "error" not in data
+    # R5: this used to assert the canned text "Tool executed successfully via
+    # ASL proxy". That string was the defect -- the endpoint reported a
+    # fabricated success to the agent and threw the gateway's result away.
+    text = data["result"]["content"][0]["text"]
+    assert "allowed_tool" in text
+    assert '"success":true' in text.replace(" ", "")
+
+
+def test_mcp_proxy_rejects_no_token(patch_mcp_gateway):
+    """MCP proxy rejects a call with no token."""
     response = client.post(
         "/mcp/call",
         json={
@@ -116,15 +231,18 @@ def test_mcp_proxy_allowed_call(patch_mcp_gateway):
             "id": 1,
         },
     )
-    assert response.status_code == 200
+    # R5: this used to assert HTTP 200 carrying a JSON-RPC error. An
+    # unauthenticated request is an HTTP-level rejection, so the old
+    # expectation encoded the defect (auth failure hidden behind a successful
+    # transaction). Rejection is unchanged; only its transport is now truthful.
+    assert response.status_code == 401
     data = response.json()
-    assert "result" in data
-    assert "error" not in data
-    assert "successfully" in data["result"]["content"][0]["text"]
+    assert "error" in data
 
 
-def test_mcp_proxy_denied_call(patch_mcp_gateway):
+def test_mcp_proxy_denied_call(patch_mcp_gateway, token_authority):
     """Test the MCP proxy endpoint with a denied tool."""
+    token = _mint_token(token_authority, "test_agent", "dangerous_tool")
     response = client.post(
         "/mcp/call",
         json={
@@ -133,13 +251,21 @@ def test_mcp_proxy_denied_call(patch_mcp_gateway):
             "params": {"name": "dangerous_tool", "arguments": {}},
             "id": 2,
         },
+        headers={"X-ASL-Auth": str(token)},
     )
     assert response.status_code == 200
     data = response.json()
     assert "error" in data
     assert "result" not in data
     assert data["error"]["code"] == -32000
-    assert "denied" in data["error"]["message"].lower()
+    # The denial text the agent sees is the OutputChannel's canonical envelope,
+    # not the gateway's internal error string -- it names the tool, says the
+    # call failed, and carries no traceback or internals (R3).
+    message = data["error"]["message"]
+    assert isinstance(message, str) and message
+    assert "dangerous_tool" in message
+    assert '"success":false' in message.replace(" ", "")
+    assert "Traceback" not in message and "secret" not in message.lower()
 
 
 def test_mcp_proxy_invalid_method(patch_mcp_gateway):
@@ -162,13 +288,22 @@ class _RecordingGateway:
         self._seen.append(request)
         from types import SimpleNamespace
 
-        return SimpleNamespace(success=True, tool_name=request.tool_name, error=None)
+        # authenticated_agent_id mirrors what the real gateway reports: the
+        # identity it derived from the token, which the proxy keys its
+        # per-agent output channel on.
+        return SimpleNamespace(
+            success=True,
+            tool_name=request.tool_name,
+            error=None,
+            authenticated_agent_id="token-agent",
+        )
 
 
-def test_mcp_proxy_labels_the_call_with_the_agents_header(monkeypatch):
-    """A well-formed X-ASL-Agent label names the caller in the proxied request."""
-    seen: list[ToolCallRequest] = []
-    monkeypatch.setattr("asl.gateway.mcp.gateway", _RecordingGateway(seen))
+def test_mcp_proxy_agent_id_from_token(patch_mcp_gateway, token_authority):
+    """agent_id is derived from the verified token, not X-ASL-Agent header."""
+    token = _mint_token(token_authority, "token-agent", "allowed_tool")
+    # X-ASL-Agent says "header-agent" but token says "token-agent";
+    # the gateway derives agent_id from the token.
     response = client.post(
         "/mcp/call",
         json={
@@ -177,27 +312,31 @@ def test_mcp_proxy_labels_the_call_with_the_agents_header(monkeypatch):
             "params": {"name": "allowed_tool", "arguments": {}},
             "id": 1,
         },
-        headers={"X-ASL-Agent": "triage-bot@example"},
+        headers={
+            "X-ASL-Agent": "header-agent",
+            "X-ASL-Auth": str(token),
+        },
     )
     assert response.status_code == 200
-    assert len(seen) == 1
-    assert seen[0].agent_id == "triage-bot@example"
+    data = response.json()
+    assert "result" in data  # Accepted: agent_id from token
 
 
-def test_mcp_proxy_falls_back_when_the_label_is_missing_or_malformed(monkeypatch):
-    """The label is a shape-checked name: junk, overflow and absence all fall back."""
-    seen: list[ToolCallRequest] = []
-    monkeypatch.setattr("asl.gateway.mcp.gateway", _RecordingGateway(seen))
-    for raw in ("bad name", "ctrl\x01char", "x" * 129, "   ", None):
-        response = client.post(
-            "/mcp/call",
-            json={
-                "jsonrpc": "2.0",
-                "method": "tools/call",
-                "params": {"name": "allowed_tool", "arguments": {}},
-                "id": 1,
-            },
-            headers=({} if raw is None else {"X-ASL-Agent": raw}),
-        )
-        assert response.status_code == 200
-    assert {request.agent_id for request in seen} == {"mcp-agent"}
+def test_mcp_proxy_rejects_malformed_token(patch_mcp_gateway, token_authority):
+    """A malformed token is rejected even with a valid X-ASL-Agent label."""
+    response = client.post(
+        "/mcp/call",
+        json={
+            "jsonrpc": "2.0",
+            "method": "tools/call",
+            "params": {"name": "allowed_tool", "arguments": {}},
+            "id": 1,
+        },
+        headers={
+            "X-ASL-Agent": "header-agent",
+            "X-ASL-Auth": "not-a-token",
+        },
+    )
+    assert response.status_code == 401
+    data = response.json()
+    assert "error" in data  # Rejected: no valid token

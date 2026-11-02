@@ -57,12 +57,17 @@ def test_argument_swap_fails(queue):
 
 
 def test_expire_on_restart(tmp_path: Path):
+    # R5: the old assertion let *any* construction of a manager expire the live
+    # queue. The dashboard and CLI build one per request, so that expectation
+    # encoded the defect (a 2-second poll wiped pending approvals). A restart is
+    # now an explicit sweep, which is what this models.
     db_path = str(tmp_path / "restart.db")
     q1 = ApprovalManager(db_path=db_path)
     req_id = q1.request_approval("tool", {}, "a", "t", "r")
 
     # Restart
     q2 = ApprovalManager(db_path=db_path)
+    assert q2.expire_stale_pending() == 1
     assert q2.get_status(req_id) == ApprovalStatus.EXPIRED
 
 

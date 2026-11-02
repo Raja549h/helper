@@ -1,8 +1,10 @@
+import os
 import threading
 from pathlib import Path
 
 import pytest
 
+from asl.core.tokens import TokenAuthority
 from asl.gateway.core import Gateway
 from asl.models import ToolCallRequest
 from asl.policy.models import ActionType
@@ -56,10 +58,23 @@ def test_circuit_breaker_resets_on_success(circuit_breaker, kill_switch):
 
 def test_gateway_blocks_when_kill_switch_active(kill_switch):
     # Use a dummy gateway with the kill switch activated
-    gateway = Gateway(kill_switch=kill_switch)
+    # R5: the gateway now fails closed before evaluation, so the request carries
+    # a valid capability token. The assertion (an active kill switch halts the
+    # call) is unchanged; the old no-token request encoded the defect that
+    # unauthenticated traffic reached enforcement at all.
+    authority = TokenAuthority(key=os.urandom(32))
+    gateway = Gateway(kill_switch=kill_switch, token_authority=authority)
     kill_switch.activate()
 
-    req = ToolCallRequest(tool_name="any_tool", arguments={}, agent_id="a", task_description="t")
+    req = ToolCallRequest(
+        tool_name="any_tool",
+        arguments={},
+        agent_id="a",
+        auth_token=authority.mint(
+            agent_id="a", run_id="default", action="any_tool", arguments={}
+        ).to_wire(),
+        task_description="t",
+    )
     res = gateway.process_tool_call(req)
 
     assert res.success is False
@@ -74,9 +89,20 @@ def test_gateway_in_flight_kill(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     engine.evaluate.return_value = (ActionType.REQUIRE_APPROVAL, "test")
 
     ks = KillSwitch(str(tmp_path / "kill.lock"))
-    gateway = Gateway(policy_engine=engine, kill_switch=ks)
+    # R5: only authenticated traffic reaches the approval queue, so the request
+    # now presents a capability token. The in-flight kill assertion is unchanged.
+    authority = TokenAuthority(key=os.urandom(32))
+    gateway = Gateway(policy_engine=engine, kill_switch=ks, token_authority=authority)
 
-    req = ToolCallRequest(tool_name="tool", arguments={}, agent_id="a", task_description="t")
+    req = ToolCallRequest(
+        tool_name="tool",
+        arguments={},
+        agent_id="a",
+        auth_token=authority.mint(
+            agent_id="a", run_id="default", action="tool", arguments={}
+        ).to_wire(),
+        task_description="t",
+    )
 
     # Observe the moment the request enters the approval poll loop. A fixed sleep
     # here raced the gateway's entry kill-check on a loaded machine, so the pull

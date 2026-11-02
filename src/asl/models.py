@@ -10,6 +10,7 @@ class ToolCallRequest(BaseModel):
     tool_name: str = Field(..., description="The name of the tool to execute")
     arguments: dict[str, Any] = Field(..., description="Arguments for the tool")
     agent_id: str = Field(..., description="Identifier of the agent making the request")
+    run_id: str = Field("default", description="Run/session id the call is bound to")
     auth_token: SecretStr | None = Field(
         None, description="Secret token to authenticate agent identity", repr=False
     )
@@ -25,3 +26,9 @@ class ToolCallResponse(BaseModel):
     timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))
     result: Any | None = Field(None, description="The output of the tool, if successful")
     error: str | None = Field(None, description="Error message, if failed or blocked")
+    authenticated_agent_id: str | None = Field(
+        None,
+        description="Agent id derived from the verified capability token; None when "
+        "the request never authenticated. Server-side only -- never trust a client "
+        "supplied value.",
+    )

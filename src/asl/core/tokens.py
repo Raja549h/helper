@@ -599,12 +599,14 @@ class TokenAuthority:
     def _check_binding(
         self,
         token: CapabilityToken,
-        agent_id: str,
+        agent_id: str | None,
         run_id: str,
         action: str,
         arguments: Any,
     ) -> None:
-        if not _ct_eq(token.agent_id, agent_id):
+        # agent_id may be None: the core derives agent_id from the verified
+        # token payload and never trusts a client-supplied agent_id.
+        if agent_id is not None and not _ct_eq(token.agent_id, agent_id):
             raise BindingError("token is for a different agent")
         if not _ct_eq(token.run_id, run_id):
             raise BindingError("token is for a different run")

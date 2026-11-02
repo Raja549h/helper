@@ -828,6 +828,76 @@ def wipe(reason):
 
 
 @main.command()
+@click.argument("agent_id")
+@click.option("--action", default="default", help="Action the token authorizes")
+@click.option("--run-id", default="default", help="Run/session id the token is bound to")
+@click.option(
+    "--arguments",
+    "arguments_json",
+    default="{}",
+    help="JSON object of the exact arguments this token authorizes "
+    '(the gateway rejects calls whose arguments hash differently, e.g. \'{"path":"a.txt"}\')',
+)
+@click.option("--ttl", default=300.0, type=float, help="Token TTL in seconds")
+def issue_token(agent_id, action, run_id, arguments_json, ttl):
+    """Issue a capability token for an agent.
+
+    The token is cryptographically signed and binds the agent_id, run_id,
+    action, and argument hash. It is the only way to authenticate to the
+    gateway — requests without a valid token are rejected.
+
+    The token is minted with the same authority the gateway verifies with:
+    the core key file, or the hex key at ASL_CORE_KEY_PATH. If neither exists
+    the command fails instead of minting a token no gateway can accept.
+    """
+    import json
+    import os
+
+    from asl.core.tokens import TokenAuthority, TokenError
+
+    try:
+        arguments = json.loads(arguments_json)
+    except json.JSONDecodeError:
+        raise click.ClickException("--arguments must be a JSON object")
+    if not isinstance(arguments, dict):
+        raise click.ClickException("--arguments must decode to a JSON object")
+
+    try:
+        try:
+            authority = TokenAuthority()
+        except TokenError:
+            key_path = os.environ.get("ASL_CORE_KEY_PATH")
+            if not key_path:
+                raise click.ClickException(
+                    "no core signing key: initialise the core or set "
+                    "ASL_CORE_KEY_PATH to a hex key file"
+                )
+            from pathlib import Path
+
+            try:
+                key_bytes = bytes.fromhex(Path(key_path).read_text(encoding="ascii").strip())
+            except (OSError, ValueError) as exc:
+                raise click.ClickException(
+                    f"ASL_CORE_KEY_PATH unreadable or not hex: {type(exc).__name__}"
+                ) from exc
+            authority = TokenAuthority(key=key_bytes)
+
+        token = authority.mint(
+            agent_id=agent_id,
+            run_id=run_id,
+            action=action,
+            arguments=arguments,
+            ttl_seconds=ttl,
+        )
+        click.echo(token.to_wire())
+    except click.ClickException:
+        raise
+    except Exception as exc:
+        click.secho(f"Failed to issue token: {type(exc).__name__}", fg="red", bold=True)
+        raise click.ClickException("token issuance failed")
+
+
+@main.command()
 def doctor():
     """Run diagnostics on ASL state and permissions."""
     from asl.doctor import run_doctor

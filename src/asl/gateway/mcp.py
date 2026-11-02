@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import re
 from typing import Any
@@ -24,74 +25,113 @@ _AGENT_HEADER = "x-asl-agent"
 _AGENT_LABEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._@:+-]{0,127}$")
 _AGENT_LABEL_DEFAULT = "mcp-agent"
 
+#: Header carrying the capability token (wire form) for authentication.
+_AUTH_HEADER = "x-asl-auth"
 
-def _agent_identity(request: Request) -> str:
-    """Resolve the calling agent's identity for this proxied call.
 
-    The shortcut used to be a hard-coded id for every call, which made the
-    audit log lie about who asked. Now: a well-formed ``X-ASL-Agent`` label
-    is kept as the label; anything missing or malformed falls back to the
-    documented default, so the audit row always carries a stable id and a
-    hostile label can never smuggle control characters into it.
+def _agent_label(request: Request) -> str:
+    """Resolve the calling agent's label for this proxied call.
+
+    The ``X-ASL-Agent`` header is a *label* for the audit row, not an
+    authentication proof. A well-formed label is kept; anything missing or
+    malformed falls back to the default. The real agent_id is derived only
+    from the verified capability token by the gateway.
     """
     raw = (request.headers.get(_AGENT_HEADER) or "").strip()
     return raw if _AGENT_LABEL_RE.fullmatch(raw) else _AGENT_LABEL_DEFAULT
 
+
+def _auth_token(request: Request) -> str | None:
+    """Extract the capability token from the ``X-ASL-Auth`` header."""
+    raw = (request.headers.get(_AUTH_HEADER) or "").strip()
+    return raw or None
+
+
 import os
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 
 from asl.dashboard.app import router as dashboard_router
+from asl.gateway.http_security import (
+    UNLIMITED_PATHS,
+    PreAuthRateLimiter,
+    is_loopback_client,
+    origin_matches_request,
+)
+
+#: Approved tool calls can block for the whole approval timeout, so they run on
+#: a dedicated bounded pool. The default executor is shared with anything else
+#: the process offloads; an unbounded pool lets one agent starve the rest of the
+#: gateway, including the health and kill-switch endpoints.
+GATEWAY_MAX_CONCURRENCY = 8
+_GATEWAY_EXECUTOR = ThreadPoolExecutor(
+    max_workers=GATEWAY_MAX_CONCURRENCY, thread_name_prefix="asl-gateway"
+)
+_GATEWAY_SLOTS = threading.BoundedSemaphore(GATEWAY_MAX_CONCURRENCY)
+
+#: Pre-authentication budget per loopback peer. Generous because a single
+#: operator dashboard polls the queue every 2s; bounded so a flood is shed
+#: before it reaches token verification.
+_PREAUTH_LIMITER = PreAuthRateLimiter(max_requests=200, window_seconds=10.0, max_sources=1024)
 
 
 class StrictLocalhostMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
-        # Host validation
-        host = request.headers.get("host", "").split(":")[0]
-        if host not in ("127.0.0.1", "localhost", "::1", "testserver"):
-            print(f"Blocked by Host: {host}")
+        # Host validation -- exact authority parse, IPv6 [::1]:port included.
+        host = request.headers.get("host", "")
+        if not _host_is_loopback(host):
+            logger.warning("Rejected request: invalid Host %r", host)
             return JSONResponse({"error": "Invalid Host"}, status_code=403)
 
-        # Resolve client IP
+        # Resolve client IP (raw peer address; brackets are optional in IPv6).
         client_ip = request.client.host if request.client else ""
-        if client_ip not in ("127.0.0.1", "::1", "testclient"):
-            print(f"Blocked by IP: {client_ip}")
+        if not is_loopback_client(client_ip):
+            logger.warning("Rejected request: non-loopback client %r", client_ip)
             return JSONResponse({"error": "External access denied"}, status_code=403)
+
+        # Shed floods before authentication, keyed on the verified-loopback peer.
+        if request.url.path not in UNLIMITED_PATHS:
+            if not _PREAUTH_LIMITER.allow(client_ip or "unknown"):
+                retry_after = int(_PREAUTH_LIMITER.retry_after(client_ip or "unknown")) + 1
+                logger.warning("Rate limited pre-auth traffic from %r", client_ip)
+                return JSONResponse(
+                    {"error": "Too many requests"},
+                    status_code=429,
+                    headers={"Retry-After": str(retry_after)},
+                )
 
         # Origin/Referer validation for CSRF
         if request.method in ("POST", "PUT", "DELETE", "PATCH"):
             origin = request.headers.get("origin")
             referer = request.headers.get("referer")
-            if origin and not any(
-                origin.startswith(f"http://{h}")
-                for h in ("127.0.0.1", "localhost", "[::1]", "testserver")
-            ):
-                print(f"Blocked by Origin: {origin}")
+            if origin and not origin_matches_request(origin, host, request.url.scheme):
+                logger.warning("Rejected request: invalid Origin %r", origin)
                 return JSONResponse({"error": "Invalid Origin"}, status_code=403)
-            if referer and not any(
-                referer.startswith(f"http://{h}")
-                for h in ("127.0.0.1", "localhost", "[::1]", "testserver")
-            ):
-                print(f"Blocked by Referer: {referer}")
+            if referer and not origin_matches_request(referer, host, request.url.scheme):
+                logger.warning("Rejected request: invalid Referer %r", referer)
                 return JSONResponse({"error": "Invalid Referer"}, status_code=403)
 
-            # Check auth token for sensitive dashboard routes
-            if request.url.path.startswith("/dashboard/api/") or request.url.path.startswith(
-                "/dashboard/kill"
-            ):
-                token = request.headers.get("X-Operator-Token")
-                expected = os.environ.get("ASL_OPERATOR_TOKEN")
-                if expected and token != expected:
-                    return JSONResponse({"error": "Unauthorized operator"}, status_code=401)
-
         response = await call_next(request)
-        # CSP headers
+        # CSP headers -- no 'unsafe-inline'
         response.headers["Content-Security-Policy"] = (
-            "default-src 'self' 'unsafe-inline'; img-src data:;"
+            "default-src 'self'; img-src data:;"
         )
         return response
+
+
+def _host_is_loopback(host: str) -> bool:
+    """True when the Host header names a loopback interface of this process."""
+    from asl.gateway.http_security import parse_host_authority
+
+    try:
+        hostname, _port = parse_host_authority(host)
+    except ValueError:
+        return False
+    return hostname in ("127.0.0.1", "localhost", "::1", "testserver")
 
 
 app.add_middleware(StrictLocalhostMiddleware)
@@ -130,30 +170,65 @@ async def mcp_call(request: Request) -> dict[str, Any]:
     if not tool_name:
         raise HTTPException(status_code=400, detail="Tool name is required")
 
-    agent_id = _agent_identity(request)
+    agent_label = _agent_label(request)
+    auth_token = _auth_token(request)
 
-    # Construct ASL Request
+    # Construct ASL Request. agent_id is the label; the gateway derives the
+    # verified agent_id from the capability token (auth_token) and rejects
+    # any request without a valid token.
     asl_request = ToolCallRequest(
         tool_name=tool_name,
         arguments=tool_args,
-        agent_id=agent_id,
+        agent_id=agent_label,
+        auth_token=auth_token,
         task_description="MCP proxy tool call",
     )
 
-    # Process through Gateway
-    response = gateway.process_tool_call(asl_request)
+    # Process through Gateway on the bounded, dedicated pool. A pending
+    # approval blocks for up to the approval timeout, so it must never occupy
+    # the default executor and must never exceed the pool's capacity --
+    # /healthz and /dashboard/kill have to stay answerable while it waits.
+    if not _GATEWAY_SLOTS.acquire(blocking=False):
+        logger.warning(
+            "Gateway at capacity (%d concurrent tool calls); rejecting %s",
+            GATEWAY_MAX_CONCURRENCY,
+            tool_name,
+        )
+        raise HTTPException(status_code=503, detail="Gateway at capacity, try again later")
+    try:
+        loop = asyncio.get_running_loop()
+        response = await loop.run_in_executor(
+            _GATEWAY_EXECUTOR, gateway.process_tool_call, asl_request
+        )
+    finally:
+        _GATEWAY_SLOTS.release()
+
+    if response.authenticated_agent_id is None:
+        # Nothing verified this caller, so this is an HTTP-level rejection --
+        # not a policy denial of an authenticated call. No agent-scoped store
+        # (output channel, taint, baseline) is consulted or spent, and the
+        # X-ASL-Agent label is not echoed back.
+        return JSONResponse(
+            {
+                "jsonrpc": "2.0",
+                "error": {"code": -32001, "message": "Authentication required"},
+                "id": body.get("id"),
+            },
+            status_code=401,
+        )
 
     if not response.success:
         # Fail closed - route the denial through the OutputChannel so the
         # agent never receives a raw (potentially covert-channel-carrying)
-        # error payload.
+        # error payload. The channel is keyed on the identity the gateway
+        # verified from the token, never on the X-ASL-Agent label.
         canonical = gateway.sanitize_outbound(
             {
                 "tool_name": response.tool_name,
                 "success": False,
                 "error": response.error or "Tool execution blocked by ASL Gateway",
             },
-            run_id=f"run:{agent_id}",
+            run_id=f"run:{response.authenticated_agent_id}",
         )
         error_message = canonical if canonical is not None else "Tool execution blocked by ASL Gateway"
         return {
@@ -165,12 +240,14 @@ async def mcp_call(request: Request) -> dict[str, Any]:
             "id": body.get("id"),
         }
 
-    # In a real MCP proxy, we would forward the request to the ACTUAL MCP server here using httpx.
-    # For Phase 1, we simulate success.
+    # The gateway already routed this result through the OutputChannel, so what
+    # it produced is exactly what the caller is allowed to see. Forwarding the
+    # call onward to an upstream MCP server is not implemented; this endpoint
+    # serves only what the gateway itself executed and never claims otherwise.
     return {
         "jsonrpc": "2.0",
         "result": {
-            "content": [{"type": "text", "text": "Tool executed successfully via ASL proxy"}]
+            "content": [{"type": "text", "text": response.result or ""}]
         },
         "id": body.get("id"),
     }

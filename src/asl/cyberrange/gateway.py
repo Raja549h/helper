@@ -341,6 +341,9 @@ def _build_finding_handler(*, state_dir, scope, controller, run_id: str, audit=N
     root = Path(state_dir)
     root.mkdir(parents=True, exist_ok=True)
     approvals = ApprovalManager(db_path=str(root / "findings.db"))
+    # Opening the database is no longer a restart event; a run that is starting
+    # says so. Any request still PENDING here belongs to a process that is gone.
+    approvals.expire_stale_pending()
     queue = TriageQueue(approvals=approvals, inventory=scope)
     alerts = AlertRouter(tickets=TicketSink(root / "tickets"), approvals=approvals)
     source = FindingSource()
