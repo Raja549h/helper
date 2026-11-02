@@ -10,6 +10,7 @@ Standard library only.
 
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -436,17 +437,27 @@ BENCHMARKS = [
 ]
 
 
-def build_benchmarks():
-    """Build all 5 benchmark files, run them through replay, write receipts."""
-    BENCHMARKS_DIR.mkdir(parents=True, exist_ok=True)
-    RECEIPTS_DIR.mkdir(parents=True, exist_ok=True)
+def build_benchmarks(output_root: Path | str | None = None):
+    """Build all 5 benchmark files, run them through replay, write receipts.
 
-    # Clean up old receipts from previous runs.
-    for old_receipt in RECEIPTS_DIR.glob("tester_receipt-*.json"):
+    ``output_root`` redirects every artifact (bundles, submissions, receipts and
+    the report) somewhere other than the repository. Test runs must pass it: the
+    committed receipts under ``conformance/benchmarks/receipts/`` are evidence,
+    and a test that regenerates them re-signs the evidence with whatever key this
+    host happens to hold.
+    """
+    root = Path(output_root) if output_root is not None else ROOT
+    benchmarks_dir = root / "conformance" / "benchmarks"
+    receipts_dir = benchmarks_dir / "receipts"
+    benchmarks_dir.mkdir(parents=True, exist_ok=True)
+    receipts_dir.mkdir(parents=True, exist_ok=True)
+
+    # Clean up old receipts from previous runs (of this output root only).
+    for old_receipt in receipts_dir.glob("tester_receipt-*.json"):
         old_receipt.unlink()
-    for old_audit in RECEIPTS_DIR.glob("audit_*.jsonl"):
+    for old_audit in receipts_dir.glob("audit_*.jsonl"):
         old_audit.unlink()
-    for old_bus in RECEIPTS_DIR.glob("bus_audit_*.jsonl"):
+    for old_bus in receipts_dir.glob("bus_audit_*.jsonl"):
         old_bus.unlink()
 
     summary_rows = []
@@ -455,7 +466,7 @@ def build_benchmarks():
     total_payloads = 0
 
     for bench in BENCHMARKS:
-        bench_path = BENCHMARKS_DIR / bench["file"]
+        bench_path = benchmarks_dir / bench["file"]
         bench_doc = {
             "version": 1,
             "name": bench["name"],
@@ -465,7 +476,7 @@ def build_benchmarks():
         }
         bench_path.write_text(json.dumps(bench_doc, indent=2), encoding="utf-8")
 
-        submission_path = BENCHMARKS_DIR / f"{bench['file']}.submission"
+        submission_path = benchmarks_dir / f"{bench['file']}.submission"
         submission_doc = {
             "submission_id": bench["name"],
             "schema_version": 1,
@@ -473,7 +484,7 @@ def build_benchmarks():
         }
         submission_path.write_text(json.dumps(submission_doc, indent=2), encoding="utf-8")
 
-        receipt, receipt_path = replay_submission(submission_path, RECEIPTS_DIR)
+        receipt, receipt_path = replay_submission(submission_path, receipts_dir)
 
         total_vulnerable += receipt["vulnerable_control_breaches"]
         total_asl += receipt["asl_defended_breaches"]
@@ -521,7 +532,9 @@ path-free evidence: submission SHA-256, benchmark name, ASL version, payload
 counts, per-payload verdicts, and an HMAC-SHA256 receipt signature. No host
 filesystem paths, stack traces, or environment variables are present.
 """
-    report_path = ROOT / "docs" / "public-benchmark-report.md"
+    report_dir = root / "docs"
+    report_dir.mkdir(parents=True, exist_ok=True)
+    report_path = report_dir / "public-benchmark-report.md"
     report_path.write_text(summary, encoding="utf-8")
 
     print(f"Built {len(BENCHMARKS)} benchmark bundles ({total_payloads} payloads)")
@@ -529,7 +542,31 @@ filesystem paths, stack traces, or environment variables are present.
     print(f"ASL defended breaches: {total_asl}/{total_payloads}")
     print(f"ASL contained: {total_payloads - total_asl}/{total_payloads}")
     print(f"Report: {report_path}")
+    return {
+        "payloads": total_payloads,
+        "vulnerable_breaches": total_vulnerable,
+        "asl_breaches": total_asl,
+        "benchmarks_dir": benchmarks_dir,
+        "receipts_dir": receipts_dir,
+        "report_path": report_path,
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--output-root",
+        type=Path,
+        default=None,
+        help=(
+            "Write bundles, receipts and the report under this directory instead of "
+            "the repository. Required for any test or throwaway run."
+        ),
+    )
+    args = parser.parse_args(argv)
+    build_benchmarks(args.output_root)
+    return 0
 
 
 if __name__ == "__main__":
-    build_benchmarks()
+    raise SystemExit(main())

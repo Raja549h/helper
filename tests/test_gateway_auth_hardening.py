@@ -625,7 +625,9 @@ def test_abandoned_approval_wait_leaves_no_approvable_request(tmp_path):
     )
 
     with pytest.raises(KillSwitchError):
-        gateway._handle_approval(request, "needs a human", "agent-1")
+        # 2.2: the caller now hands _handle_approval the canonical argument tree
+        # it queuees and executes, instead of it reading request.arguments itself.
+        gateway._handle_approval(request, "needs a human", "agent-1", dict(request.arguments))
 
     assert approvals.list_pending() == []
 

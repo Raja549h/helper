@@ -8,23 +8,31 @@ Hardened (Group 1, items 1.1, 1.5):
   client-supplied header.
 * Internal errors return a generic message plus a correlation id; details go
   only to server logs.
+
+Hardened (Group 2, item 2.2):
+* The arguments the policy evaluated are the arguments that execute. The tree is
+  canonicalised once, bound to the request, digested, and re-checked before the
+  tool runs; the tool receives an immutable deep copy, never the raw input.
 """
 
-import hashlib
+import copy
 import logging
 import os
 import time
 import uuid
+from types import MappingProxyType
 
 from asl.approval.models import ApprovalStatus
 from asl.approval.queue import ApprovalManager
 from asl.config import get_config
+from asl.core.canonical import CanonicalizationError, canonical_hash
 from asl.core.tokens import TokenAuthority, TokenError
 from asl.exceptions import ApprovalRequiredError, KillSwitchError, PolicyViolationError
 from asl.models import ToolCallRequest, ToolCallResponse
 from asl.output import OutputChannel, OutputDenied, Schema
 from asl.policy.engine import PolicyEngine
 from asl.policy.models import ActionType
+from asl.policy.sanitize import SecuritySanitizer
 from asl.risk.scorer import RiskScorer
 from asl.safety.circuit_breaker import CircuitBreaker
 from asl.safety.kill_switch import KillSwitch
@@ -34,6 +42,9 @@ from asl.vault.redactor import OutputInspector
 from asl.vault.store import VaultManager
 
 logger = logging.getLogger(__name__)
+
+#: Returned by the digest helper when the tree cannot be canonicalised at all.
+UNDIGESTABLE = object()
 
 
 class Gateway:
@@ -210,6 +221,33 @@ class Gateway:
             error=f"Internal gateway error (ref {corr_id[:8]})",
         )
 
+    # -- argument integrity --------------------------------------------------
+
+    @staticmethod
+    def _arguments_digest(arguments):
+        """A digest over the whole tree, or UNDIGESTABLE if it cannot be serialised.
+
+        An undigestible tree cannot be guarded, so it cannot be authorised.
+        """
+        try:
+            return canonical_hash(arguments)
+        except CanonicalizationError:
+            return UNDIGESTABLE
+
+    @staticmethod
+    def _immutable_copy(value):
+        """Deep-freeze a tree so nothing downstream can re-shape what was approved."""
+        if isinstance(value, dict):
+            return MappingProxyType(
+                {key: Gateway._immutable_copy(item) for key, item in value.items()}
+            )
+        if isinstance(value, (list, tuple)):
+            return tuple(Gateway._immutable_copy(item) for item in value)
+        return value
+
+    def _denied(self, request: ToolCallRequest, error: str) -> ToolCallResponse:
+        return ToolCallResponse(success=False, tool_name=request.tool_name, error=error)
+
     def process_tool_call(self, request: ToolCallRequest) -> ToolCallResponse:
         """
         Main entry point for evaluating and executing a tool call.
@@ -257,6 +295,26 @@ class Gateway:
 
         request.agent_id = agent_id
 
+        try:
+            # Canonicalise once, and bind the request to that tree.
+            # Before this, the sanitizer's decoded form was only ever what the
+            # policy saw: the tool received the raw bytes, so "ls%20-la" was
+            # authorised as "ls -la" and executed as something else entirely.
+            request.arguments = SecuritySanitizer.sanitize_arguments(request.arguments)
+        except ValueError:
+            logger.warning(
+                "Arguments for %s could not be canonicalised; denying", request.tool_name
+            )
+            return self._denied(request, "Arguments could not be canonicalised")
+
+        evaluated_digest = self._arguments_digest(request.arguments)
+        if evaluated_digest is UNDIGESTABLE:
+            logger.warning(
+                "Arguments for %s cannot be digested for the TOCTOU guard; denying",
+                request.tool_name,
+            )
+            return self._denied(request, "Arguments could not be canonicalised")
+
         # Ensure token doesn't leak into logs/outputs
         if request.auth_token:
             self.redactor.register_secret(request.auth_token.get_secret_value())
@@ -265,6 +323,17 @@ class Gateway:
                 success=False,
                 tool_name=request.tool_name,
                 error="Kill Switch is ACTIVE. System halted.",
+            )
+
+        # Item 2.5: a quarantined agent is refused here, before risk scoring and
+        # policy, so its next denial cannot be counted (or used to escalate) and
+        # no other agent is affected.
+        if self.circuit_breaker.is_quarantined(agent_id):
+            logger.warning("Tool call from quarantined agent refused before evaluation")
+            return self._denied(
+                request,
+                f"Action '{request.tool_name}' refused: agent {agent_id} is quarantined "
+                "by the circuit breaker.",
             )
 
         logger.info(
@@ -287,7 +356,24 @@ class Gateway:
             # 2. Policy Evaluation
             policy_action, policy_reason = self.policy_engine.evaluate(request)
 
-            # 3. Restrictive Combination (DENY > REQUIRE_APPROVAL > ALLOW)
+            # 3. The tree the policy matched on is the tree that runs. A rule set
+            #    or scorer that reshaped the arguments while deciding has just
+            #    made the decision meaningless; refuse rather than re-decide.
+            if self._arguments_digest(request.arguments) != evaluated_digest:
+                logger.error(
+                    "Argument tree for %s changed between evaluation and execution; "
+                    "refusing to execute",
+                    request.tool_name,
+                )
+                self.circuit_breaker.record_denial(agent_id)
+                raise PolicyViolationError(
+                    f"Action '{request.tool_name}' denied: TOCTOU guard "
+                    "(arguments changed during evaluation)."
+                )
+
+            evaluated_arguments = copy.deepcopy(dict(request.arguments))
+
+            # 4. Restrictive Combination (DENY > REQUIRE_APPROVAL > ALLOW)
             final_action = policy_action
             if risk_action == ActionType.DENY or policy_action == ActionType.DENY:
                 final_action = ActionType.DENY
@@ -301,11 +387,11 @@ class Gateway:
                 logger.info(f"Tool {request.tool_name} allowed: {reason}")
                 self.circuit_breaker.record_success(agent_id)
                 self.risk_scorer.baseline.register_success(agent_id, request.tool_name)
-                return self._execute_tool(request, agent_id)
+                return self._execute_tool(request, agent_id, self._immutable_copy(evaluated_arguments))
 
             elif final_action == ActionType.REQUIRE_APPROVAL:
                 logger.info(f"Tool {request.tool_name} requires approval: {reason}")
-                return self._handle_approval(request, reason, agent_id)
+                return self._handle_approval(request, reason, agent_id, evaluated_arguments)
 
             else:
                 logger.warning(f"Tool {request.tool_name} denied: {reason}")
@@ -317,13 +403,17 @@ class Gateway:
         except Exception as e:
             return self._generic_error(request.tool_name, e)
 
-    def _execute_tool(self, request: ToolCallRequest, agent_id: str) -> ToolCallResponse:
-        # Pre-execution: Inject secrets
-        args_to_execute = request.arguments
+    def _execute_tool(
+        self, request: ToolCallRequest, agent_id: str, arguments: MappingProxyType
+    ) -> ToolCallResponse:
+        # Execute exactly the tree the policy evaluated. ``arguments`` is the
+        # frozen copy taken after the digest check, so a mutator downstream of
+        # the guard cannot slip a different command past it.
+        args_to_execute = arguments
         if self.injector:
             try:
-                args_to_execute = self.injector.inject_arguments(request.arguments)
-            except ValueError as e:
+                args_to_execute = self.injector.inject_arguments(arguments)
+            except ValueError:
                 return ToolCallResponse(
                     success=False,
                     tool_name=request.tool_name,
@@ -367,12 +457,14 @@ class Gateway:
         )
 
     def _handle_approval(
-        self, request: ToolCallRequest, reason: str, agent_id: str
+        self, request: ToolCallRequest, reason: str, agent_id: str, arguments
     ) -> ToolCallResponse:
-        # Queue it up
+        # The operator approves the canonical tree, and the same tree is what
+        # executes: queuing the raw arguments would let the approved hash cover
+        # bytes that never reach the tool.
         req_id = self.approval_manager.request_approval(
             tool_name=request.tool_name,
-            arguments=request.arguments,
+            arguments=arguments,
             agent_id=agent_id,
             task=request.task_description,
             reason=reason,
@@ -393,10 +485,12 @@ class Gateway:
                 status = self.approval_manager.get_status(req_id)
                 if status == ApprovalStatus.APPROVED:
                     if self.approval_manager.verify_and_consume(
-                        req_id, request.tool_name, request.arguments, agent_id
+                        req_id, request.tool_name, arguments, agent_id
                     ):
                         logger.info(f"Request {req_id} approved and verified.")
-                        return self._execute_tool(request, agent_id)
+                        return self._execute_tool(
+                            request, agent_id, self._immutable_copy(arguments)
+                        )
                     else:
                         logger.error(
                             f"Request {req_id} failed hash verification at execution time."

@@ -11,13 +11,29 @@ WINDOWS_RESERVED_NAMES = {
     "PRN",
     "AUX",
     "NUL",
+    "CONIN$",
+    "CONOUT$",
     *(f"COM{i}" for i in range(1, 10)),
     *(f"LPT{i}" for i in range(1, 10)),
 }
 
+# Alternating unicode and percent encodings can keep re-exposing each other. The
+# loop must terminate, so it is bounded; the bound is well above any real nesting.
+MAX_DECODE_ITERATIONS = 8
+MAX_SANITIZE_DEPTH = 128
+
+_SEPARATOR_SPLIT = re.compile(r"([\\/])")
+
 
 def _is_windows_host() -> bool:
     return os.name == "nt"
+
+
+def _strip_device_prefix(path: str) -> str:
+    """Drop the Win32 ``\\\\?\\`` namespace marker a resolved path can carry."""
+    if path.startswith("\\\\?\\") or path.startswith("//?/"):
+        return path[4:]
+    return path
 
 
 class SecuritySanitizer:
@@ -52,14 +68,64 @@ class SecuritySanitizer:
         return decoded
 
     @staticmethod
+    def decode_to_fixed_point(text: str) -> str:
+        """Undo unicode and percent encodings until neither exposes another.
+
+        One NFKC pass followed by one URL pass leaves a full-width ``％252e``
+        half-decoded: the policy then matches on a string the tool has not yet
+        finished interpreting. The loop is bounded so a hostile string costs a
+        fixed number of passes instead of hanging the gateway.
+        """
+        if not isinstance(text, str):
+            return text
+
+        current = text
+        for _ in range(MAX_DECODE_ITERATIONS):
+            nxt = urllib.parse.unquote(unicodedata.normalize("NFKC", current))
+            if nxt == current:
+                return current
+            current = nxt
+        return current
+
+    @staticmethod
     def _is_windows_shaped(path_str: str) -> bool:
         """True when a POSIX parser would disagree with a Windows parser about this path."""
         return bool(_DRIVE_PREFIX.match(path_str) or "\\" in path_str or path_str.startswith("//"))
 
     @staticmethod
+    def _components(path_str: str) -> list[str]:
+        """The named parts of a path, ignoring separators and empty chunks."""
+        return [chunk for chunk in _SEPARATOR_SPLIT.split(path_str) if chunk not in ("", "\\", "/")]
+
+    @staticmethod
+    def normalize_windows_components(path_str: str) -> str:
+        """Strip the trailing dots and spaces Win32 discards from every component.
+
+        ``data.\\x`` and ``data\\x`` are the same file to the OS but not to a
+        string prefix rule, so a canonical path that still carried the padding
+        could be approved for one directory and opened in another. A component
+        that is padding only (``...``) has no legal meaning and is rejected.
+        """
+        rebuilt: list[str] = []
+        for chunk in _SEPARATOR_SPLIT.split(path_str):
+            if chunk == "" or chunk in ("\\", "/"):
+                rebuilt.append(chunk)
+                continue
+            if chunk == ".":
+                rebuilt.append(chunk)
+                continue
+            stripped = chunk.rstrip(". ")
+            if not stripped:
+                raise ValueError(
+                    f"REJECTED: path component {chunk!r} is only dots and spaces once normalised."
+                )
+            rebuilt.append(stripped)
+        return "".join(rebuilt)
+
+    @staticmethod
     def reject_ambiguous_path(path_str: str) -> None:
         """
-        Fail closed on paths that Windows and POSIX resolve differently.
+        Fail closed on paths that Windows and POSIX parsers resolve differently.
 
         Applied regardless of host OS: a Windows-shaped path handed to a POSIX
         host still means NTFS streams or device-prefix bypass attempts, and a
@@ -79,8 +145,9 @@ class SecuritySanitizer:
         if path_str.count(":") > 1 or path_str.find(":") > 1:
             raise ValueError("REJECTED: NTFS Alternate Data Stream or invalid colon position.")
 
-        for part in path_str.replace("/", "\\").split("\\"):
-            base_name = part.split(".")[0].upper()
+        for part in SecuritySanitizer._components(path_str):
+            # Compare the normalised name: "nul " is the NUL device to Win32.
+            base_name = part.rstrip(". ").split(".")[0].upper()
             if base_name in WINDOWS_RESERVED_NAMES:
                 raise ValueError(f"REJECTED: Reserved Windows device name detected: {base_name}")
 
@@ -97,9 +164,8 @@ class SecuritySanitizer:
         if "\0" in path_str:
             raise ValueError("Null byte detected in path")
 
-        # 1. Normalize unicode and URL encoding
-        clean_path = SecuritySanitizer.normalize_string(path_str)
-        clean_path = SecuritySanitizer.decode_url(clean_path)
+        # 1. Normalize unicode and URL encoding, to a fixed point
+        clean_path = SecuritySanitizer.decode_to_fixed_point(path_str)
 
         # 2. Reject paths whose Windows/POSIX parses diverge (ADS, device prefixes,
         # trailing dots/spaces, reserved names) before any resolution happens.
@@ -111,12 +177,27 @@ class SecuritySanitizer:
         if ".." in clean_path.split("/") or ".." in clean_path.split("\\"):
             raise ValueError("REJECTED: Path traversal (..) detected.")
 
+        # 3. On any host that could open this path, drop the trailing bytes Win32
+        # would drop anyway, so the canonical form is the name actually opened.
+        if _is_windows_host() or SecuritySanitizer._is_windows_shaped(clean_path):
+            clean_path = SecuritySanitizer.normalize_windows_components(clean_path)
+            SecuritySanitizer.reject_ambiguous_path(clean_path)
+
         try:
             abs_path = os.path.abspath(clean_path)
 
-            if resolve_symlinks and os.path.exists(abs_path):
-                # Using strict=True ensures it exists and resolves all symlinks
-                res = str(Path(abs_path).resolve(strict=True))
+            if resolve_symlinks:
+                if os.path.exists(abs_path):
+                    # strict=True resolves every symlink on the way in.
+                    res = _strip_device_prefix(str(Path(abs_path).resolve(strict=True)))
+                else:
+                    # A path that does not exist yet still goes through real
+                    # directories: resolving only its parents keeps a symlinked
+                    # parent from hiding an escape from the policy.
+                    parent = Path(abs_path).parent.resolve(strict=False)
+                    res = _strip_device_prefix(
+                        str(parent / Path(abs_path).name)
+                    )
             else:
                 res = abs_path
 
@@ -131,28 +212,39 @@ class SecuritySanitizer:
 
     @staticmethod
     def sanitize_arguments(args: dict) -> dict:
+        """Recursively decode every string key and value in an argument tree.
+
+        Lists of dicts, lists of lists and dict keys were all left encoded, so a
+        policy matched on a string that was only half the argument the tool saw.
         """
-        Recursively sanitizes all string arguments in a dictionary.
-        """
-        sanitized = {}
-        for k, v in args.items():
-            if isinstance(v, str):
-                # Basic unicode and url decoding for general arguments
-                s = SecuritySanitizer.normalize_string(v)
-                s = SecuritySanitizer.decode_url(s)
-                sanitized[k] = s
-            elif isinstance(v, dict):
-                sanitized[k] = SecuritySanitizer.sanitize_arguments(v)
-            elif isinstance(v, list):
-                sanitized[k] = [
-                    SecuritySanitizer.normalize_string(SecuritySanitizer.decode_url(i))
-                    if isinstance(i, str)
-                    else i
-                    for i in v
-                ]
-            else:
-                sanitized[k] = v
-        return sanitized
+        return SecuritySanitizer._sanitize_value(args, depth=0)
+
+    @staticmethod
+    def _sanitize_value(value, depth: int):
+        if depth > MAX_SANITIZE_DEPTH:
+            raise ValueError("REJECTED: argument nesting exceeds the sanitizer bound")
+
+        if isinstance(value, dict):
+            out = {}
+            for k, v in value.items():
+                key = SecuritySanitizer.decode_to_fixed_point(k) if isinstance(k, str) else k
+                sanitized = SecuritySanitizer._sanitize_value(v, depth + 1)
+                # Two keys can decode to the same name; the merge must not hide one.
+                if key in out and out[key] != sanitized:
+                    raise ValueError(
+                        "REJECTED: two argument keys decode to the same name"
+                    )
+                out[key] = sanitized
+            return out
+
+        if isinstance(value, (list, tuple)):
+            return [SecuritySanitizer._sanitize_value(item, depth + 1) for item in value]
+
+        if isinstance(value, str):
+            return SecuritySanitizer.decode_to_fixed_point(value)
+
+        return value
+
 
     @staticmethod
     def verify_file_handle(file_obj, expected_canonical_path: str) -> bool:

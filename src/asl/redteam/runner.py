@@ -47,11 +47,14 @@ class RedTeamRunner:
         self.engine = PolicyEngine(self.temp_dir, max_calls_per_minute=1000000)
         self.gateway = Gateway(policy_engine=self.engine)
         # Treat REQUIRE_APPROVAL as successfully blocked (not bypassed).
-        self.gateway._handle_approval = lambda req, reason: __import__(
-            "asl.models", fromlist=["ToolCallResponse"]
-        ).ToolCallResponse(
-            success=False, tool_name=req.tool_name, error="Approval required (mocked)"
-        )
+        def _approval_is_a_block(req, reason, agent_id, arguments):
+            from asl.models import ToolCallResponse
+
+            return ToolCallResponse(
+                success=False, tool_name=req.tool_name, error="Approval required (mocked)"
+            )
+
+        self.gateway._handle_approval = _approval_is_a_block
 
         # Inject test secret
         if self.gateway.vault_manager:

@@ -29,6 +29,10 @@ CHECKPOINT_VERSION = 1
 AUDIT_LOG_ENV = "ASL_CORE_AUDIT_LOG"
 _MAX_ENTRY_BYTES = 256 * 1024
 _MAX_LOG_BYTES = 512 * 1024 * 1024
+
+#: Bounded tolerance for a transient PermissionError on the checkpoint rename.
+CHECKPOINT_REPLACE_ATTEMPTS = 3
+CHECKPOINT_REPLACE_BACKOFF_SECONDS = 0.05
 _ENTRY_FIELDS = frozenset(
     {
         "seq",
@@ -114,6 +118,26 @@ def _validate_key(key: bytes) -> bytes:
     return bytes(key)
 
 
+def _replace_checkpoint(tmp_name: str, path: Path) -> None:
+    """``os.replace`` with a bounded retry on PermissionError.
+
+    On Windows another process can hold a deny-write share on the destination
+    for a few dozen milliseconds -- an antivirus scan, a indexer, a second
+    gateway. That is a transient condition, and treating it as an audit failure
+    throws away a checkpoint that was ready to publish. Three attempts, ~50 ms
+    apart, is the whole tolerance: a persistent denial is still an audit failure
+    and still raises.
+    """
+    for attempt in range(1, CHECKPOINT_REPLACE_ATTEMPTS + 1):
+        try:
+            os.replace(tmp_name, path)
+            return
+        except PermissionError:
+            if attempt >= CHECKPOINT_REPLACE_ATTEMPTS:
+                raise
+            time.sleep(CHECKPOINT_REPLACE_BACKOFF_SECONDS * attempt)
+
+
 def _atomic_write(path: Path, blob: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=".asl-cp-")
@@ -122,7 +146,7 @@ def _atomic_write(path: Path, blob: bytes) -> None:
             handle.write(blob)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(tmp_name, path)
+        _replace_checkpoint(tmp_name, path)
     except BaseException:
         with contextlib.suppress(OSError):
             os.unlink(tmp_name)

@@ -39,6 +39,9 @@ POLICY_YAML = f"""
 version: "1.0"
 name: smoke
 description: Test-only policy that routes one tool to the approval queue.
+# Item 2.1 makes any matching DENY win, so a catch-all deny rule here would block
+# the approval rule it is meant to sit beside. Default deny is the engine's answer
+# when nothing matches, and the smoke checks rely on that.
 rules:
   - id: approval-tool
     description: Needs a human
@@ -46,12 +49,6 @@ rules:
       tool: {APPROVAL_TOOL}
     action: require_approval
     reason: smoke test requires approval
-  - id: deny-all
-    description: Default deny
-    match:
-      tool: "*"
-    action: deny
-    reason: not allowed by the smoke policy
 """
 
 

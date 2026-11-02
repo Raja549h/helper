@@ -31,29 +31,52 @@ def test_kill_switch_activation(kill_switch):
     assert kill_switch.is_active() is False
 
 
-def test_circuit_breaker_trips_kill_switch(circuit_breaker, kill_switch):
+def test_circuit_breaker_quarantines_the_offending_agent(circuit_breaker, kill_switch):
+    """R5: this test used to assert that 3 denials halt the whole range.
+
+    That was the defect (item 2.5): one agent's failures became a global kill.
+    The breaker now quarantines that agent and leaves everyone else running;
+    the kill switch only fires at the separate escalation threshold.
+    """
     agent_id = "test_agent"
     assert kill_switch.is_active() is False
 
-    # 3 failures should trip it
     circuit_breaker.record_denial(agent_id)
     circuit_breaker.record_denial(agent_id)
-    assert kill_switch.is_active() is False
+    assert circuit_breaker.is_quarantined(agent_id) is False
 
     circuit_breaker.record_denial(agent_id)
+    assert circuit_breaker.is_quarantined(agent_id) is True
+    assert kill_switch.is_active() is False
+
+
+def test_circuit_breaker_escalates_only_at_the_global_threshold(kill_switch):
+    breaker = CircuitBreaker(
+        kill_switch, max_consecutive_failures=2, escalation_failures=6, escalation_agents=9
+    )
+    for _ in range(5):
+        breaker.record_denial("a1")
+    assert kill_switch.is_active() is False
+    breaker.record_denial("a1")
     assert kill_switch.is_active() is True
 
 
-def test_circuit_breaker_resets_on_success(circuit_breaker, kill_switch):
+def test_circuit_breaker_success_does_not_reset_the_window(circuit_breaker, kill_switch):
+    """R5: this test used to assert record_success cleared the counter.
+
+    Clearing on an allowed call was the bypass (item 2.5): alternate one allowed
+    call with denials and the breaker never trips. Denials now age out only with
+    the window, never because something else succeeded.
+    """
     agent_id = "test_agent"
     circuit_breaker.record_denial(agent_id)
     circuit_breaker.record_denial(agent_id)
 
-    circuit_breaker.record_success(agent_id)  # reset
+    circuit_breaker.record_success(agent_id)
 
     circuit_breaker.record_denial(agent_id)
-    circuit_breaker.record_denial(agent_id)
-    assert kill_switch.is_active() is False  # Would be 4 if not reset
+    assert circuit_breaker.is_quarantined(agent_id) is True
+    assert kill_switch.is_active() is False
 
 
 def test_gateway_blocks_when_kill_switch_active(kill_switch):
