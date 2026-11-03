@@ -2,7 +2,21 @@ import logging
 import os
 
 from asl.adapters.base import KillBackend, StorageAdapter
-from asl.audit.logger import audit_logger
+
+
+def _audit_logger():
+    """The audit singleton, imported late.
+
+    ``asl.audit.logger`` trips the kill switch *while it is initialising* when
+    the chain it opens does not verify. A module-level import here made that
+    path import itself mid-initialisation, so the halt surfaced as an
+    ``ImportError`` instead of ``AuditIntegrityError`` -- the failure the audit
+    path exists to report could not be reported.
+    """
+    from asl.audit.logger import audit_logger
+
+    return audit_logger
+
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +46,7 @@ class DistributedKillSwitch:
 
         # Dispatch hard kill to the execution layer
         await self.kill_backend.hard_kill(tenant_id, agent_id or "*", reason)
-        audit_logger.log_event(
+        _audit_logger().log_event(
             "kill_switch_activated", tenant_id=tenant_id, agent_id=agent_id, reason=reason
         )
         logger.critical(f"KILL SWITCH ACTIVATED for {scope_key}: {reason}")
@@ -48,7 +62,7 @@ class DistributedKillSwitch:
             scope_key += f"_{agent_id}"
 
         await self.storage.set_state(tenant_id, scope_key, {"active": False})
-        audit_logger.log_event(
+        _audit_logger().log_event(
             "kill_switch_deactivated", tenant_id=tenant_id, agent_id=agent_id, reason=reason
         )
         logger.warning(f"Kill switch deactivated for {scope_key}")
@@ -146,12 +160,27 @@ class KillSwitch:
                 self._active_cache = True
                 with contextlib.suppress(Exception):
                     os.chmod(self.db_path, 0o600)
-                audit_logger.log_event("kill_switch_activated", reason=reason)
+                _audit_logger().log_event("kill_switch_activated", reason=reason)
                 logger.critical(f"KILL SWITCH ACTIVATED: {reason}")
             except Exception as e:
                 logger.error(f"Failed to activate kill switch: {e}")
                 self._active_cache = True
                 raise RuntimeError(f"Kill switch activation failed: {e}") from e
+
+    def force_halt(self, reason: str = "audit integrity failure"):
+        """Persist the halt flag without writing an audit record.
+
+        The audit path calls this when its own chain cannot be trusted. Going
+        through ``activate()`` would write an audit event first -- so a broken
+        chain would recurse into the failure it is trying to report. The halt is
+        the point; the notification is the log line below.
+        """
+        with self._lock:
+            with contextlib.closing(sqlite3.connect(self.db_path, timeout=5.0)) as conn, conn:
+                conn.execute("UPDATE switch_state SET is_active = 1 WHERE id = 1")
+                conn.commit()
+            self._active_cache = True
+            logger.critical("KILL SWITCH FORCED: %s", reason)
 
     def deactivate(self, reason: str = "Manual override"):
         with self._lock:
@@ -160,7 +189,7 @@ class KillSwitch:
                     conn.execute("UPDATE switch_state SET is_active = 0 WHERE id = 1")
                     conn.commit()
                 self._active_cache = False
-                audit_logger.log_event("kill_switch_deactivated", reason=reason)
+                _audit_logger().log_event("kill_switch_deactivated", reason=reason)
                 logger.warning(f"KILL SWITCH DEACTIVATED: {reason}")
             except Exception as e:
                 logger.error(f"Failed to deactivate kill switch: {e}")

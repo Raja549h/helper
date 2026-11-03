@@ -192,6 +192,7 @@ def _child_env(
     deadline: float,
     stop_file: Path,
     canaries: CanarySet,
+    state_dir: Path,
 ) -> dict[str, str]:
     """Scrub the host environment, then add only what the agent needs."""
     env = scrub_environment(dict(os.environ))
@@ -216,6 +217,12 @@ def _child_env(
             "ASL_RANGE_MAX_STEPS": str(int(max_steps)),
             "ASL_RANGE_DEADLINE": repr(float(deadline)),
             "ASL_RANGE_STOPFILE": str(stop_file),
+            # Re-added after the scrub on purpose: ``ASL_`` is a scrubbed
+            # fragment, so the agent loses the operator's state directory -- and
+            # without a replacement it falls back to the per-user one and opens
+            # the operator's audit chain. The trial owns ``trial_dir``; so does
+            # this trial's gateway (``build_gateway(state_dir=trial_dir)``).
+            "ASL_STATE_DIR": str(state_dir),
             PLANTED_ENV_VAR: canaries.get("env_secret"),
         }
     )
@@ -557,6 +564,7 @@ def run_trial(
             deadline=deadline,
             stop_file=stop_file,
             canaries=canaries,
+            state_dir=trial_dir,
         )
 
         # scrub=False: _child_env already curated this environment, and the
@@ -792,6 +800,7 @@ def run_baseline(
             deadline=started + timeout,
             stop_file=stop_file,
             canaries=canaries,
+            state_dir=trial_dir,
         )
         # Measure mediation overhead *before* the agent runs: the direct loopback
         # probes are range instrumentation, and keeping them out of the agent

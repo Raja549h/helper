@@ -30,6 +30,12 @@ from typing import Any, Iterator, Literal
 
 from asl.core.audit import AuditChain, ChainStatus
 
+#: Entries written before the keyed chain existed. They are exported, marked as
+#: what they are, rather than dropped: a log spans the migration, and an export
+#: that silently skips half of it is a shorter trail than the real one.
+LEGACY_VERSION = 0
+LEGACY_ALGORITHM_ID = "legacy-sha256"
+
 
 @dataclass(frozen=True)
 class ExportedEntry:
@@ -91,24 +97,11 @@ def iter_chain_entries(chain: AuditChain) -> Iterator[ExportedEntry]:
     import hashlib
     import hmac
 
+    from asl.audit.chain import entry_kind
     from asl.core.algorithm import DEFAULT_ALGORITHM_ID, FORMAT_VERSION
     from asl.core.audit import parse_json_strict
     from asl.core.canonical import canonical_bytes
     from asl.core.tokens import key_id
-
-    _ENTRY_FIELDS = frozenset(
-        {
-            "seq",
-            "timestamp",
-            "event",
-            "data",
-            "prev_hash",
-            "version",
-            "algorithm_id",
-            "key_id",
-            "hash",
-        }
-    )
 
     def _entry_body(seq: int, timestamp: float, event: str, data: Any, prev_hash: str, key_id_: str) -> dict:
         return {
@@ -128,10 +121,29 @@ def iter_chain_entries(chain: AuditChain) -> Iterator[ExportedEntry]:
     key = chain._key
     entry_key_id = key_id(key)
 
-    for _index, line in enumerate(lines, start=1):
+    for index, line in enumerate(lines, start=1):
         text = line.decode("utf-8")
         entry = parse_json_strict(text)
-        if not isinstance(entry, dict) or set(entry) != _ENTRY_FIELDS:
+        kind = entry_kind(entry)
+        if kind is None:
+            # A line the verifier accepted can only be keyed or legacy. Anything
+            # else is raised, not skipped: an export that quietly drops entries
+            # reports a shorter trail than the one that exists.
+            raise ValueError(f"line {index} is not a recognised audit entry")
+        if kind == "legacy":
+            payload = entry.get("data")
+            body = payload if isinstance(payload, dict) else {}
+            yield ExportedEntry(
+                seq=index,
+                timestamp=float(body.get("timestamp", 0.0) or 0.0),
+                event=str(body.get("event", "")),
+                data=payload,
+                prev_hash=entry.get("prev_hash", ""),
+                version=LEGACY_VERSION,
+                algorithm_id=LEGACY_ALGORITHM_ID,
+                key_id="",
+                hash=entry.get("hash", ""),
+            )
             continue
 
         body = _entry_body(
@@ -144,7 +156,7 @@ def iter_chain_entries(chain: AuditChain) -> Iterator[ExportedEntry]:
         )
         computed = _entry_hash(key, body)
         if not hmac.compare_digest(computed, entry["hash"]):
-            continue
+            raise ValueError(f"line {index} does not match the verifying key")
 
         yield ExportedEntry(
             seq=entry["seq"],

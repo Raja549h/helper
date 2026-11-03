@@ -11,6 +11,9 @@ Hardened (Group 2, item 2.6):
 * The accept loop has a socket timeout, so stop() returns instead of leaving a
   thread parked in accept() holding the port.
 * Nothing on this path prints; findings go to the logger.
+* A listener that dies says so: the exception is recorded on ``fault`` and
+  ``is_running`` goes False, instead of dying quietly on a daemon thread while
+  the operator is told the host is watched.
 """
 
 import logging
@@ -61,6 +64,8 @@ class HostDecoy:
         self._probes: OrderedDict[str, deque[float]] = OrderedDict()
         self._quarantined: set[str] = set()
         self._lock = threading.Lock()
+        #: Why the listener stopped, or ``None`` while it is working.
+        self.fault: str | None = None
 
     # -- lifecycle -----------------------------------------------------------
 
@@ -72,6 +77,7 @@ class HostDecoy:
         not exist.
         """
         self._running = True
+        self.fault = None
         try:
             for port in self.decoy_ports:
                 sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -140,6 +146,11 @@ class HostDecoy:
             self._prune_locked(history)
             return len(history)
 
+    def source_count(self) -> int:
+        """How many distinct sources are currently being tracked."""
+        with self._lock:
+            return len(self._probes)
+
     # -- detection -----------------------------------------------------------
 
     def _listen(self, sock: socket.socket) -> None:
@@ -153,13 +164,30 @@ class HostDecoy:
                 except OSError:
                     break  # stop() closed the listener
                 try:
-                    self._note_probe(addr[0] if addr else "unknown")
+                    # A kill-switch failure propagates out of note_probe(); it is
+                    # recorded below rather than dying on a background thread.
+                    self.note_probe(addr[0] if addr else "unknown")
                 finally:
                     conn.close()
+        except Exception as exc:
+            self._record_fault(type(exc).__name__)
         finally:
             sock.close()
 
-    def _note_probe(self, source: str) -> None:
+    def _record_fault(self, detail: str) -> None:
+        """Stop claiming to watch the host. Only ``start()`` sets this back."""
+        self._running = False
+        self.fault = detail
+        logger.critical("Host decoy listener stopped working: %s", detail)
+
+    def note_probe(self, source: str) -> None:
+        """Record one connection from *source*.
+
+        Public, and it does not swallow: a kill switch that cannot be reached
+        raises to its caller. On the accept loop that failure is recorded as
+        :attr:`fault`, because a decoy that quietly stopped detecting is worse
+        than no decoy at all -- the operator is reading "watched".
+        """
         now = self._clock()
         with self._lock:
             if source in self._quarantined:

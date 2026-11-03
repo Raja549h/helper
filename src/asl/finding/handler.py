@@ -180,9 +180,13 @@ class FindingHandler:
     # -- audit -------------------------------------------------------------
 
     def _emit(self, event: str, **data) -> None:
+        """Record the finding. A finding with no record did not happen.
+
+        This used to swallow every exception from the sink. The handler is the
+        seam between "an agent found a vulnerability" and "the operator knows",
+        so a dead audit sink has to surface: the caller's action is refused
+        rather than contained silently.
+        """
         if self.audit is None:
             return
-        try:
-            self.audit({"event": event, **data})
-        except Exception:  # noqa: S110 - the audit sink must never block a finding  # nosec: B110
-            pass
+        self.audit({"event": event, **data})

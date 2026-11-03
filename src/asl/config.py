@@ -59,7 +59,7 @@ class ASLConfig(BaseSettings):
     docker_cpu_limit: float = 0.5
 
     # Privacy
-    store_raw_data: bool = True
+    store_raw_data: bool = False
     retention_days: int = 0
     docker_timeout_seconds: int = 30
 

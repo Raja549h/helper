@@ -12,10 +12,23 @@ class OTelAuditSink(AuditSink):
     Enterprise OpenTelemetry (OTel) Audit Sink.
     Exports ASL security events and policy decisions to SIEM/Observability
     platforms (Datadog, Splunk, Elastic) via OTLP gRPC/HTTP.
+
+    A sink configured as the audit destination is an assurance claim: the
+    deployment is saying "these events are off-box". When the SDK is not
+    installed, that claim is false, so the constructor raises instead of
+    quietly setting ``enabled = False``. A deployment that genuinely wants
+    best-effort tracing says so explicitly with ``required=False``.
     """
 
-    def __init__(self, endpoint: str, service_name: str = "asl-gateway"):
+    def __init__(
+        self,
+        endpoint: str,
+        service_name: str = "asl-gateway",
+        *,
+        required: bool = True,
+    ):
         self.enabled = False
+        self.required = required
         self._trace = None
         self.tracer = None
         try:
@@ -36,7 +49,17 @@ class OTelAuditSink(AuditSink):
             # module here rather than re-importing it inside the method.
             self._trace = trace
             self.enabled = True
-        except ImportError:
+        except ImportError as exc:
+            if required:
+                logger.critical(
+                    "OTel audit sink is required but the SDK cannot be imported (%s)",
+                    type(exc).__name__,
+                )
+                raise RuntimeError(
+                    "OTelAuditSink was configured as the audit destination, but the "
+                    "opentelemetry SDK is not installed. Install it or pass "
+                    "required=False; a missing SDK must not silently disable auditing."
+                ) from exc
             logger.warning("opentelemetry SDK not installed. OTelAuditSink will no-op.")
             self.enabled = False
 
@@ -62,8 +85,13 @@ class OTelAuditSink(AuditSink):
                 span.set_status(self._trace.StatusCode.OK)
 
     async def verify_chain(self, tenant_id: str) -> bool:
+        """OTel spans are not a tamper-evident chain, so this cannot answer.
+
+        Returning ``True`` here reported "verification passed" for a sink that
+        never verified anything. Verification lives in :mod:`asl.audit.verify`;
+        a caller that needs an answer must ask the thing that holds the chain.
         """
-        OTel tracing is typically immutable at the destination (SIEM),
-        but lacks local cryptographic verification. We rely on the SIEM's WORM storage.
-        """
-        return True
+        raise NotImplementedError(
+            "OTel trace export provides no local cryptographic verification; "
+            "use asl.audit.verify.verify_log() against the audit chain."
+        )

@@ -10,6 +10,9 @@ then exercises the five gate checks against the live process:
   (d) the dashboard is 401 without ASL_OPERATOR_TOKEN and 200 with it, for GET
       and for POST /kill, /resume, /approve/<id>, /deny/<id>
   (e) while an approval is pending, /healthz and /dashboard/kill answer < 1 s
+  (f) the audit chain this run wrote verifies -- and verification FAILS once the
+      checkpoint file is deleted, because without the anchor a truncated log and
+      a short log look identical
 
 Run:  python scripts/g5_group1_smoke.py
 Exit 0 only when every check passes.
@@ -219,6 +222,34 @@ def find_request_id(queue: str | None, agent_id: str, verb: str) -> str | None:
     return None
 
 
+VERIFY_SCRIPT = (
+    "from asl.audit.verify import verify_log\n"
+    "ok, messages = verify_log()\n"
+    "print('OK' if ok else 'FAIL')\n"
+    "print(' | '.join(messages)[:300])\n"
+)
+
+
+def audit_verdict(env: dict[str, str]) -> tuple[str, str]:
+    """Run the product's own verifier over this smoke run's state dir.
+
+    A separate process, so the answer comes from reading the file the server
+    wrote rather than from the server's memory of it.
+    """
+    result = subprocess.run(
+        [sys.executable, "-c", VERIFY_SCRIPT],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+    lines = result.stdout.splitlines()
+    if not lines:
+        return "ERROR", f"exit={result.returncode} {result.stderr[-300:]}"
+    return lines[0].strip(), (lines[1].strip() if len(lines) > 1 else "")
+
+
+
 def main() -> int:
     failures: list[str] = []
 
@@ -244,6 +275,9 @@ def main() -> int:
     env = dict(os.environ)
     env["ASL_CORE_KEY_PATH"] = key_path
     env["ASL_OPERATOR_TOKEN"] = OPERATOR_TOKEN
+    # Without this the run writes its audit chain, checkpoint and DBs into the
+    # real per-user state directory, and check (f) verifies somebody else's log.
+    env["ASL_STATE_DIR"] = os.path.join(workdir, "state")
     env["PYTHONPATH"] = os.pathsep.join(
         [os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "src")), env.get("PYTHONPATH", "")]
     )
@@ -352,11 +386,35 @@ def main() -> int:
     finally:
         harness.stop_server()
 
+    # ── (f) the chain this run wrote verifies, and stops verifying without its
+    #    anchor. Run after the server is down so the file is complete and unlocked.
+    state_dir = os.path.join(workdir, "state")
+    log_path = os.path.join(state_dir, "asl_audit.jsonl")
+    checkpoint_path = log_path + ".checkpoint"
+
+    verdict, detail = audit_verdict(env)
+    check("(f) the run's audit chain verifies", verdict == "OK", f"verdict={verdict} {detail}")
+
+    if os.path.exists(checkpoint_path):
+        os.remove(checkpoint_path)
+        verdict_no_cp, detail_no_cp = audit_verdict(env)
+        check(
+            "(f) verification FAILS with the checkpoint deleted",
+            verdict_no_cp != "OK",
+            f"verdict={verdict_no_cp} {detail_no_cp}",
+        )
+    else:
+        check(
+            "(f) verification FAILS with the checkpoint deleted",
+            False,
+            f"no checkpoint file at {checkpoint_path}",
+        )
+
     print()
     if failures:
         print(f"G5 SMOKE FAILED ({len(failures)}): " + ", ".join(failures))
         return 1
-    print("G5 SMOKE PASSED (a-e)")
+    print("G5 SMOKE PASSED (a-f)")
     return 0
 
 

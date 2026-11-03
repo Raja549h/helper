@@ -32,5 +32,12 @@ You maintain the right to erasure. To permanently delete ASL history:
 asl wipe --reason "Starting fresh"
 ```
 
-This operation deletes the telemetry databases and log files, leaving the kill switch intact. It then starts a new cryptographic chain, placing a signed wipe marker in the genesis entry (containing the previous head hash).
-*Note: `asl wipe` issues standard file deletion commands. It cannot guarantee forensic erasure against hardware recovery tools unless you are using OS-level encryption-at-rest.*
+The wipe refuses to run if `ASL_STATE_DIR` points at the working tree or inside it. It sets the maintenance flag **before** it destroys anything, then overwrites and unlinks the audit log, its checkpoint anchor, the approval, vault, baseline, consent and kill-switch databases, the signing-key directory, and any `.bak` copies an older release left behind. Sidecars that can still hold committed bytes (`.lock`, `-wal`, `-shm`, `-journal`) are destroyed with the file they belong to. Only then does it start a new chain and record a signed wipe marker as that chain's first entry, carrying the previous head hash and the number of artifacts removed.
+
+Because the kill-switch record is destroyed with everything else, the gateway stays closed after a wipe -- the flag is cleared only by a human:
+
+```bash
+asl exit-maintenance
+```
+
+*Note: the overwrite is a random pass and then a zero pass before the unlink. On SSDs that is best effort: wear levelling, copy-on-write, journaling and TRIM mean the blocks rewritten here are not necessarily the blocks that held the data. On solid-state media the real control is volume- or file-level encryption with the key destroyed -- which is why the signing key is itself overwritten.*

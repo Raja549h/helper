@@ -1,24 +1,49 @@
-import hashlib
-import json
+"""The enforcement-side audit logger: one writer, the core chain.
+
+This module used to be a second implementation of the tamper-evident log --
+unkeyed SHA-256, no fsync, no cross-process lock, its own checkpoint encoding,
+and ``except Exception`` around the write. The product therefore had two
+notions of "this action is recorded", and the weaker one was the one the gateway
+and the approval queue used.
+
+It is now a thin adapter over :class:`asl.core.audit.AuditChain` (through
+:mod:`asl.audit.chain`, which keeps the readable payload shape and can still
+read logs written before the migration). Two rules define the behaviour:
+
+* **A write failure is a denial**, not a log line. ``log_event`` raises
+  :class:`~asl.audit.chain.AuditFailureError`; the gateway's generic error
+  handler turns that into a refused call. An action with no record did not happen.
+* **An integrity failure halts.** A corrupt tail, a broken chain or a checkpoint
+  that does not match is ``AuditIntegrityError`` plus the kill switch. The chain
+  is never restarted at genesis, because that is exactly how tampering vanishes.
+"""
+
 import logging
 import os
 import time
 from pathlib import Path
 
+from asl.audit.chain import (
+    AuditFailureError,
+    redact_tree,
+    trip_kill_switch,
+)
+from asl.audit.chain import open_payload_chain
 from asl.config import get_config
+from asl.core.audit import AuditError, ChainIntegrityError, CheckpointError
+from asl.exceptions import AuditIntegrityError
+from asl.secure_fs import file_lock
 from asl.state import get_hmac_key
 
 logger = logging.getLogger(__name__)
 
+LOCK_STALL_SECONDS = 10.0
+
 
 class AuditLogger:
-    """
-    Implements a Tamper-Evident Hash-Chained Log.
-    Appends events as JSON Lines. Each entry contains a 'hash' field
-    which is SHA-256(entry_data_json + prev_hash).
-    """
+    """Appends keyed, fsynced, hash-chained events to the audit log."""
 
-    def __init__(self, log_path: str = None):
+    def __init__(self, log_path: str | None = None, key: bytes | None = None):
         config = get_config()
         if not log_path:
             self.log_path = Path(
@@ -28,72 +53,86 @@ class AuditLogger:
             self.log_path = Path(log_path)
 
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
-        self._entry_count = 0
-        self._last_hash = self._get_last_hash()
+        # The audit HMAC key comes from the active SecretsBackend, which today is
+        # the development file backend (adapters/secrets/dev_local.py). It is not
+        # an OS keyring; enterprise deployments replace the backend.
+        self.hmac_key = bytes(key) if key is not None else get_hmac_key()
+        self._chain = open_payload_chain(self.log_path, self.hmac_key)
 
-        # Load HMAC key from OS credential store (keyring) via state module
-        self.hmac_key = get_hmac_key()
+    # -- chain view ----------------------------------------------------------
+
+    @property
+    def chain(self):
+        return self._chain
+
+    @property
+    def count(self) -> int:
+        return self._chain.count
+
+    @property
+    def head_hash(self) -> str:
+        return self._chain.head_hash
+
+    @property
+    def checkpoint_path(self) -> Path:
+        """Where this log's signed checkpoint lives, straight from the chain.
+
+        Duplicating the ``<log>.checkpoint`` formula here is how the wipe ended
+        up deleting ``<state>/.checkpoint`` -- a file nothing ever wrote.
+        """
+        return Path(self._chain.checkpoint_path)
+
+    @property
+    def current_hash(self) -> str:
+        return self._chain.head_hash
 
     def _get_last_hash(self) -> str:
-        """Reads the last line of the file to get the previous hash."""
-        if not self.log_path.exists() or self.log_path.stat().st_size == 0:
-            return "0" * 64  # Genesis hash
+        """Head hash, kept for the readers written before the migration."""
+        return self._chain.head_hash
 
+    def verify(self):
+        return self._chain.verify()
+
+    # -- the write path ------------------------------------------------------
+
+    def _prepare(self, kwargs: dict) -> dict:
+        if not get_config().store_raw_data:
+            return {name: redact_tree(value, parent_key=name) for name, value in kwargs.items()}
+        return dict(kwargs)
+
+    def log_event(self, event_name: str, **kwargs) -> dict:
+        """Append one event. Raises :class:`AuditFailureError` if it is not durable."""
+        payload = {
+            "timestamp": time.time(),
+            "event": event_name,
+            "details": self._prepare(kwargs),
+        }
         try:
-            with open(self.log_path, encoding="utf-8") as f:
-                lines = f.readlines()
-                self._entry_count = len(lines)
-                if lines:
-                    last_entry = json.loads(lines[-1])
-                    return last_entry.get("hash", "0" * 64)
-        except Exception:  # noqa: S110 - intentional defensive exception swallowing; audit sink must never turn denial into allow  # nosec: B110
-            pass
-        return "0" * 64
+            with file_lock(self.log_path, timeout=LOCK_STALL_SECONDS):
+                # Whoever held the lock last may have written since we looked:
+                # chain from the head that is on disk, not from our memory of it.
+                self._chain.resync()
+                entry = self._chain.append_payload(event_name, payload)
+        except (ChainIntegrityError, CheckpointError, AuditError) as exc:
+            logger.critical("Audit write refused for %s: %s", event_name, type(exc).__name__)
+            trip_kill_switch("audit chain integrity failure")
+            raise AuditIntegrityError(
+                f"Audit record for '{event_name}' could not be written safely."
+            ) from exc
+        except AuditFailureError:
+            raise
+        except OSError as exc:
+            logger.critical(
+                "Audit write failed for %s (%s); the action is denied",
+                event_name,
+                type(exc).__name__,
+            )
+            raise AuditFailureError(
+                f"Audit record for '{event_name}' could not be written; action denied."
+            ) from exc
 
-    def log_event(self, event_name: str, **kwargs):
-        """
-        Atomically appends a hash-chained event to the log.
-        """
-        from asl.config import get_config
-
-        config = get_config()
-
-        # Redact raw data if privacy setting is enforced
-        if not config.store_raw_data:
-            if "arguments" in kwargs:
-                kwargs["arguments"] = "[REDACTED_BY_POLICY]"
-            if "output" in kwargs:
-                kwargs["output"] = "[REDACTED_BY_POLICY]"
-            if "raw_output" in kwargs:
-                kwargs["raw_output"] = "[REDACTED_BY_POLICY]"
-
-        entry_data = {"timestamp": time.time(), "event": event_name, "details": kwargs}
-
-        entry_json = json.dumps(entry_data, sort_keys=True)
-
-        # Calculate new hash
-        new_hash = hashlib.sha256(f"{entry_json}{self._last_hash}".encode()).hexdigest()
-
-        full_entry = {"prev_hash": self._last_hash, "data": entry_data, "hash": new_hash}
-
-        try:
-            with open(self.log_path, "a", encoding="utf-8") as f:
-                f.write(json.dumps(full_entry, sort_keys=True) + "\n")
-            self._last_hash = new_hash
-            self._entry_count += 1
-
-            # Write checkpoint (count + hash + hmac) to prevent truncation rollback
-            chk_path = str(self.log_path) + ".checkpoint"
-            chk_data = f"{self._entry_count}:{new_hash}"
-            import hmac
-
-            chk_hmac = hmac.new(self.hmac_key, chk_data.encode(), hashlib.sha256).hexdigest()
-            with open(chk_path, "w", encoding="utf-8") as f:
-                f.write(f"{chk_data}:{chk_hmac}")
-
-            logger.debug(f"AUDIT: {event_name} - {kwargs}")
-        except Exception as e:
-            logger.error(f"CRITICAL: Failed to write to audit log: {e}")
+        logger.debug("AUDIT: %s", event_name)
+        return entry
 
 
 audit_logger = AuditLogger()

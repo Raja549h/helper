@@ -150,7 +150,15 @@ def resume():
     default=None,
     help="Verify the local checkpoint against an off-box witness (user@host:/path).",
 )
-def verify(witness_hash, witness_remote):
+@click.option(
+    "--allow-missing-checkpoint",
+    "allow_missing_checkpoint",
+    is_flag=True,
+    default=False,
+    help="Verify the chain even when no checkpoint anchor exists. Off by default: "
+    "without the signed (count, head) anchor, a truncated log cannot be detected.",
+)
+def verify(witness_hash, witness_remote, allow_missing_checkpoint):
     """Verify log integrity: locally, against a recorded hash, or against an off-box witness.
 
     This command used to be registered twice, and Click kept the last
@@ -176,7 +184,9 @@ def verify(witness_hash, witness_remote):
 
     from asl.audit.verify import verify_log
 
-    is_valid, messages = verify_log(witness_hash=witness_hash)
+    is_valid, messages = verify_log(
+        witness_hash=witness_hash, allow_missing_checkpoint=allow_missing_checkpoint
+    )
     if is_valid:
         click.secho(messages[0], fg="green")
     else:
@@ -825,6 +835,25 @@ def wipe(reason):
 
     perform_wipe(reason)
     click.echo("System state wiped. New audit chain started.")
+
+
+@main.command(name="exit-maintenance")
+def exit_maintenance_cmd():
+    """Clear the maintenance flag a wipe leaves behind.
+
+    A wipe puts the gateway in maintenance mode and nothing else cleared it, so
+    one command could shut the product down permanently. This is the human-side
+    counterpart: a no-op if the flag is not set.
+    """
+    from asl.audit.logger import audit_logger
+    from asl.privacy.wipe import exit_maintenance
+
+    cleared = exit_maintenance()
+    if cleared:
+        audit_logger.log_event("maintenance_exited", status="cleared")
+        click.echo("Maintenance mode ended. The gateway accepts calls again.")
+    else:
+        click.echo("Maintenance mode was not set.")
 
 
 @main.command()

@@ -112,23 +112,50 @@ def test_redaction_canary():
 
 
 def test_wipe(tmp_path, monkeypatch):
+    """R5 note: this test used to assert ``asl_audit.jsonl.bak`` *exists*.
+
+    That expectation encoded the defect itself -- the wipe renamed the raw audit
+    log instead of destroying it, so the data it promised to delete stayed on
+    disk. The assertion is replaced with the corrected one (destroyed, not
+    rotated); nothing was removed or weakened.
+    """
+    import asl.audit.logger as audit_module
+    from asl.config import get_config
     from asl.privacy.export import perform_wipe
-    from asl.state import get_state_dir
 
-    state_dir = get_state_dir()
+    monkeypatch.setenv("ASL_STATE_DIR", str(tmp_path))
+    config = get_config()
+    monkeypatch.setattr(config, "audit_log_path", tmp_path / "asl_audit.jsonl", raising=False)
+    monkeypatch.setattr(config, "db_path", tmp_path / "asl.db", raising=False)
 
-    # Touch some state files
-    (state_dir / "asl.db").touch()
-    (state_dir / "asl_audit.jsonl").touch()
+    saved_logger = audit_module.audit_logger
+    try:
+        (tmp_path / "asl.db").touch()
+        (tmp_path / "asl_audit.jsonl").touch()
 
-    perform_wipe("User request")
+        perform_wipe("User request")
 
-    assert not (state_dir / "asl.db").exists()
-    assert (state_dir / "asl_audit.jsonl.bak").exists()
-    assert (state_dir / "asl_audit.jsonl").exists()  # New chain started
+        assert not (tmp_path / "asl.db").exists()
+        assert not (tmp_path / "asl_audit.jsonl.bak").exists(), "wipe destroys, it does not rotate"
+        assert not list(tmp_path.glob("*.bak"))
 
-    # Cleanup
-    (state_dir / ".maintenance").unlink(missing_ok=True)
+        lines = [
+            line
+            for line in (tmp_path / "asl_audit.jsonl")
+            .read_text(encoding="utf-8")
+            .splitlines()
+            if line.strip()
+        ]
+        assert len(lines) == 1, "the new chain must not carry the destroyed entries"
+        assert '"system_wipe"' in lines[0]
+        assert (tmp_path / ".maintenance").exists(), "a wipe must close the gateway"
+
+        from asl.privacy.wipe import exit_maintenance
+
+        assert exit_maintenance(tmp_path) is True
+        assert not (tmp_path / ".maintenance").exists()
+    finally:
+        audit_module.audit_logger = saved_logger
 
 
 def test_static_html_csp():

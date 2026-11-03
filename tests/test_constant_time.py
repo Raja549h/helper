@@ -64,24 +64,35 @@ LEAK_FLOOR = 3.0
 #: Modules that perform a secret comparison and must keep a constant-time
 #: primitive in place. This is a regression guard, not a proof: it fires when a
 #: module *stops* using ``compare_digest`` at all.
+#:
+#: Group 3 moved the audit digest comparisons out of ``asl.audit.verify`` and
+#: into ``asl.audit.chain``, which is where the chain is now walked for both
+#: readers. ``asl.audit.chain`` therefore joins the list -- the guard covers the
+#: comparison wherever it lives -- and ``asl.audit.verify`` moves to the
+#: delegation list below.
 HARDENED_MODULES = (
     "asl.core.tokens",
     "asl.core.audit",
     "asl.core.signals",
     "asl.core.heartbeat",
-    "asl.audit.verify",
+    "asl.audit.chain",
     "asl.audit.export",
     "asl.gateway.auth",
 )
 
 #: Modules that hold no secret comparison of their own: they authenticate by
-#: delegating to ``asl.core.tokens.TokenAuthority.verify``, which compares in
-#: constant time (see gateway/core.py ``_authenticate``). Demanding the literal
-#: ``compare_digest`` inside a delegating module encoded the defect -- an ad-hoc
-#: comparison in the gateway -- instead of the property being guarded: a
-#: constant-time primitive on the verification path. These modules are asserted
-#: to delegate instead, so silently dropping the call still fails this guard.
-DELEGATING_MODULES = frozenset({"asl.gateway.core"})
+#: delegating to a verifier that compares in constant time (gateway/core.py
+#: ``_authenticate`` calls ``token_authority.verify``; audit/verify.py delegates
+#: the whole chain walk to ``asl.audit.chain.verify_log_chain``). Demanding the
+#: literal ``compare_digest`` inside a delegating module encoded the defect -- an
+#: ad-hoc comparison in the gateway -- instead of the property being guarded: a
+#: constant-time primitive on the verification path. Each entry names the call it
+#: must still make, so silently dropping the delegation fails this guard, and the
+#: module may not grow a local comparison behind the delegation's back.
+DELEGATING_MODULES = {
+    "asl.gateway.core": "token_authority.verify(",
+    "asl.audit.verify": "verify_log_chain(",
+}
 
 
 def _warm_up(seconds: float = 0.05) -> None:
@@ -230,15 +241,15 @@ class TestHardenedCallSitesUseCompareDigest:
         tokens itself, or not comparing them at all -- either way this guard
         fires, so the delegation list cannot become a blind spot.
         """
-        for name in sorted(DELEGATING_MODULES):
+        for name, delegation_call in sorted(DELEGATING_MODULES.items()):
             module = importlib.import_module(name)
             source = inspect.getsource(module)
-            assert "token_authority.verify(" in source, (
-                f"{name} is listed as delegating its token check but no longer "
-                "calls token_authority.verify(); a constant-time comparison is "
+            assert delegation_call in source, (
+                f"{name} is listed as delegating its secret check but no longer "
+                f"calls {delegation_call}; a constant-time comparison is "
                 "no longer on this path"
             )
             assert "compare_digest" not in source, (
                 f"{name} both delegates and compares locally; move the check "
-                "into the token authority"
+                "into the verifier"
             )

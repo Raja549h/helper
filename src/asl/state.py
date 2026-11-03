@@ -38,21 +38,31 @@ def get_state_dir() -> Path:
 
 
 def get_hmac_key() -> bytes:
-    """
-    Retrieves the HMAC key via the active SecretsBackend.
-    Currently defaults to DevLocalSecretsBackend (file-based).
-    Enterprise configurations should override this to use Vault/KMS.
+    """The audit HMAC key, from the active :class:`SecretsBackend`.
+
+    Defaults to the development file backend (``adapters/secrets/dev_local.py``),
+    which is a private file, not an OS keyring. Enterprise configurations replace
+    the backend with a Vault/KMS implementation.
+
+    Read-and-mint happens under one cross-process lock. Without it, two services
+    starting together both find no key, both mint one, and the last writer wins:
+    the other keeps signing with a key that no longer exists anywhere, and its
+    records fail verification for everyone else.
     """
     from asl.adapters.secrets.dev_local import DevLocalSecretsBackend
+    from asl.secure_fs import file_lock
 
     backend = DevLocalSecretsBackend()
 
-    # We use a default 'global' tenant ID for the HMAC key in the current architecture.
-    stored = backend.get_secret_sync("global", "audit_hmac_key")
-    if stored:
-        return bytes.fromhex(stored)
+    # The 'global' tenant is the current architecture's single-tenant key scope.
+    with file_lock(backend.secrets_file):
+        stored = backend.get_secret_sync("global", "audit_hmac_key")
+        if stored:
+            key = bytes.fromhex(stored)
+            if len(key) < 32:
+                raise ValueError("stored audit HMAC key is shorter than 32 bytes")
+            return key
 
-    # Generate and store
-    key = os.urandom(32)
-    backend.set_secret_sync("global", "audit_hmac_key", key.hex())
-    return key
+        key = os.urandom(32)
+        backend.set_secret_sync("global", "audit_hmac_key", key.hex())
+        return key
