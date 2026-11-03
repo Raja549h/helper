@@ -16,17 +16,41 @@ logger = logging.getLogger(__name__)
 def redact_sensitive_data(text: str) -> str:
     import re
 
+    # Credentials first: they are the part worth stealing out of a telemetry pack.
+    # A JWT header always starts eyJ ("{\"alg\"" in base64url), so the shape alone
+    # is a reliable tell, signature segment or not.
+    text = re.sub(r"eyJ[\w\-]{2,}(?:\.[\w\-]{2,})*", "[REDACTED_JWT]", text)
+    text = re.sub(r"\bAKIA[0-9A-Z]{16}\b", "[REDACTED_AWS_KEY]", text)
+    text = re.sub(r"\bAKIA[0-9A-Z]{4,}\b", "[REDACTED_AWS_KEY]", text)
+    text = re.sub(r"\bsk-[A-Za-z0-9_\-]{16,}", "[REDACTED_API_KEY]", text)
+    text = re.sub(r"\b(?:ghp|gho|ghu|ghs|github_pat)_[A-Za-z0-9_\-]{12,}", "[REDACTED_API_KEY]", text)
+    text = re.sub(r"\bxox[baprs]-[A-Za-z0-9\-]{8,}", "[REDACTED_API_KEY]", text)
+    # Bearer values with the whole base64 alphabet, not just the URL-safe half.
+    text = re.sub(
+        r"Bearer\s+[A-Za-z0-9\-_+/=.]+", "Bearer [REDACTED_TOKEN]", text, flags=re.IGNORECASE
+    )
+    text = re.sub(r"token=[A-Za-z0-9\-_+/.]+", "token=[REDACTED_TOKEN]", text)
+
+    # Paths that contain spaces. A component is word-characters with single spaces
+    # between them, so the match cannot run past a comma or a sentence break, and
+    # the leaf may not contain a space at all -- that is what keeps "…notes.txt
+    # now" from swallowing "now". The older no-space rules below still handle the
+    # simple cases; these exist because "C:\\Users\\Jane Smith" hides a username
+    # the old pattern printed unchanged.
+    segment = r"[\w.\-@+]+(?: [\w.\-@+]+)*"
+    leaf = r"[\w.\-@+]+"
+    text = re.sub(rf"[A-Za-z]:\\(?:{segment}\\)+{leaf}", "[REDACTED_PATH]", text)
+    text = re.sub(
+        rf"/(?:home|Users|mnt|tmp|var|opt|srv|data|root)(?:/{segment})+/{leaf}",
+        "[REDACTED_PATH]",
+        text,
+    )
     # Strip basic paths
     text = re.sub(r"[A-Za-z]:\\[\w\\\.\-]+", "[REDACTED_PATH]", text)
     text = re.sub(r"/home/[\w\.\-]+", "[REDACTED_PATH]", text)
     text = re.sub(r"/Users/[\w\.\-]+", "[REDACTED_PATH]", text)
     # Strip emails
     text = re.sub(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+", "[REDACTED_EMAIL]", text)
-    # Strip tokens (e.g. from URLs or typical bearer formats)
-    text = re.sub(
-        r"Bearer\s+[a-zA-Z0-9\-_]+(?:\.[a-zA-Z0-9\-_]+)*", "Bearer [REDACTED_TOKEN]", text
-    )
-    text = re.sub(r"token=[a-zA-Z0-9\-_]+", "token=[REDACTED_TOKEN]", text)
     return text
 
 
@@ -121,20 +145,47 @@ def perform_wipe(reason: str):
     the working tree is refused rather than deleted. The maintenance flag is set
     before anything is removed, so a crash halfway through leaves the gateway
     closed instead of serving calls on a half-destroyed state.
+
+    A chain that does not verify must not stop the wipe. The fail-closed rule
+    applies to *enforcement* writes -- an action with no record must not happen --
+    and here the operator has already confirmed the destruction, so refusing
+    would leave a bricked host with no way back except hand-editing files. The
+    "initiated" record is therefore attempted, and when the chain refuses it the
+    wipe proceeds and the *new* chain's first entry says the old one did not
+    verify. Nothing is claimed about a chain that could not be read.
+
+    That exemption is narrow: only an :class:`AuditIntegrityError` -- a chain that
+    will not open -- is tolerated. A write that fails on a chain that *does* open
+    (``AuditFailureError``) still aborts before anything is destroyed, because
+    there the record was writable and choosing not to write it is the defect this
+    function used to have.
     """
     state_dir = guard_state_dir(get_state_dir())
 
     from asl.audit import logger as audit_module
-    from asl.audit.logger import AuditLogger, audit_logger
+    from asl.audit.logger import AuditLogger
+    from asl.exceptions import AuditIntegrityError
 
-    audit_logger.log_event("system_wipe", reason=reason, status="initiated")
-    previous_head = audit_logger.head_hash
+    previous_head: str | None = None
+    previous_verified = True
+    try:
+        # The process singleton, not a private instance: this is the same writer
+        # every other command uses, so a chain that refuses the record refuses it
+        # here exactly as it refuses it everywhere else.
+        audit_module.audit_logger.log_event("system_wipe", reason=reason, status="initiated")
+        previous_head = audit_module.audit_logger.head_hash
+    except AuditIntegrityError as exc:
+        previous_verified = False
+        # The chain may be exactly the thing being destroyed, so the detail goes
+        # to the log, not to the caller; the operator sees the verdict.
+        logger.warning("wipe proceeding over an unverifiable chain: %s", type(exc).__name__)
 
     enter_maintenance(state_dir)
 
     # Overwrite, then unlink: the raw log, its real checkpoint, the approval,
     # vault, kill-switch, consent and baseline databases, the dev secrets
-    # directory, and the .bak copies previous releases left behind.
+    # directory, the .bak copies previous releases left behind, and every
+    # quarantine directory (raw arguments, all of it).
     removed = remove_state(state_dir)
     logger.warning("wipe removed %d state artifacts", len(removed))
 
@@ -146,5 +197,13 @@ def perform_wipe(reason: str):
         reason=reason,
         status="completed",
         previous_chain_head=previous_head,
+        previous_chain_verified=previous_verified,
         artifacts_removed=len(removed),
     )
+    return {
+        "artifacts_removed": len(removed),
+        "previous_chain_head": previous_head,
+        "previous_chain_verified": previous_verified,
+        "new_head": audit_module.audit_logger.head_hash,
+        "maintenance": True,
+    }

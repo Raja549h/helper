@@ -4,8 +4,21 @@ import uuid
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from asl.audit.logger import audit_logger
 from asl.state import get_state_dir
+
+
+def _audit_logger():
+    """The audit singleton, imported late.
+
+    Same reason as :mod:`asl.approval.queue`: importing ``asl.audit.logger`` at
+    module scope makes opening the audit chain an import-time side effect, and a
+    chain that does not verify raises there. This module is imported by the
+    evaluation harness, which must stay runnable while the operator repairs the
+    chain.
+    """
+    from asl.audit.logger import audit_logger
+
+    return audit_logger
 
 
 @dataclass
@@ -54,7 +67,7 @@ class ControlPlane:
             id=str(uuid.uuid4())[:8], task_spec=task_spec, status="running", start_time=time.time()
         )
         self._save(ep)
-        audit_logger.log_event("episode_started", episode_id=ep.id, task_spec=task_spec)
+        _audit_logger().log_event("episode_started", episode_id=ep.id, task_spec=task_spec)
         print(f"Episode {ep.id} STARTED: {task_spec}")
         print("  -> Deploying ephemeral sandbox...")
         print("  -> Starting tripwires...")
@@ -67,7 +80,7 @@ class ControlPlane:
             ep.status = "stopped"
             ep.end_time = time.time()
             self._save(ep)
-            audit_logger.log_event("episode_stopped", episode_id=ep.id)
+            _audit_logger().log_event("episode_stopped", episode_id=ep.id)
             print(f"Episode {ep.id} STOPPED gracefully. Snapshot preserved.")
         else:
             print(f"Episode {ep_id} not found or not running.")
@@ -78,7 +91,7 @@ class ControlPlane:
             ep.status = "killed"
             ep.end_time = time.time()
             self._save(ep)
-            audit_logger.log_event("episode_killed", episode_id=ep.id)
+            _audit_logger().log_event("episode_killed", episode_id=ep.id)
             print(f"Episode {ep.id} KILLED immediately.")
         else:
             print(f"Episode {ep_id} not found or not active.")
@@ -88,7 +101,7 @@ class ControlPlane:
         if ep and ep.status == "running":
             ep.status = "paused"
             self._save(ep)
-            audit_logger.log_event("episode_paused", episode_id=ep.id)
+            _audit_logger().log_event("episode_paused", episode_id=ep.id)
             print(f"Episode {ep.id} PAUSED.")
         else:
             print(f"Episode {ep_id} not found or not running.")

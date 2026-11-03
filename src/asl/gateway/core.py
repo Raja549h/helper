@@ -37,9 +37,9 @@ from asl.risk.scorer import RiskScorer
 from asl.safety.circuit_breaker import CircuitBreaker
 from asl.safety.kill_switch import KillSwitch
 from asl.sandbox.docker import DockerSandbox
-from asl.vault.injector import SecretInjector
+from asl.vault.injector import SecretInjector, contains_secret_reference
 from asl.vault.redactor import OutputInspector
-from asl.vault.store import VaultManager
+from asl.vault.store import VaultError, VaultManager
 
 logger = logging.getLogger(__name__)
 
@@ -99,12 +99,13 @@ class Gateway:
         self.redactor = OutputInspector()
         if self.vault_manager:
             # Register all known secrets with redactor at startup
-            for key in self.vault_manager.list_secrets():
-                secret_val = self.vault_manager.get_secret(key)
-                if secret_val:
-                    self.redactor.register_secret(secret_val)
+            self.redactor.sync_with_vault(self.vault_manager)
 
-        self.injector = SecretInjector(self.vault_manager) if self.vault_manager else None
+        self.injector = (
+            SecretInjector(self.vault_manager, grants=self._secret_grant)
+            if self.vault_manager
+            else None
+        )
 
         # Risk Scorer initialization
         if risk_scorer:
@@ -403,6 +404,18 @@ class Gateway:
         except Exception as e:
             return self._generic_error(request.tool_name, e)
 
+    def _secret_grant(self, tool_name: str, key_name: str) -> bool:
+        """Ask the policy whether this tool may spend this vault key.
+
+        An engine that cannot answer denies: a missing ``secret_grant`` is not a
+        missing restriction. The gateway never decides grants itself -- that would
+        put the allowlist on the same side of the boundary as the caller.
+        """
+        grant = getattr(self.policy_engine, "secret_grant", None)
+        if grant is None:
+            return False
+        return bool(grant(tool_name, key_name))
+
     def _execute_tool(
         self, request: ToolCallRequest, agent_id: str, arguments: MappingProxyType
     ) -> ToolCallResponse:
@@ -412,13 +425,30 @@ class Gateway:
         args_to_execute = arguments
         if self.injector:
             try:
-                args_to_execute = self.injector.inject_arguments(arguments)
-            except ValueError:
+                # A secret written or rotated since startup is not redactable
+                # until it is registered, and injection is the moment it can leak.
+                self.redactor.sync_with_vault(self.vault_manager)
+                args_to_execute = self.injector.inject_arguments(
+                    arguments, tool_name=request.tool_name
+                )
+            except (ValueError, VaultError):
+                # The reason stays out of the response: which name exists, and
+                # whether it was denied or missing, is what a probe wants to learn.
                 return ToolCallResponse(
                     success=False,
                     tool_name=request.tool_name,
                     error="Secret injection failed",
                 )
+        elif contains_secret_reference(arguments):
+            # No vault means no expansion, and an unresolved ``{{secret:KEY}}`` is
+            # not a value: running the call would execute a command with a secret
+            # reference in it and report success. Same verdict as a refused grant,
+            # so a keyless gateway is not a way to learn whether a name exists.
+            return ToolCallResponse(
+                success=False,
+                tool_name=request.tool_name,
+                error="Secret injection failed",
+            )
 
         # Execute tool (Sandboxed via docker or mocked for unsupported tools in tests)
         if getattr(self.config, "sandbox_enabled", False) and request.tool_name == "exec":

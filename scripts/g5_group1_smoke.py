@@ -13,6 +13,11 @@ then exercises the five gate checks against the live process:
   (f) the audit chain this run wrote verifies -- and verification FAILS once the
       checkpoint file is deleted, because without the anchor a truncated log and
       a short log look identical
+  (g) the vault path is live end to end: a granted ``{{secret:KEY}}`` is injected,
+      the value is redacted again on the way out and never reaches the audit log,
+      a key that is not granted is refused with the same verdict as a key that
+      does not exist, and a gateway started with no vault key refuses a
+      placeholder instead of executing it
 
 Run:  python scripts/g5_group1_smoke.py
 Exit 0 only when every check passes.
@@ -20,6 +25,7 @@ Exit 0 only when every check passes.
 
 from __future__ import annotations
 
+import base64
 import http.cookiejar
 import json
 import os
@@ -38,6 +44,13 @@ OPERATOR_TOKEN = "smoke-operator-token"  # noqa: S105 - throwaway, test-only
 APPROVAL_TOOL = "smoke_needs_approval"
 FAKE_LABEL = "victim-agent"
 
+#: Test-only vault values for check (g). Throwaway, generated per run, never a
+#: real credential -- the point is the shape, not the secret.
+SECRET_TOOL = "smoke_secret_call"
+GRANTED_KEY = "smoke_granted"
+UNGRANTED_KEY = "smoke_ungranted"
+MISSING_KEY = "smoke_does_not_exist"
+
 POLICY_YAML = f"""
 version: "1.0"
 name: smoke
@@ -52,6 +65,15 @@ rules:
       tool: {APPROVAL_TOOL}
     action: require_approval
     reason: smoke test requires approval
+  - id: secret-tool
+    description: Runs freely, but only spends one key
+    match:
+      tool: {SECRET_TOOL}
+    action: allow
+# (g): running a tool and letting it spend a credential are separate grants.
+secret_access:
+  - tool: {SECRET_TOOL}
+    keys: ["{GRANTED_KEY}"]
 """
 
 
@@ -136,7 +158,7 @@ class Harness:
             headers["Origin"] = BASE
         return headers
 
-    def issue_token(self, agent_id: str, action: str) -> str:
+    def issue_token(self, agent_id: str, action: str, arguments: dict | None = None) -> str:
         result = subprocess.run(
             [
                 sys.executable,
@@ -146,6 +168,8 @@ class Harness:
                 agent_id,
                 "--action",
                 action,
+                "--arguments",
+                json.dumps(arguments or {}),
             ],
             cwd=self.workdir,
             env=self.env,
@@ -229,6 +253,85 @@ VERIFY_SCRIPT = (
     "print(' | '.join(messages)[:300])\n"
 )
 
+#: Seeds this run's throwaway vault (check (g)). Values come from the child's
+#: environment, never its command line; only the key *names* are arguments.
+VAULT_SEED_SCRIPT = """
+import os
+import sys
+
+from asl.vault.store import VaultManager
+
+vault = VaultManager(sys.argv[1], os.environ["ASL_VAULT_KEY"])
+vault.set_secret(sys.argv[2], os.environ["ASL_SMOKE_SECRET"])
+vault.set_secret(sys.argv[3], os.environ["ASL_SMOKE_SECRET_2"])
+print("seeded", len(vault.list_secrets()))
+"""
+
+
+def secret_call(harness: Harness, agent_id: str, key_name: str) -> tuple[int, str]:
+    """One token-bound call whose argument names a vault key."""
+    # Concatenated, not an f-string: ``{{`` is an escape for one brace inside an
+    # f-string, and a single-braced ``{secret:KEY}`` is not a placeholder -- the
+    # call runs untouched and every check below would pass on nothing.
+    arguments = {"note": "{{secret:" + key_name + "}}"}
+    token = harness.issue_token(agent_id, SECRET_TOOL, arguments)
+    return harness.mcp_call(SECRET_TOOL, headers={"X-ASL-Auth": token}, arguments=arguments)
+
+
+def gateway_payload(body: str) -> dict:
+    """The gateway's own ToolCallResponse as the live envelope carried it.
+
+    Parsing beats substring matching on the wire format: the inner JSON is
+    compact, so a ``\"success\": true`` with a space in it never appears.
+    """
+    try:
+        envelope = json.loads(body)
+    except ValueError:
+        return {}
+    text = envelope.get("result", {}).get("content", [{}])[0].get("text")
+    if text is None:
+        # A refusal leaves as JSON-RPC ``error.message`` instead.
+        text = envelope.get("error", {}).get("message")
+    if not isinstance(text, str):
+        return {}
+    try:
+        inner = json.loads(text)
+    except ValueError:
+        return {}
+    return inner if isinstance(inner, dict) else {}
+
+
+def leak_variants(value: str) -> dict[str, bytes]:
+    """The forms 4.2 says redaction must cover, as they would appear on disk."""
+    from urllib.parse import quote, quote_plus
+
+    raw = value.encode()
+    return {
+        "raw": raw,
+        "hex": raw.hex().encode(),
+        "base64": base64.b64encode(raw),
+        "base64-urlsafe": base64.urlsafe_b64encode(raw),
+        "base64-unpadded": base64.b64encode(raw).rstrip(b"="),
+        "url-encoded": quote(value, safe="").encode(),
+        "url-plus": quote_plus(value).encode(),
+    }
+
+
+def find_in_state_dir(state_dir: str, needles: dict[str, bytes]) -> list[str]:
+    """Which of ``needles`` appear, byte for byte, anywhere under ``state_dir``."""
+    hits: list[str] = []
+    for root, _dirs, files in os.walk(state_dir):
+        for name in files:
+            try:
+                with open(os.path.join(root, name), "rb") as fh:
+                    data = fh.read()
+            except OSError:
+                continue
+            for label, needle in needles.items():
+                if needle and needle in data:
+                    hits.append(f"{label} in {name}")
+    return hits
+
 
 def audit_verdict(env: dict[str, str]) -> tuple[str, str]:
     """Run the product's own verifier over this smoke run's state dir.
@@ -281,6 +384,25 @@ def main() -> int:
     env["PYTHONPATH"] = os.pathsep.join(
         [os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "src")), env.get("PYTHONPATH", "")]
     )
+
+    # (g) needs a vault the gateway can open. The key and the values are throwaway
+    # and passed through the child's environment, never on a command line.
+    smoke_secret = "smoke-" + os.urandom(9).hex() + "-Az/9+"
+    ungranted_secret = "smoke-ungranted-" + os.urandom(9).hex() + "_Bq+8"
+    env["ASL_VAULT_KEY"] = base64.b64encode(os.urandom(32)).decode("ascii")
+    env["ASL_SMOKE_SECRET"] = smoke_secret
+    env["ASL_SMOKE_SECRET_2"] = ungranted_secret
+    vault_db = os.path.join(env["ASL_STATE_DIR"], "vault.db")
+    seed = subprocess.run(
+        [sys.executable, "-c", VAULT_SEED_SCRIPT, vault_db, GRANTED_KEY, UNGRANTED_KEY],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    if seed.returncode != 0:
+        print(f"vault seeding failed: {seed.stderr[-400:]}")
+        return 2
 
     harness = Harness(workdir, env)
     print(f"G5 smoke: gateway on {BASE} (workdir {workdir})")
@@ -383,6 +505,40 @@ def main() -> int:
         check("(d) denied call is refused to the agent",
               "denied" in deny_box.get("text", "").lower(),
               f"box={str(deny_box)[:200]}")
+
+        # ── (g) the vault path, live ──
+        status, granted_body = secret_call(harness, "secret-agent", GRANTED_KEY)
+        granted = gateway_payload(granted_body)
+        check("(g) granted secret call is served",
+              status == 200 and granted.get("success") is True,
+              f"status={status} body={granted_body[:200]}")
+        check("(g) the placeholder was expanded (no literal reference ran)",
+              "{{secret:" not in granted_body, f"body={granted_body[:200]}")
+        check("(g) the spent secret is redacted from the result",
+              smoke_secret not in granted_body and "[REDACTED" in granted_body,
+              f"body={granted_body[:200]}")
+
+        status, ungranted_body = secret_call(harness, "probe-agent", UNGRANTED_KEY)
+        ungranted = gateway_payload(ungranted_body)
+        check("(g) a key the policy does not grant is refused",
+              status == 200 and ungranted.get("success") is False
+              and ungranted.get("error") == "Secret injection failed",
+              f"status={status} body={ungranted_body[:200]}")
+
+        status, missing_body = secret_call(harness, "probe-agent", MISSING_KEY)
+        missing = gateway_payload(missing_body)
+        check("(g) a key that does not exist is refused",
+              status == 200 and missing.get("error") == "Secret injection failed",
+              f"status={status} body={missing_body[:200]}")
+        check("(g) refused and missing are indistinguishable -- no vault enumeration",
+              ungranted_body == missing_body,
+              f"ungranted={ungranted_body[:160]} missing={missing_body[:160]}")
+        check("(g) neither refusal names the key",
+              UNGRANTED_KEY not in ungranted_body and MISSING_KEY not in missing_body,
+              f"ungranted={ungranted_body[:160]}")
+        check("(g) no refusal leaks a value",
+              ungranted_secret not in ungranted_body and smoke_secret not in missing_body,
+              "a vault value appeared in a refusal")
     finally:
         harness.stop_server()
 
@@ -410,11 +566,47 @@ def main() -> int:
             f"no checkpoint file at {checkpoint_path}",
         )
 
+    # ── (g, part 2) what a granted call spent must not be recoverable from disk,
+    #    and a gateway with no vault key must refuse a secret reference instead of
+    #    running with a literal placeholder in its arguments.
+    needles = {}
+    for label, blob in leak_variants(smoke_secret).items():
+        needles[f"granted:{label}"] = blob
+    for label, blob in leak_variants(ungranted_secret).items():
+        needles[f"ungranted:{label}"] = blob
+    hits = find_in_state_dir(state_dir, needles)
+    check(
+        "(g) no vault value in any encoding appears anywhere in the state dir",
+        not hits,
+        f"found {sorted(set(hits))[:6]}",
+    )
+
+    keyless_env = dict(env)
+    keyless_env.pop("ASL_VAULT_KEY", None)
+    keyless = Harness(workdir, keyless_env)
+    try:
+        keyless.start_server()
+        status, body = secret_call(keyless, "keyless-agent", GRANTED_KEY)
+        keyless_payload = gateway_payload(body)
+        check(
+            "(g) a gateway with no vault key refuses a secret reference",
+            status == 200 and keyless_payload.get("success") is False
+            and keyless_payload.get("error") == "Secret injection failed",
+            f"status={status} body={body[:200]}",
+        )
+        check(
+            "(g) the keyless call never reached the tool",
+            "{{secret:" not in body and "mock_success_result" not in body,
+            f"body={body[:200]}",
+        )
+    finally:
+        keyless.stop_server()
+
     print()
     if failures:
         print(f"G5 SMOKE FAILED ({len(failures)}): " + ", ".join(failures))
         return 1
-    print("G5 SMOKE PASSED (a-f)")
+    print("G5 SMOKE PASSED (a-g)")
     return 0
 
 

@@ -30,9 +30,12 @@ The timing tests carry ``slow`` and ``timing``; on a noisy shared runner they
 can be deselected with ``-m "not timing"`` without losing the static guard.
 """
 
+import ast
 import hmac
 import importlib
 import inspect
+import re
+import textwrap
 import time
 
 import pytest
@@ -253,3 +256,118 @@ class TestHardenedCallSitesUseCompareDigest:
                 f"{name} both delegates and compares locally; move the check "
                 "into the verifier"
             )
+
+
+class TestTheAuditChainMacsAreComparedInConstantTime:
+    """Step 0.5: the chain verifier's MAC comparisons, pinned site by site.
+
+    ``asl.audit.chain`` is in ``HARDENED_MODULES``, but that guard only proves
+    the string ``compare_digest`` appears somewhere in the file. The verifier
+    compares four MAC-shaped values, and a single ``entry["hash"] == wanted``
+    written beside three correct calls would still satisfy it. So this pin is
+    exhaustive in one direction (nothing MAC-shaped may be compared with an
+    operator that short-circuits) and positive in the other (the calls the
+    design makes must still be there).
+    """
+
+    MAC_SHAPED = re.compile(r"hash|digest|wanted|\bmac\b|key_id|prev", re.I)
+
+    def _short_circuit_comparisons(self, function) -> list[str]:
+        source = textwrap.dedent(inspect.getsource(function))
+        found: list[str] = []
+        for node in ast.walk(ast.parse(source)):
+            if not isinstance(node, ast.Compare):
+                continue
+            if not any(isinstance(op, (ast.Eq, ast.NotEq)) for op in node.ops):
+                continue
+            operands = [
+                ast.get_source_segment(source, child) or ""
+                for child in (node.left, *node.comparators)
+            ]
+            if any(self.MAC_SHAPED.search(text) for text in operands):
+                found.append(f"{function.__name__}: " + " vs ".join(operands))
+        return found
+
+    def test_no_mac_shaped_operand_uses_an_operator_that_leaks_by_position(self):
+        from asl.audit.chain import _parse_checkpoint, verify_log_chain
+
+        leaks = self._short_circuit_comparisons(verify_log_chain)
+        leaks += self._short_circuit_comparisons(_parse_checkpoint)
+        assert not leaks, (
+            "a MAC-shaped value is compared with ==/!=, which returns as soon as "
+            f"a byte differs and is a timing oracle: {leaks}"
+        )
+
+    def test_the_verifier_still_makes_every_constant_time_call(self):
+        """The site count: prev_hash, entry MAC, key id, checkpoint head, witness.
+
+        ``_parse_checkpoint`` adds the sixth: the legacy checkpoint MAC. The
+        numbers are the *current* count, so removing any one of these calls --
+        not just abandoning ``compare_digest`` wholesale -- trips this guard.
+        """
+        from asl.audit.chain import _parse_checkpoint, verify_log_chain
+
+        expected = {verify_log_chain: 5, _parse_checkpoint: 1}
+        for function, count in expected.items():
+            source = textwrap.dedent(inspect.getsource(function))
+            made = source.count("hmac.compare_digest(")
+            assert made >= count, (
+                f"{function.__name__} should make at least {count} constant-time "
+                f"MAC comparisons and makes {made}"
+            )
+
+    def test_one_changed_hex_char_anywhere_in_a_mac_fails(self, tmp_path):
+        """Behavioural half: a truncated comparison would pass one of these.
+
+        First, middle and last byte of the entry MAC are each flipped in a
+        one-entry log, so nothing else can explain the failure.
+        """
+        from asl.audit.chain import PayloadChain, verify_log_chain
+
+        key = bytes(range(1, 33))
+        log = tmp_path / "asl_audit.jsonl"
+        chain = PayloadChain(log, key)
+        entry = chain.append_payload(
+            "gate_call", {"timestamp": 1.0, "event": "gate_call", "details": {}}
+        )
+        mac = entry["hash"]
+        original = log.read_bytes()
+        try:
+            for position in (0, len(mac) // 2, len(mac) - 1):
+                flipped = "0" if mac[position] != "0" else "1"
+                tampered = mac[:position] + flipped + mac[position + 1 :]
+                log.write_bytes(original.replace(mac.encode(), tampered.encode()))
+                report = verify_log_chain(log, key, require_checkpoint=False)
+                assert not report.ok, (
+                    f"a MAC changed at position {position} verified: the "
+                    "comparison is truncated or absent"
+                )
+                assert any(
+                    "Hash mismatch" in error for error in report.errors
+                ), f"position {position} failed for the wrong reason: {report.errors}"
+        finally:
+            log.write_bytes(original)
+
+    def test_a_wrong_key_id_fails_the_chain(self, tmp_path):
+        from asl.audit.chain import PayloadChain, verify_log_chain
+
+        key = bytes(range(1, 33))
+        log = tmp_path / "asl_audit.jsonl"
+        chain = PayloadChain(log, key)
+        entry = chain.append_payload(
+            "gate_call", {"timestamp": 1.0, "event": "gate_call", "details": {}}
+        )
+        original = log.read_bytes()
+        try:
+            claimed = str(entry["key_id"])
+            forged = "0" * len(claimed) if claimed != "0" * len(claimed) else "1" * len(claimed)
+            field = b'"key_id":"' + claimed.encode() + b'"'
+            log.write_bytes(original.replace(field, b'"key_id":"' + forged.encode() + b'"', 1))
+            report = verify_log_chain(log, key, require_checkpoint=False)
+            assert not report.ok
+            assert any(
+                "key id does not match" in error for error in report.errors
+            ), report.errors
+        finally:
+            log.write_bytes(original)
+

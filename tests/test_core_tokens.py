@@ -826,6 +826,10 @@ def test_closing_a_never_connected_store_is_a_noop(tmp_path):
     store.close()  # must not raise (no connection was ever opened on this thread)
 
 
+@pytest.mark.real_state_dir(
+    reason="asserts the platform-default branch itself resolves to <base>/asl; "
+    "the path is only named, nothing under it is opened"
+)
 def test_state_dir_without_override_uses_the_platform_default(monkeypatch):
     """With no ASL_STATE_DIR the state dir still resolves (never Path(None))."""
     monkeypatch.delenv("ASL_STATE_DIR", raising=False)

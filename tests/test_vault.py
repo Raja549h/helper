@@ -34,8 +34,16 @@ def test_vault_requires_32_byte_key():
 
 
 def test_secret_injector(vault):
+    """R5 note: this fixture used to build the injector with no policy attached.
+
+    That expectation was the defect itself -- 4.2 makes expansion a per-tool,
+    per-key grant, so the test now names the grant it relies on. The assertions
+    about what gets expanded are unchanged.
+    """
     vault.set_secret("api_key", "sk-1234")
-    injector = SecretInjector(vault)
+    injector = SecretInjector(
+        vault, grants=lambda tool, key: (tool, key) in {("http", "api_key")}
+    )
 
     args = {
         "url": "https://api.example.com",
@@ -43,7 +51,7 @@ def test_secret_injector(vault):
         "tags": ["prod", "{{secret:api_key}}"],
     }
 
-    injected = injector.inject_arguments(args)
+    injected = injector.inject_arguments(args, tool_name="http")
     assert injected["headers"]["Authorization"] == "Bearer sk-1234"
     assert injected["tags"][1] == "sk-1234"
 

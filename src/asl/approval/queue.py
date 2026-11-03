@@ -7,7 +7,20 @@ import time
 import uuid
 
 from asl.approval.models import ApprovalStatus
-from asl.audit.logger import audit_logger
+
+
+def _audit_logger():
+    """The audit singleton, imported late (see ``asl.safety.kill_switch``).
+
+    ``asl.audit.logger`` builds its chain at import, and a chain that does not
+    verify raises there. The CLI imports this module to approve, deny and show
+    requests, so a module-level import made every ``asl`` command -- including
+    ``verify``, ``resume``, ``wipe`` and ``audit quarantine``, the ones the
+    operator needs *because* the chain is broken -- die before parsing arguments.
+    """
+    from asl.audit.logger import audit_logger
+
+    return audit_logger
 
 
 class QueueFullError(Exception):
@@ -63,7 +76,7 @@ class ApprovalManager:
                 (ApprovalStatus.EXPIRED.value, ApprovalStatus.PENDING.value),
             )
             if cursor.rowcount > 0:
-                audit_logger.log_event("queue_restart_expire", count=cursor.rowcount)
+                _audit_logger().log_event("queue_restart_expire", count=cursor.rowcount)
             return cursor.rowcount
 
     def _compute_hash(self, tool_name: str, arguments: dict, agent_id: str) -> str:
@@ -92,7 +105,7 @@ class ApprovalManager:
             )
             row = cursor.fetchone()
             if row:
-                audit_logger.log_event("approval_coalesced", hash=hash_binding, id=row[0])
+                _audit_logger().log_event("approval_coalesced", hash=hash_binding, id=row[0])
                 return row[0]
 
             # Enforce queue size
@@ -125,7 +138,7 @@ class ApprovalManager:
                 ),
             )
 
-            audit_logger.log_event("approval_requested", id=req_id, agent=agent_id, tool=tool_name)
+            _audit_logger().log_event("approval_requested", id=req_id, agent=agent_id, tool=tool_name)
             return req_id
 
     def _transition_status(
@@ -146,7 +159,7 @@ class ApprovalManager:
 
             success = cursor.rowcount > 0
             if success:
-                audit_logger.log_event(
+                _audit_logger().log_event(
                     "approval_transition", id=req_id, new_status=new_status.value, approver=approver
                 )
             return success
@@ -190,7 +203,7 @@ class ApprovalManager:
 
             actual_hash = row[0]
             if actual_hash != expected_hash:
-                audit_logger.log_event(
+                _audit_logger().log_event(
                     "approval_verification_failed",
                     id=req_id,
                     expected=expected_hash,
@@ -199,7 +212,7 @@ class ApprovalManager:
                 return False
 
             cursor.execute("UPDATE approval_queue SET status = 'CONSUMED' WHERE id = ?", (req_id,))
-            audit_logger.log_event("approval_consumed", id=req_id)
+            _audit_logger().log_event("approval_consumed", id=req_id)
             return True
 
     def list_pending(self) -> list[dict]:

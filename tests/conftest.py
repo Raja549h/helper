@@ -23,6 +23,25 @@ else:
 
 REAL_STATE_DIR = Path(base) / "asl"
 
+# Step 0.4: block *resolution* of the operator's own state directory, not just
+# writes into it. See tests/state_dir_guard.py for why the read is the danger.
+from tests.state_dir_guard import (  # noqa: E402  (needs REAL_STATE_DIR above)
+    install as install_state_dir_guard,
+    note_node as note_state_dir_node,
+    rebind as rebind_state_dir_guard,
+)
+
+install_state_dir_guard(REAL_STATE_DIR)
+
+
+def pytest_runtest_setup(item):
+    """Tell the state dir guard which node is executing, so it can name it."""
+    note_state_dir_node(item)
+
+
+def pytest_runtest_teardown(item, nextitem):
+    note_state_dir_node(None)
+
 
 def get_real_state_files():
     if not REAL_STATE_DIR.exists():
@@ -66,6 +85,9 @@ def cleanup_temp_state_dir():
 
 def pytest_collection_modifyitems(config, items):
     """Docker-backed tests are optional, but they skip visibly, never pass silently."""
+    # Every test module is now imported, so any that bound the unguarded state
+    # dir resolver at import time gets re-pointed at the guard (step 0.4).
+    rebind_state_dir_guard()
     docker_available = shutil.which("docker") is not None
     for item in items:
         if item.get_closest_marker("docker") and not docker_available:

@@ -510,8 +510,15 @@ def test_export_refuses_a_log_that_does_not_verify(temp_log):
 
 _CHILD = """
 import sys
+sys.stdout.write("import ")
 try:
-    import asl.audit.logger  # constructs the singleton from ASL_STATE_DIR
+    import asl.audit.logger  # must not construct anything
+except BaseException as exc:  # noqa: BLE001 - the child reports what it caught
+    sys.stdout.write(type(exc).__name__)
+    sys.exit(1)
+sys.stdout.write("ok use ")
+try:
+    asl.audit.logger.audit_logger  # constructs the singleton from ASL_STATE_DIR
 except BaseException as exc:  # noqa: BLE001 - the child reports what it caught
     sys.stdout.write(type(exc).__name__)
     sys.exit(1)
@@ -527,6 +534,11 @@ def test_integrity_failure_at_import_reports_the_right_error(tmp_path):
     into a half-initialised module and surfaced ``ImportError`` instead of
     ``AuditIntegrityError``. An in-process test cannot see it: the module is
     already loaded by then, which is exactly how the cycle escaped the suite.
+
+    The singleton is built on first *use* now, so the expectation splits in two:
+    importing the module is clean -- that is what lets ``asl verify`` and
+    ``asl audit quarantine`` run against a broken chain -- and touching it is
+    still a fail-closed ``AuditIntegrityError`` that reaches the kill switch.
     """
     import subprocess
     import sys
@@ -547,7 +559,7 @@ def test_integrity_failure_at_import_reports_the_right_error(tmp_path):
         timeout=120,
     )
 
-    assert result.stdout.strip() == "AuditIntegrityError", (
+    assert result.stdout.strip() == "import ok use AuditIntegrityError", (
         f"stdout={result.stdout!r} stderr={result.stderr[-400:]!r}"
     )
     assert KillSwitch(str(state / "killswitch.db")).is_active() is True, (

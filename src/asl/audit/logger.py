@@ -135,4 +135,17 @@ class AuditLogger:
         return entry
 
 
-audit_logger = AuditLogger()
+#: The process-wide logger, built on first *use* rather than at import (PEP 562).
+#:
+#: Constructing it opens the audit chain, and a chain that does not verify raises
+#: and trips the kill switch. Built at import time, that failure landed inside
+#: ``import asl.audit.logger`` -- so every command that reached the logger through
+#: an import (the CLI, through the approval queue) died before it could parse its
+#: arguments, including the four commands whose job is to repair the chain. Lazy
+#: construction keeps the halt where it belongs: on the write, not on the import.
+def __getattr__(name: str):
+    if name != "audit_logger":
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    instance = AuditLogger()
+    globals()[name] = instance
+    return instance

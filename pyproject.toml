@@ -64,6 +64,7 @@ markers = [
     "timing: measures wall-clock cost; deselected on noisy shared runners",
     "memory_hungry: allocates close to the 450 MB RAM gate on purpose",
     "network: test intends to reach a non-loopback host; disables the test socket guard",
+    "real_state_dir: exempt; needs reason=. test deliberately exercises the platform-default state directory",
 ]
 
 [tool.ruff]

@@ -383,6 +383,25 @@ class PolicyEngine:
 
         return True
 
+    def secret_grant(self, tool_name: str, key_name: str) -> bool:
+        """May ``tool_name`` expand ``{{secret:key_name}}``? Default deny.
+
+        Names are compared exactly -- a glob over key names would turn one grant
+        into a hunt through the vault. The tool pattern is a glob, matching how
+        :meth:`_matches_rule` reads ``match.tool``, so ``"exec*"`` grants the exec
+        family and nothing else.
+        """
+        if not tool_name or not key_name:
+            return False
+
+        for policy in self.policies:
+            for grant in policy.secret_access:
+                if grant.tool != "*" and not fnmatch.fnmatch(tool_name, grant.tool):
+                    continue
+                if key_name in grant.keys:
+                    return True
+        return False
+
 
 def _walk_amounts(node, key: str | None = None, depth: int = 0):
     """Yield (owning_key, value) for every non-container value in the tree."""

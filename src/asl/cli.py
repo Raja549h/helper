@@ -131,9 +131,29 @@ def kill():
 
 @main.command()
 def resume():
-    """Deactivate kill switch to allow operations to resume."""
+    """Deactivate the kill switch. Refuses when the audit chain cannot record it.
+
+    Lifting a halt is the one action that must be on the record before it
+    happens, so a chain that does not verify keeps the switch engaged. The repair
+    is ``asl audit quarantine``: it moves the damaged chain out, unbroken and
+    measured, and starts a fresh one that this command can write to.
+    """
+    from asl.audit.chain import AuditFailureError
+    from asl.exceptions import AuditIntegrityError
+
     ks = _get_kill_switch()
-    ks.deactivate(reason="Manual CLI deactivation")
+    try:
+        ks.deactivate(reason="Manual CLI deactivation")
+    except (AuditIntegrityError, AuditFailureError):
+        click.secho(
+            "KILL SWITCH NOT CLEARED: the audit chain does not verify, and a halt "
+            "lifted without a record is a halt lifted off the record.",
+            fg="red",
+            bold=True,
+        )
+        click.echo("Run 'asl verify' to see the damage, then 'asl audit quarantine'")
+        click.echo("to move that chain out unmodified and start a fresh one, then 'asl resume'.")
+        sys.exit(1)
     click.secho("KILL SWITCH DEACTIVATED. Normal operations resumed.", fg="green")
 
 
@@ -297,6 +317,40 @@ def list():
             click.echo(f"- {k}")
     else:
         click.echo("Vault is empty.")
+
+
+@vault.command(name="rotate-key")
+@click.option(
+    "--from-env",
+    "env_name",
+    default="ASL_VAULT_NEW_KEY",
+    help="Environment variable holding the new base64 master key. Prompted if unset.",
+)
+def rotate_key(env_name: str):
+    """Re-seal every vault row under a new master key.
+
+    The new key is read from the environment or typed in -- never from an
+    argument, because a key on a command line lands in the process list and the
+    shell history.
+    """
+    vm = _get_vault_manager()
+    new_key = os.environ.get(env_name, "")
+    if not new_key:
+        new_key = click.prompt(f"New base64 master key ({env_name} is unset)", hide_input=True)
+
+    try:
+        rewritten = vm.rotate_master_key(new_key)
+    except ValueError:
+        click.secho("Rotation refused: the new key is not a 32-byte base64 key.", fg="red")
+        raise SystemExit(1) from None
+    except Exception as exc:
+        # A row would not open under the current key. Nothing was written; the
+        # name of the exception is the whole of what is safe to say.
+        click.secho(f"Rotation aborted, vault unchanged ({type(exc).__name__}).", fg="red")
+        raise SystemExit(1) from None
+
+    click.secho(f"{rewritten} secrets re-sealed under the new master key.", fg="green")
+    click.echo("Restart any running gateway so it picks up the new key.")
 
 
 @main.group()
@@ -833,8 +887,15 @@ def wipe(reason):
     """Cryptographically wipe all state and start a new audit chain."""
     from asl.privacy.export import perform_wipe
 
-    perform_wipe(reason)
+    result = perform_wipe(reason)
     click.echo("System state wiped. New audit chain started.")
+    if not result["previous_chain_verified"]:
+        click.secho(
+            "Note: the chain this wipe destroyed did not verify. The new chain's "
+            "first entry records that, and nothing was carried over from it.",
+            fg="yellow",
+        )
+    click.echo("Gateway is in maintenance mode: run 'asl exit-maintenance' when ready.")
 
 
 @main.command(name="exit-maintenance")
@@ -844,16 +905,42 @@ def exit_maintenance_cmd():
     A wipe puts the gateway in maintenance mode and nothing else cleared it, so
     one command could shut the product down permanently. This is the human-side
     counterpart: a no-op if the flag is not set.
+
+    The flag is cleared first and the record attempted second. This command exists
+    for the case where the audit path is the thing that is broken; refusing to
+    finish would leave the operator unable to undo a wipe. When the record cannot
+    be written the command says so and exits non-zero, because an unrecorded
+    change of state is exactly what the chain is there to prevent.
     """
-    from asl.audit.logger import audit_logger
+    from asl.audit.chain import AuditFailureError
+    from asl.exceptions import AuditIntegrityError
     from asl.privacy.wipe import exit_maintenance
 
     cleared = exit_maintenance()
-    if cleared:
-        audit_logger.log_event("maintenance_exited", status="cleared")
-        click.echo("Maintenance mode ended. The gateway accepts calls again.")
-    else:
+    if not cleared:
         click.echo("Maintenance mode was not set.")
+        return
+
+    recorded = True
+    try:
+        from asl.audit.logger import audit_logger
+
+        audit_logger.log_event("maintenance_exited", status="cleared")
+    except (AuditIntegrityError, AuditFailureError):
+        recorded = False
+
+    if recorded:
+        click.echo("Maintenance mode ended. The gateway accepts calls again.")
+        return
+    click.secho(
+        "Maintenance mode ended, but the exit was NOT recorded: the audit chain "
+        "does not verify.",
+        fg="red",
+        bold=True,
+    )
+    click.echo("Run 'asl audit quarantine', then restart the gateway so the next")
+    click.echo("session starts on a chain that can record it.")
+    sys.exit(1)
 
 
 @main.command()
@@ -1016,6 +1103,63 @@ def audit_checkpoint(log_path, out_path):
         f"Checkpoint exported to {target} (entries={chain.count}, head={chain.head_hash})",
         fg="green",
     )
+
+
+@audit.command(name="quarantine")
+@click.option("--reason", default="Operator repair", help="Why the chain is being moved out.")
+@click.confirmation_option(
+    prompt=(
+        "Move the current audit chain into a quarantine directory, unmodified, and "
+        "start a fresh chain?"
+    )
+)
+def audit_quarantine(reason):
+    """Move a damaged audit chain out of the way without deleting or anchoring it.
+
+    A chain that does not verify halts the product: every command that writes an
+    audit record refuses to run, including the ones needed to repair it. This
+    command is the way out that keeps the evidence:
+
+    * the log and its checkpoint are MOVED to ``<state>/quarantine-<YYYYMMDD>/``
+      -- never deleted, never rewritten, never anchored;
+    * ``MANIFEST.txt`` is written beside them with the SHA-256, byte size, line
+      count and the verification errors as measured at that moment;
+    * a fresh keyed chain starts, and its first entry records the quarantined
+      log's SHA-256, so the successor chain is tied to the evidence by content.
+
+    The halt is left alone: run ``asl verify`` and then ``asl resume`` yourself.
+    A gateway that is already running must be restarted -- its next write sees
+    the log shrink and correctly fails closed.
+    """
+    import sys
+
+    from asl.audit.quarantine import QuarantineError, quarantine_audit_chain
+
+    try:
+        result = quarantine_audit_chain(reason=reason)
+    except QuarantineError as exc:
+        click.secho(f"QUARANTINE REFUSED: {exc}", fg="red", bold=True)
+        sys.exit(1)
+    except Exception as exc:  # noqa: BLE001 - operator CLI: name the failure, never the payload
+        click.secho(
+            f"QUARANTINE FAILED: {type(exc).__name__}. Nothing was moved or reset.",
+            fg="red",
+            bold=True,
+        )
+        sys.exit(1)
+
+    click.echo(f"Previous chain verdict: {result['verdict']} ({result['error_count']} errors)")
+    click.echo(f"Quarantined log sha256: {result['log_sha256']}")
+    click.echo(f"                    size: {result['log_bytes']} bytes, "
+               f"{result['log_lines']} lines, {result['log_entries']} entries")
+    click.echo(f"Moved to: {result['quarantine_dir']}")
+    click.echo(f"Manifest: {result['manifest']}")
+    click.secho(
+        f"Fresh chain started: {result['new_count']} entry, head {result['new_head']}",
+        fg="green",
+    )
+    click.echo("The kill switch was NOT cleared. Run 'asl verify', then 'asl resume'.")
+    click.echo("Restart any running gateway before it writes again.")
 
 
 @main.group(name="run-assurance")

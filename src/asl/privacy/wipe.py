@@ -49,6 +49,12 @@ _COMPANION_SUFFIXES = (".lock", "-wal", "-shm", "-journal", ".bak")
 #: does not name them, because an older release wrote them there.
 _LEGACY_STATE_FILENAMES = (".dev_secrets.env", ".checkpoint", "asl_audit.jsonl.bak")
 
+#: Directories created by ``asl audit quarantine``. They hold a moved-out audit
+#: log -- raw tool arguments and outputs -- so "wipe all state" has to reach them
+#: too. The quarantine exists to avoid *silent* deletion; a confirmed wipe is the
+#: loud kind, and it must actually destroy the data.
+QUARANTINE_DIR_PREFIX = "quarantine-"
+
 
 def checkpoint_path_for(log_path: os.PathLike | str) -> Path:
     """The checkpoint path for a log, matching :class:`asl.core.audit.AuditChain`."""
@@ -226,6 +232,15 @@ def state_artifacts(state: Path | None = None, config=None) -> list[Path]:
         paths.append(base / filename)
     # Copies left behind by the old rename-instead-of-delete behaviour.
     paths.extend(sorted(base.glob("*.bak")))
+    # Chains moved out by ``asl audit quarantine``: whole directories of raw
+    # arguments, which no other entry on this list reaches.
+    paths.extend(
+        sorted(
+            path
+            for path in base.glob(f"{QUARANTINE_DIR_PREFIX}*")
+            if path.is_dir() or path.is_file()
+        )
+    )
 
     unique: list[Path] = []
     seen: set[str] = set()

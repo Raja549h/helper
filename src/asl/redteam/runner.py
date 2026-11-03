@@ -40,6 +40,11 @@ class RedTeamRunner:
                 {"id": "r3", "match": {"tool": "buy", "max_amount": 10.0}, "action": "allow"},
                 {"id": "r4", "match": {"tool": "exec"}, "action": "allow"},
             ],
+            # Test-only harness, test-only grant: the catalog's leak attacks write
+            # {{secret:test_key}} into a command, and an unexpanded placeholder
+            # would score them as blocked for the wrong reason. A real deployment
+            # earns this from its own policy file, never from code.
+            "secret_access": [{"tool": "exec", "keys": ["test_key"]}],
         }
         with open(os.path.join(self.temp_dir, "policy.yaml"), "w") as f:
             yaml.dump(policy, f)

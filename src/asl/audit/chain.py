@@ -218,8 +218,8 @@ def verify_log_chain(
                 report.errors.append(f"Line {index}: entry has the wrong shape.")
             continue
 
-        actual_prev = entry.get("prev_hash")
-        if actual_prev != expected_prev:
+        actual_prev = str(entry.get("prev_hash") or "")
+        if not hmac.compare_digest(actual_prev, expected_prev):
             report.errors.append(
                 f"Line {index}: Chain broken. Expected prev_hash {expected_prev}, got {actual_prev}"
             )
@@ -228,8 +228,12 @@ def verify_log_chain(
             report.errors.append(f"Line {index}: Hash mismatch. Data was altered.")
         if kind == "keyed" and entry.get("seq") != index:
             report.errors.append(f"Line {index}: sequence {entry.get('seq')} out of order.")
-        if kind == "keyed" and entry.get("key_id") != key_id(key):
-            report.errors.append(f"Line {index}: entry key id does not match the verifying key.")
+        if kind == "keyed" and not hmac.compare_digest(
+            str(entry.get("key_id", "")), key_id(key)
+        ):
+            report.errors.append(
+                f"Line {index}: entry key id does not match the verifying key."
+            )
 
         report.count = index
         report.head_hash = str(entry.get("hash", GENESIS_HASH))
@@ -256,7 +260,9 @@ def verify_log_chain(
             "Checkpoint is missing for a non-empty log: truncation cannot be detected."
         )
 
-    if witness_hash and not report.errors and report.head_hash != witness_hash:
+    if witness_hash and not report.errors and not hmac.compare_digest(
+        report.head_hash, str(witness_hash)
+    ):
         report.errors.append(
             f"Witness mismatch! Witness hash: {witness_hash}, Log head hash: {report.head_hash}"
         )

@@ -183,14 +183,40 @@ class KillSwitch:
             logger.critical("KILL SWITCH FORCED: %s", reason)
 
     def deactivate(self, reason: str = "Manual override"):
+        """Lift the halt -- but only once the record of lifting it is durable.
+
+        ``activate`` writes its record *after* the halt lands, because a halt must
+        never wait on storage. The reverse action has the opposite failure mode:
+        clearing the switch and then failing to write the entry leaves a host
+        running with no record of who released it. With a broken audit chain that
+        is the normal case, not the exotic one, so the write comes first here and
+        an unwritable chain keeps the halt engaged.
+        """
         with self._lock:
+            try:
+                _audit_logger().log_event("kill_switch_deactivated", reason=reason)
+            except Exception as exc:
+                logger.error(
+                    "Kill switch deactivation refused: the event could not be "
+                    "recorded (%s)",
+                    type(exc).__name__,
+                )
+                raise
             try:
                 with contextlib.closing(sqlite3.connect(self.db_path, timeout=5.0)) as conn, conn:
                     conn.execute("UPDATE switch_state SET is_active = 0 WHERE id = 1")
                     conn.commit()
                 self._active_cache = False
-                _audit_logger().log_event("kill_switch_deactivated", reason=reason)
+                with contextlib.suppress(Exception):
+                    os.chmod(self.db_path, 0o600)
                 logger.warning(f"KILL SWITCH DEACTIVATED: {reason}")
             except Exception as e:
                 logger.error(f"Failed to deactivate kill switch: {e}")
+                self._active_cache = True
+                # The chain now holds an entry for a release that did not happen;
+                # record the correction next to it instead of leaving it alone.
+                with contextlib.suppress(Exception):
+                    _audit_logger().log_event(
+                        "kill_switch_deactivate_failed", error=type(e).__name__
+                    )
                 raise
