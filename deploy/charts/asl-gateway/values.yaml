@@ -13,6 +13,14 @@ isolation:
   useGvisor: true
   runtimeClassName: "gvisor"
 
+sandbox:
+  # The image every sandboxed tool call runs in, pinned by content digest in the
+  # form "<image>@sha256:<64 hex>". Leave empty to fall back to the process
+  # sandbox (resource-capped, credential-scrubbed) inside the gateway container.
+  # A floating tag is never accepted: it is rejected at config load, so there is
+  # no value here that silently runs different bytes than the ones reviewed.
+  imageDigest: ""
+
 network:
   # Default deny all ingress/egress — every egress must be explicitly allowed.
   strictNetworkPolicy: true

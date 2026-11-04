@@ -35,6 +35,52 @@ gateway verifies with — and refuses to mint when neither is available.
 The dashboard additionally needs `ASL_OPERATOR_TOKEN` and fails closed when it
 is unset.
 
+## Spending a credential (`{{secret:KEY}}`)
+
+Tool arguments may name a vault key as `{{secret:KEY}}`. The gateway expands it
+only when the policy grants that **tool** that **key** -- allowing a tool to run
+and allowing it to spend a credential are two separate decisions:
+
+```yaml
+# ~/.asl/policy/default.yaml
+version: "1.0"
+name: payments
+
+rules:
+  - id: allow-pay
+    match: { tool: "pay" }
+    action: allow
+
+secret_access:
+  - tool: "pay"
+    keys: ["stripe_key"]   # exact vault key names; no globs
+```
+
+- No `secret_access` section means no secret is ever expanded. An allowed tool
+  that names an ungranted key is refused with `Secret injection failed`; the
+  placeholder is never handed to the tool as a value.
+- A key that does not exist and a key that exists but is not granted produce the
+  same refusal, so probing names enumerates nothing.
+- Anything the agent spends is redacted from the result in raw, hex, base64 and
+  URL-encoded forms before it leaves the gateway.
+- With no `ASL_VAULT_KEY` configured, there is nothing to expand and any call
+  naming a secret is refused the same way.
+- A grant is a second key on the same door, not a shortcut: rules are evaluated
+  first, so a DENYed tool never reaches injection, and a `require_approval`
+  decision does not itself grant the key -- approval covers the action, the
+  (tool, key) pair is still checked when the arguments are expanded.
+
+The names in `secret_access` are vault entries the operator creates; the value is
+typed at a hidden prompt and the master key comes from the environment only:
+
+```bash
+asl vault set stripe_key   # then grant it to one tool with the rule above
+asl vault list             # key names only -- values are never listed
+```
+
+Full semantics, including what the agent is told versus what the log is told:
+[docs/policy-guide.md](docs/policy-guide.md#secret-grants-secret_access).
+
 Verify what the layer actually earns:
 
 ```bash

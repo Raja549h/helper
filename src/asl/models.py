@@ -32,3 +32,9 @@ class ToolCallResponse(BaseModel):
         "the request never authenticated. Server-side only -- never trust a client "
         "supplied value.",
     )
+    not_implemented: bool = Field(
+        False,
+        description="True when the denial is 'nothing in this deployment can run the "
+        "call' rather than 'this call was not allowed'. The HTTP layer answers 501 "
+        "for it; the agent is never handed a fabricated result.",
+    )

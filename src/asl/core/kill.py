@@ -506,10 +506,10 @@ class HumanSwitch:
         authorized_user: str | None = None,
         verify_ownership: bool = True,
     ):
-        if not path:
-            raise KillError("a human switch needs a path")
+        if not path or not authorized_user:
+            raise KillError("a human switch needs a path and an explicit authorized_user")
         self.path = Path(path)
-        self._authorized_user = authorized_user or os.environ.get("ASL_HUMAN_SWITCH_USER", "root")
+        self._authorized_user = authorized_user  # required, never the environment
         self._verify_ownership = verify_ownership
 
     def _verify_owner(self) -> bool:

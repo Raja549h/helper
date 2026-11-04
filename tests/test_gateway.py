@@ -68,8 +68,13 @@ def _mint_token(authority, agent_id, action, arguments=None, run_id="default"):
     ).to_wire()
 
 
-def test_core_allowed_call_passes(gateway, token_authority):
-    """Test that a known allowed tool call passes the gateway core with a valid token."""
+def test_core_allowed_call_is_admitted_then_stops_at_the_executor(gateway, token_authority):
+    """A valid token admits the call; with no executor configured it is refused.
+
+    Renamed (expectation unchanged) because the old name promised a passing
+    execution: the mock executor that used to provide one was removed as the
+    defect, so the honest outcome of an allowed-but-unrunnable call is a refusal.
+    """
     token = _mint_token(token_authority, "test_agent", "allowed_tool", {"arg": 1})
     request = ToolCallRequest(
         tool_name="allowed_tool",
@@ -79,8 +84,9 @@ def test_core_allowed_call_passes(gateway, token_authority):
         task_description="test",
     )
     response = gateway.process_tool_call(request)
-    assert response.success is True
-    assert "mock_success_result" in response.result
+    # Sandbox not configured in tests: execution refused, not mocked.
+    assert response.success is False
+    assert "Authentication required" not in (response.error or "")
 
 
 def test_core_rejects_missing_token(gateway):
@@ -155,12 +161,14 @@ def test_core_agent_id_from_token_not_header(gateway, token_authority):
         task_description="test",
     )
     response = gateway.process_tool_call(request)
-    # Accepted: agent_id comes from the verified token, not the request claim
-    assert response.success is True
+    # Accepted: agent_id comes from the verified token, not the request claim.
+    # Sandbox not configured in tests: execution refused, not mocked.
+    assert response.success is False
+    assert "Authentication required" not in (response.error or "")
 
 
 def test_sdk_wrapper_allowed_call(sdk_wrapper, token_authority):
-    """Test the SDK wrapper executes allowed calls with a token."""
+    """The SDK wrapper admits an allowed call with a token, then refuses to fake it."""
 
     def allowed_tool(arg: int):
         return arg * 2
@@ -170,8 +178,9 @@ def test_sdk_wrapper_allowed_call(sdk_wrapper, token_authority):
     wrapped_tool = sdk_wrapper.wrap_tool(
         allowed_tool, "test_agent", "test task", auth_token=token
     )
-    result = wrapped_tool(5)
-    assert result == 10
+    # Sandbox not configured in tests: execution refused, not mocked.
+    with pytest.raises(PolicyViolationError):
+        wrapped_tool(5)
 
 
 def test_sdk_wrapper_denied_call_raises(sdk_wrapper, token_authority):
@@ -208,16 +217,13 @@ def test_mcp_proxy_allowed_call(patch_mcp_gateway, token_authority):
         },
         headers={"X-ASL-Auth": str(token)},
     )
-    assert response.status_code == 200
+    assert response.status_code == 501
+    # R5: the mock executor used to answer this with a fabricated "success" whose
+    # text was the caller's own arguments. Item 5.5 removed it, so an allowed call
+    # that nothing can execute is a 501 with fixed words and no result at all.
     data = response.json()
-    assert "result" in data
-    assert "error" not in data
-    # R5: this used to assert the canned text "Tool executed successfully via
-    # ASL proxy". That string was the defect -- the endpoint reported a
-    # fabricated success to the agent and threw the gateway's result away.
-    text = data["result"]["content"][0]["text"]
-    assert "allowed_tool" in text
-    assert '"success":true' in text.replace(" ", "")
+    assert "result" not in data
+    assert data["detail"] == "Tool execution not implemented by this proxy"
 
 
 def test_mcp_proxy_rejects_no_token(patch_mcp_gateway):
@@ -317,9 +323,14 @@ def test_mcp_proxy_agent_id_from_token(patch_mcp_gateway, token_authority):
             "X-ASL-Auth": str(token),
         },
     )
-    assert response.status_code == 200
+    assert response.status_code == 501
     data = response.json()
-    assert "result" in data  # Accepted: agent_id from token
+    # The caller authenticated from the token even though X-ASL-Agent named a
+    # different label -- a 401 would have meant the header was being trusted.
+    # Execution then stopped at the executor: nothing can run this tool, and the
+    # proxy says so as a 501 rather than inventing a result (R5, item 5.5).
+    assert "result" not in data
+    assert data["detail"] == "Tool execution not implemented by this proxy"
 
 
 def test_mcp_proxy_rejects_malformed_token(patch_mcp_gateway, token_authority):

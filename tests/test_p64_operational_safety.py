@@ -425,7 +425,7 @@ def test_human_switch_engaged_triggers_kill(tmp_path):
     from asl.core.tokens import SqliteConsumptionStore, TokenAuthority
 
     path = tmp_path / "switch"
-    switch = HumanSwitch(path, verify_ownership=False)
+    switch = HumanSwitch(path, authorized_user="operator", verify_ownership=False)
     controller = KillController(authority=TokenAuthority(os.urandom(32), store=SqliteConsumptionStore(str(tmp_path / "tokens.db"))))
     watcher = KillWatcher(check=switch.check, controller=controller, run_id="run-human", interval=0.01)
 

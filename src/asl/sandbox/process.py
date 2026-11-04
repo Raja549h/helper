@@ -69,6 +69,11 @@ SECRET_ENV_FRAGMENTS = (
 MAX_TIMEOUT_SECONDS = 900
 KILL_GRACE_SECONDS = 2.0
 
+# Windows: the exit code a live process reports, and the access right needed to
+# read it without disturbing the process.
+_STILL_ACTIVE = 259
+_PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+
 
 class SandboxRefusal(RuntimeError):
     """Raised when the platform cannot honour the requested containment."""
@@ -594,15 +599,22 @@ class ProcessSandbox:
             _remove_dir(out_dir)
 
 
-def _kill_tree_windows(pid: int) -> None:
-    """Kill the child and everything it spawned; cmd.exe alone is not enough."""
-    with contextlib.suppress(OSError, subprocess.SubprocessError):
-        subprocess.run(  # noqa: S603 - legitimate subprocess call for system administration  # nosec: B603, B607
+def _kill_tree_windows(pid: int) -> int:
+    """Kill the child and everything it spawned; cmd.exe alone is not enough.
+
+    Returns taskkill's exit status: 0 when the tree was taken, 128 when nothing
+    was there to take, anything else (or -1) when the tree was not reached.
+    """
+    try:
+        return subprocess.run(  # noqa: S603 - legitimate subprocess call for system administration  # nosec: B603, B607
             ["taskkill", "/F", "/T", "/PID", str(pid)],  # noqa: S607 - intentional partial executable path resolved from PATH at runtime
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             timeout=20,
-        )
+            check=False,
+        ).returncode
+    except (OSError, subprocess.SubprocessError):
+        return -1
 
 
 def _terminate(proc: subprocess.Popen, job: _WindowsJob | None) -> None:
@@ -627,6 +639,131 @@ def _terminate(proc: subprocess.Popen, job: _WindowsJob | None) -> None:
         _kill_tree_windows(proc.pid)
         with contextlib.suppress(OSError):
             proc.kill()
+
+
+@dataclass(frozen=True)
+class TreeKillResult:
+    """What stopping a process tree achieved, as opposed to what it was asked for.
+
+    ``tree_covered`` is False when the mechanism could only reach the pid itself,
+    so descendants may still be running. A kill that reports a stop the OS never
+    performed is worse than one that reports failure.
+    """
+
+    parent_stopped: bool
+    tree_covered: bool
+    mechanism: str
+
+    @property
+    def complete(self) -> bool:
+        return self.parent_stopped and self.tree_covered
+
+
+def _posix_process_state(pid: int) -> str | None:
+    """The kernel's one-letter state for a pid, or None when it cannot be read."""
+    try:
+        with open(f"/proc/{pid}/stat", "rb") as handle:
+            fields = handle.read().rsplit(b")", 1)[-1].split()
+    except (OSError, IndexError):
+        return None
+    return fields[0].decode("ascii", "replace") if fields else None
+
+
+def pid_is_alive(pid: int) -> bool:
+    """Whether a pid is still running. Non-destructive: it never signals anything.
+
+    A POSIX zombie has exited but may not be reaped yet, and signalling it still
+    succeeds, so its kernel state decides. A POSIX process that is not ours to
+    signal exists, so ``EPERM`` is alive and only ``ESRCH`` is gone. Windows keeps
+    no zombies, and an exited process object is readable until its last handle
+    closes, so its exit code decides.
+    """
+    if os.name == "nt":
+        kernel32 = ctypes.WinDLL("kernel32")
+        handle_t = ctypes.c_void_p
+        kernel32.OpenProcess.restype = handle_t
+        kernel32.OpenProcess.argtypes = [ctypes.c_uint32, ctypes.c_bool, ctypes.c_uint32]
+        kernel32.GetExitCodeProcess.restype = ctypes.c_bool
+        kernel32.GetExitCodeProcess.argtypes = [handle_t, ctypes.POINTER(ctypes.c_ulong)]
+        kernel32.CloseHandle.restype = ctypes.c_bool
+        kernel32.CloseHandle.argtypes = [handle_t]
+        handle = kernel32.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+        if not handle:
+            return False
+        try:
+            code = ctypes.c_ulong()
+            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return True  # no exit code readable: assume it is still running
+            return code.value == _STILL_ACTIVE
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True  # it exists; it is simply not ours to signal
+    except OSError:
+        return False
+    return _posix_process_state(pid) != "Z"
+
+
+def _await_death(pid: int, grace_seconds: float) -> bool:
+    deadline = time.monotonic() + max(0.0, float(grace_seconds))
+    while True:
+        if not pid_is_alive(pid):
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.05)
+
+
+def kill_process_tree(pid: int, *, grace_seconds: float = KILL_GRACE_SECONDS) -> TreeKillResult:
+    """Stop a process and everything it spawned, and report what was actually stopped.
+
+    Each mechanism is scoped to that pid's own tree and nothing wider:
+
+    * Windows: ``taskkill /F /T`` walks the descendant tree of the pid.
+    * POSIX: ``killpg`` -- but only when the pid *leads* its process group, which
+      is what spawning a run with ``start_new_session=True`` (as
+      ``ProcessSandbox`` does) guarantees. A pid that merely belongs to a group
+      shares it with its parent, so killing that group would take the parent's
+      other children down too; such a pid is stopped alone and the result reports
+      ``tree_covered=False`` instead of claiming a tree kill that did not happen.
+
+    Refuses to target the calling process or its parent: a kill actuator that
+    shuts down its own caller has ended the containment, not the run.
+    """
+    if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 0:
+        raise ValueError("pid must be a positive integer")
+    if pid == os.getpid():
+        raise ValueError("refusing to kill the process performing the kill")
+    if pid == os.getppid():
+        raise ValueError("refusing to kill the parent of the process performing the kill")
+    if not pid_is_alive(pid):
+        # Nothing to signal. The run's process is stopped; whether it left
+        # orphans behind is not knowable here, so the tree is not claimed.
+        return TreeKillResult(True, False, "already-stopped")
+
+    if os.name == "nt":
+        status = _kill_tree_windows(pid)
+        stopped = _await_death(pid, grace_seconds)
+        # 128: taskkill found nothing to take -- the run exited as we asked.
+        return TreeKillResult(stopped, status in (0, 128), "taskkill")
+
+    try:
+        leads_group = os.getpgid(pid) == pid
+    except OSError:
+        leads_group = False
+    if leads_group:
+        with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
+            os.killpg(pid, signal.SIGKILL)
+        stopped = _await_death(pid, grace_seconds)
+        return TreeKillResult(stopped, True, "process-group")
+    with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
+        os.kill(pid, signal.SIGKILL)
+    stopped = _await_death(pid, grace_seconds)
+    return TreeKillResult(stopped, False, "pid-only")
 
 
 @dataclass(frozen=True)

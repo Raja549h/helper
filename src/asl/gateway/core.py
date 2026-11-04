@@ -13,13 +13,25 @@ Hardened (Group 2, item 2.2):
 * The arguments the policy evaluated are the arguments that execute. The tree is
   canonicalised once, bound to the request, digested, and re-checked before the
   tool runs; the tool receives an immutable deep copy, never the raw input.
+
+Hardened (Group 5, item 5.5):
+* An allowed call really executes, on the backend the operator configured: a
+  digest-pinned container, the OS-primitive process sandbox, or -- only under an
+  explicit ``ASL_UNSAFE_LOCAL=true`` -- the unconfined local executor. There is no
+  mock path left in ``_execute_tool``: what used to hand back
+  ``"mock_success_result with args: ..."`` reported a success nobody had earned and
+  leaked the (secret-injected) arguments into the result.
+* A call nothing can run raises :class:`ToolNotImplementedError`, which the MCP
+  proxy surfaces as HTTP 501.
 """
 
 import copy
 import logging
 import os
+import shutil
 import time
 import uuid
+from collections.abc import Mapping
 from types import MappingProxyType
 
 from asl.approval.models import ApprovalStatus
@@ -36,7 +48,20 @@ from asl.policy.sanitize import SecuritySanitizer
 from asl.risk.scorer import RiskScorer
 from asl.safety.circuit_breaker import CircuitBreaker
 from asl.safety.kill_switch import KillSwitch
-from asl.sandbox.docker import DockerSandbox
+from asl.sandbox.docker import (
+    DockerSandbox,
+    LocalExecutor,
+    SandboxGuardError,
+    check_mount_overlap,
+    pinned_image_reference,
+)
+from asl.sandbox.process import (
+    EGRESS_DENY,
+    EGRESS_RESOURCE_ONLY,
+    ProcessSandbox,
+    SandboxRefusal,
+)
+from asl.state import get_state_dir
 from asl.vault.injector import SecretInjector, contains_secret_reference
 from asl.vault.redactor import OutputInspector
 from asl.vault.store import VaultError, VaultManager
@@ -45,6 +70,16 @@ logger = logging.getLogger(__name__)
 
 #: Returned by the digest helper when the tree cannot be canonicalised at all.
 UNDIGESTABLE = object()
+
+
+class ToolNotImplementedError(NotImplementedError):
+    """This gateway has no executor that can run the call as configured.
+
+    Raised instead of returning a result nobody produced. The gateway turns it
+    into a refusal whose ``not_implemented`` marker the MCP proxy maps to HTTP
+    501, so a caller asking for an unexecutable tool is told so in those words
+    rather than receiving its own arguments back as a "success".
+    """
 
 
 class Gateway:
@@ -70,7 +105,7 @@ class Gateway:
             policy_dir=config.policy_dir, max_calls_per_minute=config.max_calls_per_minute
         )
 
-        db_path = getattr(config, "db_path", os.path.join(os.getcwd(), "data", "asl.db"))
+        db_path = getattr(config, "db_path", None) or get_state_dir() / "asl.db"
         self.approval_manager = approval_manager or ApprovalManager(db_path=db_path)
         if approval_manager is None:
             # This process owns the queue. A request still PENDING from a
@@ -82,12 +117,12 @@ class Gateway:
         ks_path = getattr(
             config,
             "kill_switch_file",
-            getattr(config, "kill_switch_path", os.path.join(os.getcwd(), "data", "killswitch.db")),
-        )
+            None,
+        ) or getattr(config, "kill_switch_path", None) or get_state_dir() / "killswitch.db"
         self.kill_switch = kill_switch or KillSwitch(db_path=ks_path)
         self.circuit_breaker = circuit_breaker or CircuitBreaker(self.kill_switch)
 
-        vault_path = getattr(config, "vault_path", os.path.join(os.getcwd(), "data", "vault.db"))
+        vault_path = getattr(config, "vault_path", None) or get_state_dir() / "vault.db"
         vault_key = getattr(config, "vault_key", "")
         if vault_manager:
             self.vault_manager = vault_manager
@@ -111,7 +146,7 @@ class Gateway:
         if risk_scorer:
             self.risk_scorer = risk_scorer
         else:
-            baseline_db = os.path.join(os.getcwd(), "data", "asl_baseline.db")
+            baseline_db = str(config.baseline_db_path)
             intent_enabled = getattr(config, "enable_intent_check", False)
             ollama_url = getattr(config, "ollama_base_url", "http://127.0.0.1:11434")
             self.risk_scorer = RiskScorer(baseline_db, intent_enabled, ollama_url)
@@ -416,6 +451,76 @@ class Gateway:
             return False
         return bool(grant(tool_name, key_name))
 
+    def _run_tool(self, tool_name: str, arguments) -> str:
+        """Execute the approved command line on the strongest available backend.
+
+        The backend is chosen by the *operator's configuration*, never by the
+        call, and each branch either really runs the command or refuses:
+
+        * ``unsafe_local`` -- :class:`LocalExecutor`. No confinement at all; it
+          exists for a developer machine that cannot run containers and is only
+          reachable through an explicit ``ASL_UNSAFE_LOCAL=true``. The report
+          generator marks a run that used it UNSAFE.
+        * ``sandbox_image_digest`` -- the pinned container: ``--network none``,
+          read-only rootfs, unprivileged. If the host has no docker, that is a
+          refusal, not a cue to quietly downgrade to running on the host: the
+          operator asked for a container and the run would otherwise claim a
+          containment it never had.
+        * otherwise -- :class:`ProcessSandbox`, confined by this OS's own
+          primitives (job objects / rlimits, scrubbed environment, wall-clock and
+          output caps) and refusing when the host cannot enforce resource limits.
+
+        A call with no command to run raises rather than returning the arguments
+        it was handed -- the old mock did exactly that, so every test downstream
+        of it was asserting against a string nobody had executed.
+        """
+        if not isinstance(arguments, Mapping):
+            raise ToolNotImplementedError(
+                f"No executor for tool '{tool_name}': its arguments are not a mapping."
+            )
+        cmd = arguments.get("cmd")
+        if not isinstance(cmd, str) or not cmd.strip():
+            raise ToolNotImplementedError(
+                f"No executor for tool '{tool_name}': the call carries no command to run."
+            )
+        workdir = arguments.get("workdir")
+        workdir = workdir if isinstance(workdir, str) and workdir.strip() else None
+
+        if getattr(self.config, "unsafe_local", False):
+            logger.warning(
+                "UNSAFE local execution requested for %s: the command runs on the host "
+                "with no confinement.",
+                tool_name,
+            )
+            return LocalExecutor.run_tool_command(cmd)
+
+        digest = (getattr(self.config, "sandbox_image_digest", "") or "").strip()
+        if digest:
+            image = pinned_image_reference(digest)
+            if shutil.which("docker") is None:
+                raise SandboxGuardError(
+                    "The configured sandbox image cannot be started: no docker executable "
+                    "on this host."
+                )
+            return DockerSandbox.run_tool_command(image, cmd, workdir=workdir)
+
+        effective_dir = workdir or os.getcwd()
+        # The agent-visible tree is the working directory the child inherits; if
+        # the state directory sits inside it, the vault and audit log are readable
+        # by relative path and no amount of redaction downstream matters.
+        try:
+            check_mount_overlap(effective_dir)
+        except ValueError as exc:
+            # A path the canonicaliser rejects arrives as ValueError; the gateway
+            # treats every backend refusal with one verdict.
+            raise SandboxGuardError(str(exc)) from exc
+        sandbox = ProcessSandbox(timeout_seconds=getattr(self.config, "docker_timeout_seconds", 30))
+        egress = EGRESS_DENY if sandbox.caps.can_deny_egress() else EGRESS_RESOURCE_ONLY
+        result = sandbox.run(cmd, workdir=workdir, egress=egress)
+        if result.refusal:
+            raise SandboxRefusal(result.refusal)
+        return result.as_text()
+
     def _execute_tool(
         self, request: ToolCallRequest, agent_id: str, arguments: MappingProxyType
     ) -> ToolCallResponse:
@@ -450,12 +555,30 @@ class Gateway:
                 error="Secret injection failed",
             )
 
-        # Execute tool (Sandboxed via docker or mocked for unsupported tools in tests)
-        if getattr(self.config, "sandbox_enabled", False) and request.tool_name == "exec":
-            cmd = args_to_execute.get("cmd", "")
-            raw_result = DockerSandbox.run_tool_command("alpine:latest", cmd)
-        else:
-            raw_result = f"mock_success_result with args: {args_to_execute}"
+        # Execute the command on a confined backend. An unexecutable call raises
+        # ToolNotImplementedError, which is never folded into a fake result.
+        try:
+            raw_result = self._run_tool(request.tool_name, args_to_execute)
+        except ToolNotImplementedError:
+            # Nothing in this deployment can run the call. That is an explicit
+            # refusal -- with the marker the HTTP layer needs to answer 501 -- and
+            # never a result invented out of the arguments it was handed.
+            logger.info("No executor available for %s; refusing to execute", request.tool_name)
+            return ToolCallResponse(
+                success=False,
+                tool_name=request.tool_name,
+                error="No executor for this tool",
+                not_implemented=True,
+            )
+        except (SandboxGuardError, SandboxRefusal) as exc:
+            # The detail goes to the operator's log, not the caller: it names
+            # paths and host capabilities that are not this agent's to learn.
+            logger.error("Sandbox backend refused %s; not executing", request.tool_name)
+            return ToolCallResponse(
+                success=False,
+                tool_name=request.tool_name,
+                error="Command refused by the sandbox backend",
+            )
 
         # Post-execution 1: Output Scanner (Prompt Injection detection)
         safe_result = self.risk_scorer.output_scanner.scan_output(

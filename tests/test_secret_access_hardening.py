@@ -40,6 +40,24 @@ SECRET = "s3cr3t-Alpha/9+"
 UNIFORM_MESSAGE = "Secret access denied or not found"
 
 
+def echo_tool(gateway, monkeypatch):
+    """TEST-ONLY double standing in for the gateway's executor boundary.
+
+    Group 5, item 5.5 removed the mock inside ``_execute_tool`` that returned the
+    argument tree as the tool's "result", so an allowed call now really runs on a
+    container, the process sandbox, or nothing. The tests below are about what the
+    injector and the redactor do to that tree -- they are not about execution --
+    so they now observe it at the tool boundary through an echo tool instead of
+    leaning on production code to fabricate one. The values asserted are the same
+    ones the mock used to hand back; only their origin changed.
+    """
+    monkeypatch.setattr(
+        gateway,
+        "_run_tool",
+        lambda tool_name, arguments: json.dumps(dict(arguments), default=str),
+    )
+
+
 @pytest.fixture
 def vault(tmp_path) -> VaultManager:
     key = base64.b64encode(os.urandom(32)).decode("ascii")
@@ -597,6 +615,7 @@ class TestTheVaultIsWiredIntoTheProduct:
         engine.evaluate.return_value = (ActionType.ALLOW, "test")
         engine.secret_grant.return_value = True
         gateway, authority = self._gateway(engine)
+        echo_tool(gateway, monkeypatch)
 
         response = self._call(gateway, authority, {"auth": "{{secret:api_key}}"})
 
@@ -628,6 +647,7 @@ class TestTheVaultIsWiredIntoTheProduct:
 
         gateway, authority = self._gateway()
         gateway.output_channel = RecordingChannel()
+        echo_tool(gateway, monkeypatch)
         response = self._call(gateway, authority, {"auth": "{{secret:api_key}}"})
 
         assert response.success is True, response.error
@@ -706,6 +726,7 @@ class TestADisabledVaultFailsClosed:
     def test_an_ordinary_call_still_works_with_no_vault(self, monkeypatch):
         """The guard is about secret references, not a ban on running keyless."""
         gateway, authority = self._gateway(monkeypatch)
+        echo_tool(gateway, monkeypatch)
 
         response = self._call(gateway, authority, {"q": "hello world"})
 
@@ -713,6 +734,7 @@ class TestADisabledVaultFailsClosed:
 
     def test_a_brace_that_is_not_a_secret_reference_is_left_alone(self, monkeypatch):
         gateway, authority = self._gateway(monkeypatch)
+        echo_tool(gateway, monkeypatch)
 
         response = self._call(gateway, authority, {"body": '{"a": 1}'})
 

@@ -178,9 +178,16 @@ def verify_log_chain(
     *,
     checkpoint_path: os.PathLike | str | None = None,
     witness_hash: str | None = None,
+    witness_anchor: tuple[int, str] | None = None,
     require_checkpoint: bool = True,
 ) -> AuditReport:
-    """Verify a log of legacy and/or keyed entries against its checkpoint."""
+    """Verify a log of legacy and/or keyed entries against its checkpoint.
+
+    ``witness_hash`` claims "the head is this" -- an anchor taken now, compared
+    now. ``witness_anchor`` is the off-box form ``(count, head)``: it claims the
+    first ``count`` entries hash to ``head``, which stays true while the log
+    grows and stops being true the moment that prefix is rewritten or cut.
+    """
     path = Path(log_path)
     report = AuditReport()
     chk_path = Path(checkpoint_path) if checkpoint_path else Path(str(path) + ".checkpoint")
@@ -198,6 +205,16 @@ def verify_log_chain(
         return report
 
     expected_prev = GENESIS_HASH
+    anchor_count, anchor_head = witness_anchor if witness_anchor else (None, None)
+    if anchor_count is not None and anchor_count < 0:
+        raise ValueError("a witness anchor count cannot be negative")
+    anchor_seen = False
+    if anchor_count == 0:
+        anchor_seen = True
+        if not (anchor_head and hmac.compare_digest(str(anchor_head), GENESIS_HASH)):
+            report.errors.append(
+                "Witness mismatch! An anchor over no entries must name the genesis hash."
+            )
     lines = [line for line in raw.split(b"\n") if line.strip()]
     for index, line in enumerate(lines, start=1):
         if len(line) > MAX_LINE_BYTES:
@@ -238,6 +255,20 @@ def verify_log_chain(
         report.count = index
         report.head_hash = str(entry.get("hash", GENESIS_HASH))
         expected_prev = report.head_hash
+
+        if anchor_count == index:
+            anchor_seen = True
+            if not hmac.compare_digest(report.head_hash, str(anchor_head or "")):
+                report.errors.append(
+                    f"Witness mismatch! Off-box anchor for {index} entries: {anchor_head}, "
+                    f"chain head there: {report.head_hash}"
+                )
+
+    if anchor_count is not None and not anchor_seen:
+        report.errors.append(
+            f"Log truncation detected! Off-box witness anchors {anchor_count} entries, "
+            f"log holds {report.count}."
+        )
 
     if chk_path.exists():
         report.checkpoint_checked = True

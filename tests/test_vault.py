@@ -77,7 +77,7 @@ def test_output_redactor():
     assert "abc" in redacted  # Was not redacted
 
 
-def test_gateway_integration(vault):
+def test_gateway_integration(vault, monkeypatch):
     from unittest.mock import MagicMock
 
     from asl.core.tokens import TokenAuthority
@@ -91,6 +91,16 @@ def test_gateway_integration(vault):
     authority = TokenAuthority(key=os.urandom(32))
     gateway = Gateway(
         policy_engine=engine, vault_manager=vault, token_authority=authority
+    )
+
+    # Group 5, item 5.5: ``_execute_tool`` no longer mocks its own backend (it used
+    # to return the argument tree as the result). This test is about redaction of a
+    # spent secret, so a TEST-ONLY echo double stands in for the tool and the
+    # injected value reaches the redactor the same way it did before.
+    import json
+
+    monkeypatch.setattr(
+        gateway, "_run_tool", lambda tool_name, arguments: json.dumps(dict(arguments))
     )
 
     arguments = {"auth": "{{secret:token}}"}
@@ -111,8 +121,7 @@ def test_gateway_integration(vault):
     )
 
     res = gateway.process_tool_call(req)
-    # The gateway mocks execution and returns the executed args in the result string
-    # Because of redaction, "secret123" should be redacted.
+    # The injected value went to the tool; what comes back has been redacted.
     assert res.success is True
     assert "secret123" not in res.result
     assert "[REDACTED]" in res.result

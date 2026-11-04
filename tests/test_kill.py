@@ -418,24 +418,29 @@ class TestBudgetKill:
 
 class TestHumanSwitchKill:
     def test_an_absent_switch_is_not_engaged(self, tmp_path):
-        assert HumanSwitch(tmp_path / "switch").engaged() is False
+        assert HumanSwitch(
+            tmp_path / "switch", authorized_user="operator"
+        ).engaged() is False
 
     def test_a_switch_with_content_is_engaged(self, tmp_path):
         path = tmp_path / "switch"
         path.write_text("stop\n", encoding="utf-8")
-        switch = HumanSwitch(path, verify_ownership=False)
+        switch = HumanSwitch(path, authorized_user="operator", verify_ownership=False)
         assert switch.engaged() is True
         assert switch.check().path == KILL_HUMAN
 
     def test_an_empty_switch_file_is_not_engaged(self, tmp_path):
         path = tmp_path / "switch"
         path.write_text("   \n", encoding="utf-8")
-        assert HumanSwitch(path, verify_ownership=False).engaged() is False
+        assert (
+            HumanSwitch(path, authorized_user="operator", verify_ownership=False).engaged()
+            is False
+        )
 
     def test_an_unreadable_switch_fails_closed(self, tmp_path):
         path = tmp_path / "switch"
         path.mkdir()  # a directory: read_text raises IsADirectoryError (an OSError)
-        assert HumanSwitch(path).engaged() is True
+        assert HumanSwitch(path, authorized_user="operator").engaged() is True
 
     def test_ownership_verification_rejects_wrong_owner(self, tmp_path):
         """Switch owned by wrong user is engaged (fail closed)."""
@@ -469,7 +474,7 @@ class TestHumanSwitchKill:
     def test_the_watcher_kills_when_the_human_pulls_the_switch(self, tmp_path):
         authority, store = make_authority(tmp_path)
         path = tmp_path / "switch"
-        switch = HumanSwitch(path, verify_ownership=False)
+        switch = HumanSwitch(path, authorized_user="operator", verify_ownership=False)
         controller = KillController(authority=authority)
         watcher = KillWatcher(
             check=switch.check, controller=controller, run_id="run-1", interval=0.01
@@ -894,17 +899,23 @@ def test_a_fresh_lease_is_not_expired():
     assert lease.check() is None
 
 
-def test_human_switch_authorized_user_falls_back_to_env_then_root(tmp_path, monkeypatch):
-    """The authorized user falls back to ASL_HUMAN_SWITCH_USER, then "root".
+def test_human_switch_requires_an_explicit_authorized_user(tmp_path, monkeypatch):
+    """The authorized user is configured explicitly: no env fallback, no "root".
 
-    Kills survivor L512 invert boolean (Or -> And). ``_authorized_user`` is a
-    private attribute, but the fallback is otherwise unobservable: ``engaged()``
-    fails closed for a wrong owner and for an unverifiable one alike.
+    Was the fallback test (env, then "root"); the fallback *is* the defect, so its
+    expectation is replaced. A mutant that reintroduces ``environ.get(...) or
+    "root"`` is still killed: the env var must have no effect, and an explicit
+    value must win regardless of what the environment says.
     """
     monkeypatch.delenv("ASL_HUMAN_SWITCH_USER", raising=False)
-    assert HumanSwitch(tmp_path / "switch", authorized_user=None)._authorized_user == "root"
+    with pytest.raises(KillError, match="explicit authorized_user"):
+        HumanSwitch(tmp_path / "switch", authorized_user=None)
+    with pytest.raises(KillError, match="explicit authorized_user"):
+        HumanSwitch(tmp_path / "switch")
+
     monkeypatch.setenv("ASL_HUMAN_SWITCH_USER", "alice")
-    assert HumanSwitch(tmp_path / "switch", authorized_user=None)._authorized_user == "alice"
+    with pytest.raises(KillError, match="explicit authorized_user"):
+        HumanSwitch(tmp_path / "switch", authorized_user=None)
     assert HumanSwitch(tmp_path / "switch", authorized_user="bob")._authorized_user == "bob"
 
 
@@ -955,11 +966,16 @@ def test_an_absent_switch_reports_no_signal(tmp_path):
 
     Kills survivor L544 drop check (``if self.engaged():`` -> ``if True:``).
     """
-    assert HumanSwitch(tmp_path / "absent", verify_ownership=False).check() is None
+    assert (
+        HumanSwitch(
+            tmp_path / "absent", authorized_user="operator", verify_ownership=False
+        ).check()
+        is None
+    )
 
     path = tmp_path / "present"
     path.write_text("stop", encoding="utf-8")
-    engaged = HumanSwitch(path, verify_ownership=False)
+    engaged = HumanSwitch(path, authorized_user="operator", verify_ownership=False)
     assert engaged.check().path == KILL_HUMAN
 
 

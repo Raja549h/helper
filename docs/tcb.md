@@ -132,9 +132,20 @@ Tests: `tests/test_audit.py`, `tests/test_audit_truncation.py`.
 The checkpoint key is read from `DevLocalSecretsBackend` — a plaintext `.dev_secrets.env` in the
 same state directory as the log itself ([src/asl/state.py:44](../src/asl/state.py#L44)), while
 `logger.py:30` claims the OS keyring. Off-box anchoring is `ssh user@host "cat >> path"`
-([src/asl/cli.py:376](../src/asl/cli.py#L376)); the remote *comparison* is not implemented
-(`cli.py:385-395` prints "Not full audit comparison yet"). **UNTESTED**: no test exercises a real
-remote witness. `tests/test_assume_breach.py:39-44` is a stub whose body is `pass`.
+([src/asl/cli.py](../src/asl/cli.py)); the anchor it ships (`count,head`) is now
+compared with the local chain's prefix by `asl verify --witness-remote`, so the
+claim the sink supports is the claim that is checked. **UNTESTED against a real
+remote host**: the tests mock ssh and assert the argv, the sink validation and the
+verdict, not a live anchor round-trip. `tests/test_assume_breach.py:39-44` is a stub
+whose body is `pass`.
+
+A second, unwired ssh anchoring path exists in [src/asl/audit/export.py:316](../src/asl/audit/export.py#L316)
+(`anchor_witness_ssh`): it validates only that the destination contains a colon and
+builds `["ssh", user_host, "cat >> …"]` without `--`, `BatchMode` or
+`StrictHostKeyChecking`, so a destination whose user part begins with `-` is still
+ssh-option injection there. Nothing in the CLI or the gateway calls it
+(`anchor_witness` has no production caller) — found while fixing the CLI path, left
+unfixed as out of Group 5 scope.
 
 ### kill
 Every independent path found in the tree, with what is proven:

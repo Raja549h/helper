@@ -10,6 +10,11 @@ here rather than assumed:
 * **A line that is not an entry is a failure, not a crash.** The log is
   attacker-influenced territory: ``null``, ``[1,2]`` or a truncated half-write
   must be reported, never raised out of the verifier.
+* **One verifier serves both CLI commands.** ``asl verify`` and ``asl audit
+  verify`` answer through :func:`verify_log` over :func:`resolve_log_path` with
+  :func:`asl.state.get_hmac_key` -- the key the writers seal with. Before that,
+  the ``audit`` group defaulted to a different file and a different key, so the
+  same log produced two contradictory verdicts.
 
 Legacy (unkeyed SHA-256) entries, keyed core entries and a log that mixes the
 two all verify through :func:`asl.audit.chain.verify_log_chain`.
@@ -27,7 +32,13 @@ class IntegrityError(Exception):
     pass
 
 
-def _resolve(log_path: str | None) -> Path:
+def resolve_log_path(log_path: str | os.PathLike | None = None) -> Path:
+    """The log the operator means: the one the writers write, unless told otherwise.
+
+    ``asl verify`` and ``asl audit verify`` both answer through this function, so
+    the two commands cannot drift apart on the default -- the defect that made an
+    operator see "log file does not exist" next to a live chain.
+    """
     if log_path:
         return Path(log_path)
     config = get_config()
@@ -35,24 +46,37 @@ def _resolve(log_path: str | None) -> Path:
 
 
 def verify_log(
-    log_path: str | None = None,
+    log_path: str | os.PathLike | None = None,
     witness_hash: str | None = None,
     *,
+    witness_anchor: tuple[int, str] | None = None,
+    checkpoint_path: str | os.PathLike | None = None,
     allow_missing_checkpoint: bool = False,
 ) -> tuple[bool, list[str]]:
     """Verify the audit chain. Returns ``(is_valid, messages)``.
 
+    This is the only verifier the CLI uses for the gateway chain, and it always
+    verifies with :func:`asl.state.get_hmac_key` -- the key the logger seals with.
+    A different key produces "key id does not match" on every entry, which an
+    operator cannot tell apart from tampering, so no caller may pass one.
+
     ``allow_missing_checkpoint`` only relaxes the *missing* anchor: a checkpoint
     that is present and does not match the log is always a failure.
+
+    ``witness_anchor`` is an off-box ``(count, head)`` anchor and is checked
+    against the prefix it names, so a witness shipped yesterday still constrains
+    today's log.
     """
-    path = _resolve(log_path)
+    path = resolve_log_path(log_path)
     if not path.exists():
         return False, ["Log file does not exist."]
 
     report = verify_log_chain(
         path,
         get_hmac_key(),
+        checkpoint_path=checkpoint_path,
         witness_hash=witness_hash,
+        witness_anchor=witness_anchor,
         require_checkpoint=not allow_missing_checkpoint,
     )
     if report.ok:
@@ -60,13 +84,13 @@ def verify_log(
     return False, list(report.errors)
 
 
-def get_witness(log_path: str | None = None) -> tuple[str, int]:
+def get_witness(log_path: str | os.PathLike | None = None) -> tuple[str, int]:
     """The current ``(head_hash, entry_count)`` anchor, for off-box recording.
 
     Non-entry lines are not counted: a witness that includes them would not
     match the chain the operator anchors elsewhere.
     """
-    path = _resolve(log_path)
+    path = resolve_log_path(log_path)
     if not path.exists():
         return GENESIS_HASH, 0
 

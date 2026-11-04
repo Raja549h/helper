@@ -10,6 +10,8 @@ from asl.runenv.workspace import (
     PolicyDenied,
     ResidualStateError,
     RunEnvironment,
+    WorkspaceDestroyError,
+    WorkspaceEscape,
     tree_digest,
 )
 
@@ -19,6 +21,8 @@ __all__ = [
     "ImageMismatch",
     "ResidualStateError",
     "PolicyDenied",
+    "WorkspaceEscape",
+    "WorkspaceDestroyError",
     "tree_digest",
     "EMPTY_DIGEST",
 ]

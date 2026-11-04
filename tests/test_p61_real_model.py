@@ -77,11 +77,21 @@ def _token(gateway, agent_id, action, arguments=None):
     ).to_wire()
 
 
-def test_output_channel_routes_model_response(gateway):
+def test_output_channel_routes_model_response(gateway, monkeypatch):
     """The fake model's response is routed through OutputChannel.
 
     The response must be schema-validated, canonicalised, and caps-enforced.
     """
+    # Group 5, item 5.5: the gateway executes for real now, and a ``read_file``
+    # call carries no command line for it to run. A TEST-ONLY echo double stands in
+    # for the tool so this test keeps observing the routing of a *successful*
+    # result, which is its subject.
+    import json
+
+    monkeypatch.setattr(
+        gateway, "_run_tool", lambda tool_name, arguments: json.dumps(dict(arguments))
+    )
+
     # Model wants to call a tool - this goes through the gateway
     request = ToolCallRequest(
         tool_name="read_file",

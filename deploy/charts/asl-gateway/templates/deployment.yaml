@@ -63,6 +63,14 @@ spec:
           env:
             - name: ASL_STATE_DIR
               value: {{ .Values.state.mountPath | quote }}
+            {{- if .Values.sandbox.imageDigest }}
+            # Tool execution is pinned to the bytes this digest names. A tag can
+            # be re-pointed upstream after the deployment was reviewed, so the
+            # chart only ever passes a digest and the gateway rejects anything
+            # else at config load.
+            - name: ASL_SANDBOX_IMAGE_DIGEST
+              value: {{ .Values.sandbox.imageDigest | quote }}
+            {{- end }}
             - name: ASL_HOST
               value: "0.0.0.0"
             - name: ASL_PORT

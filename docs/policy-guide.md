@@ -63,6 +63,53 @@ secret_access:
   base64 (standard and URL-safe, padded and unpadded) and URL-encoded forms before
   it leaves the gateway.
 
+### Where the grant sits in the decision
+
+A grant is a second key on the same door, not a shortcut through it:
+
+- Rule evaluation runs first (`allow` / `require_approval` / `deny`, with
+  `deny > require_approval > allow` across every policy file). A tool that is not
+  allowed to run never reaches injection, so no `secret_access` rule can smuggle a
+  call past a DENY.
+- Injection happens after that decision, on the argument tree the decision was made
+  about -- the same canonicalised, digest-checked tree, so a placeholder cannot be
+  swapped in after the policy has looked away.
+- `require_approval` does not imply a grant. An operator approving a call approves
+  the action; the (tool, key) pair is still checked against `secret_access` when the
+  arguments are expanded, and an ungranted pair is still refused.
+- Grants are additive and order-independent, like rules: any `secret_access` entry
+  in any policy file that matches the tool glob and names the key exactly is a
+  grant. There is no "deny this grant" form -- remove the rule instead.
+
+### Creating the keys a grant names
+
+The names in `secret_access` are vault entries, and the vault is keyed by
+`ASL_VAULT_KEY` (a base64 32-byte master key, from the environment only -- never an
+argument, because a key on a command line lands in the process list and shell history):
+
+```bash
+export ASL_VAULT_KEY=$(python -c "import secrets,base64;print(base64.b64encode(secrets.token_bytes(32)).decode())")
+asl vault set stripe_key      # reads the value with a hidden prompt, never from argv
+asl vault list                # key names only; values are never listed
+asl vault rotate-key          # re-seals every row; aborts without writing if any row will not open
+```
+
+With no `ASL_VAULT_KEY`, the gateway has no vault: a call that names any secret is
+refused with `Secret injection failed` rather than executed with a literal
+`{{secret:KEY}}` in its arguments.
+
+### What the operator is told, and what the agent is told
+
+- The agent gets one fixed string, `Secret injection failed`, for every refusal:
+  ungranted key, missing key, over-depth placeholder tree, unopenable vault row. It
+  never learns which of those happened, and never sees a value or an exception text.
+- The gateway log gets the names and the reason -- tool, key, whether the key
+  existed -- and never the secret material. That is where a denied grant is
+  investigated.
+- A secret that *was* spent is registered with the redactor at the moment of
+  injection, so it is stripped from the result in every encoding before the output
+  channel sees it.
+
 Re-keying a vault is an operator action: `asl vault rotate-key` reads the new
 base64 master key from `ASL_VAULT_NEW_KEY` (or prompts for it) and re-seals every
 row in place, aborting without a write if any row will not open.

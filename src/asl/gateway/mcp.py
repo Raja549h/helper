@@ -217,6 +217,16 @@ async def mcp_call(request: Request) -> dict[str, Any]:
             status_code=401,
         )
 
+    if response.not_implemented:
+        # Nothing in this deployment can run the call, and forwarding it to an
+        # upstream MCP server is not implemented either. That is 501, said in
+        # fixed words: a 200 whose "result" nobody produced would be the proxy
+        # inventing an outcome for the agent.
+        logger.warning("MCP proxy has no executor for tool %r", tool_name)
+        raise HTTPException(
+            status_code=501, detail="Tool execution not implemented by this proxy"
+        )
+
     if not response.success:
         # Fail closed - route the denial through the OutputChannel so the
         # agent never receives a raw (potentially covert-channel-carrying)

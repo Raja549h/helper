@@ -7,6 +7,7 @@ assertions mean the same thing on Windows and POSIX hosts.
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
@@ -609,9 +610,25 @@ def test_gateway_executes_the_canonicalised_arguments_it_approved(tmp_path, monk
         ],
     )
     gateway, authority = gateway_for(tmp_path, policy_dir, monkeypatch)
+
+    # Group 5, item 5.5 removed the mock executor that used to return the argument
+    # tree as the tool's "result". This test is about which tree reaches the tool,
+    # so the tree is now captured at the tool boundary by a TEST-ONLY echo double
+    # instead of read back out of a fabricated string. Both original assertions are
+    # kept, and the one that matters ("what the tool was handed") is now direct.
+    seen: list[dict] = []
+
+    def echo_tool(tool_name, arguments):
+        seen.append(dict(arguments))
+        return json.dumps(dict(arguments), default=str)
+
+    monkeypatch.setattr(gateway, "_run_tool", echo_tool)
+
     res = gateway.process_tool_call(minted(gateway, authority, "exec", {"cmd": "ls%20-la"}))
 
     assert res.success is True, res.error
+    assert seen, "the approved call never reached the executor"
+    assert seen[-1]["cmd"] == "ls -la", "the tool was handed the raw, not the canonical, tree"
     assert "ls -la" in res.result
     assert "ls%20-la" not in res.result
 

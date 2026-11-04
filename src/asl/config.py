@@ -42,6 +42,7 @@ class ASLConfig(BaseSettings):
     vault_key: str = ""
     kill_switch_file: Path = Field(default_factory=lambda: _state("killswitch.db"))
     audit_log_path: Path = Field(default_factory=lambda: _state("asl_audit.jsonl"))
+    baseline_db_path: Path = Field(default_factory=lambda: _state("asl_baseline.db"))
 
     approval_timeout_seconds: int = 300
     max_calls_per_minute: int = 60
@@ -57,6 +58,11 @@ class ASLConfig(BaseSettings):
     unsafe_local: bool = False  # Must be explicitly set to bypass Docker
     docker_memory_limit: str = "256m"
     docker_cpu_limit: float = 0.5
+    #: The container image every sandboxed tool call runs in, pinned by content
+    #: digest (``<image>@sha256:<64 hex>``). Empty means "no container backend is
+    #: configured", and the gateway falls back to the process sandbox -- it never
+    #: falls back to an unpinned tag.
+    sandbox_image_digest: str = ""
 
     # Privacy
     store_raw_data: bool = False
@@ -103,6 +109,24 @@ class ASLConfig(BaseSettings):
         if not (1 <= v <= 65535):
             raise ValueError("Port must be between 1 and 65535.")
         return v
+
+    @field_validator("sandbox_image_digest")
+    @classmethod
+    def validate_sandbox_image(cls, v: str) -> str:
+        """A configured sandbox image is accepted only when pinned by digest.
+
+        Checked at load, not at first execution: ``alpine:latest`` in the config
+        looks like a pin and reads as one in a review, but whoever controls the
+        registry can move that tag under the deployment.
+        """
+        if not v:
+            return v
+        from asl.sandbox.docker import SandboxGuardError, pinned_image_reference
+
+        try:
+            return pinned_image_reference(v)
+        except SandboxGuardError as exc:
+            raise ValueError(str(exc)) from exc
 
 
 # Alias for compatibility

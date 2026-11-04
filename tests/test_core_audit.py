@@ -22,7 +22,7 @@ from asl.core.audit import (
     verify_chain,
 )
 from asl.core.canonical import canonical_bytes
-from asl.core.tokens import load_or_create_signing_key
+from asl.state import get_hmac_key
 
 KEY = b"a" * 32
 
@@ -259,8 +259,16 @@ def test_checkpoint_export_writes_a_local_file(chain, tmp_path):
 
 
 def _prepared_chain(tmp_path, monkeypatch):
-    monkeypatch.setenv("ASL_CORE_KEY_PATH", str(tmp_path / "core_signing.key"))
-    key = load_or_create_signing_key()
+    """A core-format chain sealed with the key the audit writers seal with.
+
+    ``asl audit verify`` now answers through ``asl.audit.verify``: one authoritative
+    key (``asl.state.get_hmac_key``) and one default log for every CLI verifier.
+    These three CLI tests previously pinned the command to the core token key, and
+    that split -- the same log, two contradictory verdicts -- was the defect, so the
+    expectation changed with it. The entry format under test is still the core one.
+    """
+    monkeypatch.setenv("ASL_STATE_DIR", str(tmp_path))
+    key = get_hmac_key()
     log = tmp_path / "core_audit.jsonl"
     chain = AuditChain(log, key)
     chain.append("e1")

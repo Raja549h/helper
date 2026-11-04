@@ -1,4 +1,5 @@
 import os
+import re
 import subprocess  # nosec: B404
 from pathlib import Path
 
@@ -7,6 +8,34 @@ from asl.state import get_state_dir
 
 class SandboxGuardError(Exception):
     pass
+
+
+#: Characters a container reference is allowed to contain. Anything outside this
+#: set (quotes, backticks, spaces, ``$``) has no business reaching a command
+#: line, and a reference is exactly where a config value can be attacker-supplied.
+_IMAGE_REF_CHARS_RE = re.compile(r"^[A-Za-z0-9._:/@+-]+$")
+#: ``<name>@sha256:<64 hex>`` -- the only form that names *this* bytes, forever.
+_IMAGE_DIGEST_RE = re.compile(r"^[^@]+@sha256:[0-9a-f]{64}$")
+
+
+def pinned_image_reference(image: str) -> str:
+    """Return a digest-pinned image reference, or refuse it.
+
+    A tag (``alpine``, ``alpine:3.19``, ``alpine:latest``) is a mutable pointer:
+    whoever controls the registry can re-point it at different bytes after the
+    deployment is reviewed. The digest is the only reference that cannot.
+    """
+    ref = (image or "").strip()
+    if not ref:
+        raise SandboxGuardError("REFUSED: no sandbox image reference given.")
+    if not _IMAGE_REF_CHARS_RE.match(ref):
+        raise SandboxGuardError("REFUSED: sandbox image reference has an invalid character.")
+    if not _IMAGE_DIGEST_RE.match(ref):
+        raise SandboxGuardError(
+            "REFUSED: sandbox image must be pinned by SHA256 digest "
+            f"('<image>@sha256:<64 hex>'), got '{ref}'."
+        )
+    return ref
 
 
 def check_mount_overlap(workdir: str) -> None:

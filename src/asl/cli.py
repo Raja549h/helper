@@ -7,6 +7,8 @@ import contextlib
 import getpass
 import json
 import os
+import re
+import shlex
 import sqlite3
 import sys
 
@@ -157,6 +159,110 @@ def resume():
     click.secho("KILL SWITCH DEACTIVATED. Normal operations resumed.", fg="green")
 
 
+#: Valid user@host for an off-box witness sink. No leading "-" on the user part
+#: (which ssh would interpret as an option), and the host is a simple DNS name.
+_REMOTE_USER_HOST_RE = re.compile(r"^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+$")
+
+
+def _parse_remote_spec(remote: str) -> tuple[str, str]:
+    """Parse and validate a ``user@host:/remote/path`` witness sink spec.
+
+    Returns ``(user_host, remote_path)``. Raises :class:`ValueError` on any
+    malformed input so the caller fails closed instead of executing a
+    potentially hostile ssh command.
+    """
+    if not isinstance(remote, str) or not remote:
+        raise ValueError("remote witness sink must be a non-empty user@host:/path string")
+
+    # Split on the first colon only: the path may itself contain colons
+    # (e.g. Windows drives), so ``split(":", 1)`` keeps them intact.
+    if ":" not in remote:
+        raise ValueError("remote witness sink must include a :/path component")
+    user_host, remote_path = remote.split(":", 1)
+    if not remote_path:
+        raise ValueError("remote witness sink must include a non-empty path")
+
+    # The user part must not start with "-" (ssh option injection).
+    user = user_host.split("@", 1)[0]
+    if user.startswith("-"):
+        raise ValueError("remote user must not start with '-' (ssh option injection)")
+
+    # Valid user@host: letters, digits, ., -, _ only; no leading dash on user.
+    if not _REMOTE_USER_HOST_RE.match(user_host):
+        raise ValueError(
+            "remote user_host must match user@host (letters, digits, ., -, _ only; "
+            "no leading dash, no spaces)"
+        )
+
+    return user_host, remote_path
+
+
+def _ssh_cmd(user_host: str, remote_path: str, tail: bool = False) -> list[str]:
+    """Build a hardened ssh argv: no shell, BatchMode, strict host key checking."""
+    quoted = shlex.quote(remote_path)
+    remote_cmd = f"tail -n 1 {quoted}" if tail else f"cat >> {quoted}"
+    return [
+        "ssh",
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "StrictHostKeyChecking=yes",
+        "--",
+        user_host,
+        remote_cmd,
+    ]
+
+
+class RemoteWitnessError(Exception):
+    """An off-box witness step failed, with a message that is safe to print."""
+
+
+#: An off-box witness line is ``<count>,<head-hash>`` -- what ``witness --auto`` appends.
+_ANCHOR_RE = re.compile(r"^(\d+),([0-9a-fA-F]{64})$")
+
+
+def _parse_remote_anchor(text: str) -> tuple[int, str]:
+    """Read the newest ``count,head`` anchor out of what the witness sink returned.
+
+    Strict on purpose: the sink is another machine's file, and anything that is
+    not exactly a count and a digest is not evidence about this chain. The last
+    line wins, because the newest anchor is the claim the operator is checking.
+    """
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if not lines:
+        raise ValueError("the remote witness sink holds no anchor")
+    match = _ANCHOR_RE.match(lines[-1])
+    if match is None:
+        raise ValueError("remote witness anchor is not '<count>,<64-hex-digest>'")
+    return int(match.group(1)), match.group(2).lower()
+
+
+def _run_witness_ssh(cmd: list[str], *, payload: bytes | None = None) -> str:
+    """Run one hardened ssh call and return its stdout, naming failures, not repeating them.
+
+    ``subprocess`` exceptions quote the argv in their messages and the argv holds
+    the remote sink path, so each failure becomes fixed text here.
+    """
+    import subprocess  # nosec: B404
+
+    try:
+        result = subprocess.run(  # noqa: S603 - witness ssh, argv built by _ssh_cmd  # nosec: B603
+            cmd,
+            input=payload,
+            check=True,
+            capture_output=True,
+            text=payload is None,
+            timeout=10,
+        )
+    except subprocess.TimeoutExpired:
+        raise RemoteWitnessError("the remote witness did not answer within 10s") from None
+    except subprocess.CalledProcessError as exc:
+        raise RemoteWitnessError(f"ssh exited with status {exc.returncode}") from None
+    except OSError:
+        raise RemoteWitnessError("ssh could not be started") from None
+    return result.stdout if isinstance(result.stdout, str) else ""
+
+
 @main.command()
 @click.option(
     "--witness",
@@ -189,16 +295,26 @@ def verify(witness_hash, witness_remote, allow_missing_checkpoint):
 
     if witness_remote:
         try:
-            import subprocess  # nosec: B404
+            user_host, remote_path = _parse_remote_spec(witness_remote)
+            remote_stdout = _run_witness_ssh(_ssh_cmd(user_host, remote_path, tail=True))
+            anchor_count, anchor_head = _parse_remote_anchor(remote_stdout)
+        except (ValueError, RemoteWitnessError) as exc:
+            click.echo(f"Failed to verify against remote: {exc}")
+            sys.exit(1)
 
-            user_host, path = witness_remote.split(":")
-            cmd = ["ssh", user_host, f"tail -n 1 {path}"]
-            result = subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=10)  # noqa: S603 - legitimate subprocess call for system administration  # nosec: B603
-            remote_data = result.stdout.strip()
-            click.echo(f"Remote witness states: {remote_data}")
-            click.echo("Local verification passed. (Not full audit comparison yet)")
-        except Exception as e:
-            click.echo(f"Failed to verify against remote: {e}")
+        from asl.audit.verify import verify_log
+
+        click.echo(f"Remote witness anchors {anchor_count} entries at head {anchor_head}.")
+        is_valid, messages = verify_log(
+            witness_anchor=(anchor_count, anchor_head),
+            allow_missing_checkpoint=allow_missing_checkpoint,
+        )
+        if is_valid:
+            click.secho("Witness agrees with the local chain. " + messages[0], fg="green")
+        else:
+            click.secho("LOCAL CHAIN OR WITNESS CHECK FAILED", fg="red", bold=True)
+            for msg in messages:
+                click.secho(msg, fg="red")
             sys.exit(1)
         return
 
@@ -249,20 +365,18 @@ def witness(auto):
 
         click.echo(f"Shipping witness to {remote}...")
         try:
-            import subprocess  # nosec: B404
-
-            # Expected format for remote: user@host:/path/to/append_only_log
-            user_host, path = remote.split(":")
-            payload = f"{entry_count},{current_hash}\n".encode()
-
-            # Using force-command style on remote side or simply cat >> path if isolated
-            # We avoid shell string interpolation of the hash/count to prevent injection
-            cmd = ["ssh", user_host, f"cat >> {path}"]
-            subprocess.run(cmd, input=payload, check=True, capture_output=True, timeout=10)  # noqa: S603 - legitimate subprocess call for system administration  # nosec: B603
-            click.echo("Successfully anchored witness off-box.")
-        except Exception as e:
-            click.echo(f"Failed to ship witness: {e}")
+            user_host, remote_path = _parse_remote_spec(remote)
+        except ValueError as exc:
+            click.echo(f"Failed to ship witness: {exc}")
             sys.exit(1)
+
+        payload = f"{entry_count},{current_hash}\n".encode()
+        try:
+            _run_witness_ssh(_ssh_cmd(user_host, remote_path, tail=False), payload=payload)
+        except RemoteWitnessError as exc:
+            click.echo(f"Failed to ship witness: {exc}")
+            sys.exit(1)
+        click.echo("Successfully anchored witness off-box.")
 
 
 @main.command()
@@ -1023,7 +1137,14 @@ def doctor():
 
 @main.group()
 def audit() -> None:
-    """Verify and export the trusted-core audit chain."""
+    """Verify and export the audit chain the gateway writes.
+
+    Both commands answer through ``asl.audit.verify``: the authoritative key is
+    the one every writer seals with (``asl.state.get_hmac_key``) and the default
+    log is the one every writer opens (``config.audit_log_path``). The old
+    ``core_audit.jsonl`` default belonged to ``asl run-assurance``, which writes
+    and verifies that separate manifest chain with the core token key.
+    """
 
 
 @audit.command(name="verify")
@@ -1031,7 +1152,7 @@ def audit() -> None:
     "--log",
     "log_path",
     default=None,
-    help="Audit log to verify (default: the core state directory).",
+    help="Audit log to verify (default: the log the audit writers append to).",
 )
 @click.option(
     "--checkpoint",
@@ -1040,30 +1161,33 @@ def audit() -> None:
     help="Checkpoint to verify against (default: <log>.checkpoint).",
 )
 def audit_verify(log_path, checkpoint_path):
-    """Verify the tamper-evident chain against the latest checkpoint."""
+    """Verify the tamper-evident chain against the latest checkpoint.
+
+    Same file, same key, same verifier as ``asl verify``: the two commands must
+    never disagree about one log.
+    """
     import sys
     from pathlib import Path
 
-    from asl.core.audit import default_audit_log_path, verify_chain
-    from asl.core.tokens import TokenError, load_or_create_signing_key
+    from asl.audit.verify import resolve_log_path, verify_log
 
-    log = Path(log_path) if log_path else default_audit_log_path()
-    checkpoint = Path(checkpoint_path) if checkpoint_path else Path(str(log) + ".checkpoint")
+    target = resolve_log_path(log_path)
     try:
-        key = load_or_create_signing_key()
-    except TokenError as exc:
-        click.secho(f"Cannot read the core signing key: {exc}", fg="red", bold=True)
+        is_valid, messages = verify_log(
+            target, checkpoint_path=Path(checkpoint_path) if checkpoint_path else None
+        )
+    except Exception as exc:  # noqa: BLE001 - the operator gets a verdict, not a traceback
+        click.secho(
+            f"Audit chain could not be verified: {type(exc).__name__}", fg="red", bold=True
+        )
         sys.exit(1)
 
-    status = verify_chain(log, key, checkpoint_path=checkpoint)
-    if status.ok:
-        click.secho(
-            f"Audit chain verified: {status.count} entries, head {status.head_hash}", fg="green"
-        )
+    if is_valid:
+        click.secho(f"Audit chain verified: {messages[0]} ({target})", fg="green")
         return
     click.secho("AUDIT CHAIN FAILED VERIFICATION:", fg="red", bold=True)
-    for error in status.errors:
-        click.secho(f"  - {error}", fg="red")
+    for message in messages:
+        click.secho(f"  - {message}", fg="red")
     sys.exit(1)
 
 
@@ -1072,7 +1196,7 @@ def audit_verify(log_path, checkpoint_path):
     "--log",
     "log_path",
     default=None,
-    help="Audit log to checkpoint (default: the core state directory).",
+    help="Audit log to checkpoint (default: the log the audit writers append to).",
 )
 @click.option(
     "--out",
@@ -1083,21 +1207,29 @@ def audit_verify(log_path, checkpoint_path):
 def audit_checkpoint(log_path, out_path):
     """Export the current (count, head_hash) checkpoint for off-box publishing.
 
-    Writes a local file only: there is deliberately no network upload here.
+    Writes a local file only: there is deliberately no network upload here. The
+    chain is re-verified first -- a checkpoint exported over a chain that does not
+    verify would anchor damage instead of recording it.
     """
     import sys
-    from pathlib import Path
 
-    from asl.core.audit import AuditChain, default_audit_log_path
-    from asl.core.tokens import TokenError, load_or_create_signing_key
+    from asl.audit.chain import PayloadChain
+    from asl.audit.verify import resolve_log_path
+    from asl.core.audit import AuditError
+    from asl.state import get_hmac_key
 
-    log = Path(log_path) if log_path else default_audit_log_path()
+    log = resolve_log_path(log_path)
+    if not log.exists():
+        click.secho(f"No audit log at {log}", fg="red", bold=True)
+        sys.exit(1)
+
     try:
-        key = load_or_create_signing_key()
-        chain = AuditChain(log, key)
+        chain = PayloadChain(log, get_hmac_key())
         target = chain.write_checkpoint(out_path)
-    except (TokenError, OSError, ValueError) as exc:
-        click.secho(f"Failed to export checkpoint: {exc}", fg="red", bold=True)
+    except (AuditError, OSError, ValueError) as exc:
+        click.secho(
+            f"Failed to export checkpoint: {type(exc).__name__}", fg="red", bold=True
+        )
         sys.exit(1)
     click.secho(
         f"Checkpoint exported to {target} (entries={chain.count}, head={chain.head_hash})",
