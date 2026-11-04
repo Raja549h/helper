@@ -581,8 +581,11 @@ class Gateway:
             )
 
         # Post-execution 1: Output Scanner (Prompt Injection detection)
+        # ``agent_id`` is the identity this call was authenticated under, and it
+        # is passed as the *verified* key: the taint mark has to land on the
+        # agent the gateway checked, not on a name the caller repeated.
         safe_result = self.risk_scorer.output_scanner.scan_output(
-            agent_id, request.tool_name, raw_result
+            agent_id, request.tool_name, raw_result, verified_agent_id=agent_id
         )
 
         # Post-execution 2: Redact secrets from result

@@ -81,6 +81,36 @@ asl vault list             # key names only -- values are never listed
 Full semantics, including what the agent is told versus what the log is told:
 [docs/policy-guide.md](docs/policy-guide.md#secret-grants-secret_access).
 
+## What actually runs the tool (and why nothing runs silently)
+
+An allowed call still has to be executed, and ASL will only execute it somewhere
+it can confine it. **There is no mock executor and no fallback that hands back a
+plausible result.** A call is answered in exactly one of three ways:
+
+| Situation | Answer |
+|-----------|--------|
+| A backend ran the command | its real output, redacted |
+| The backend that was selected cannot confine the run (host cannot enforce the resource caps, no docker for a pinned image, the state dir overlaps the working tree) | `success: false` -- `Command refused by the sandbox backend`, reason in the operator log only |
+| Nothing in this deployment can carry the call out at all -- it has no command to run, or its arguments are not a mapping | **`HTTP 501 Tool execution not implemented by this proxy`** |
+
+The third row is the one that used to be a `200`. Before hardening item 5.5, an
+unexecutable call returned a mock string as its `result`, so every test, report
+and human approval downstream was reasoning about an outcome no machine had
+produced. 501 is the honest version of the same sentence: *this proxy cannot
+carry out the call.*
+
+The backend is chosen by the **operator's configuration**, never by the call:
+
+| Config | Executor | Confinement |
+|--------|----------|-------------|
+| *(nothing set -- the default)* | `ProcessSandbox` | this OS's own primitives: job objects / rlimits, scrubbed environment, wall-clock and output caps. It refuses to start when the host cannot enforce the limits it was asked to hold |
+| `ASL_SANDBOX_IMAGE_DIGEST=sha256:…` | pinned container | `--network none`, read-only rootfs, unprivileged user. No docker on the host is a refusal, not a quiet downgrade to running on the host |
+| `ASL_UNSAFE_LOCAL=true` | `LocalExecutor` | **none.** Runs the agent's command line on the host, logs a warning, and marks the report UNSAFE. A development opt-in only -- no shipped `Dockerfile`, `deploy/`, `contrib/` or workflow sets it, and a repository test fails if one ever does |
+
+So an ASL deployment says one of two things: "this ran, here is the output", or
+"nothing here ran it". On a Windows laptop with no container runtime the honest
+answer is the second one until the operator picks a backend.
+
 Verify what the layer actually earns:
 
 ```bash

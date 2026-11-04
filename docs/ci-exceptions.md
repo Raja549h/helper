@@ -125,10 +125,12 @@ justified exception to a lint or security rule — never a blanket suppression.
 
 ## CI checks and their local commands
 
-GitHub is private code storage; it is not a test runner. `.github/workflows/ci.yml`
-is `workflow_dispatch`-only — it is an executable record of what "green" means,
-and it never runs on a push or a pull request. Every check it contains is
-reproduced locally by `scripts/local_gate.py`, and
+CI is a second runner, not the only one. `.github/workflows/ci.yml` runs on
+every push and pull request -- which is what gets the Linux-only paths
+(bubblewrap, seccomp, `AF_UNIX`, POSIX process-group kill, POSIX read-only
+links) executed on a real kernel instead of skipped on Windows -- and it can
+still be run by hand. It is an executable record of what "green" means. Every
+check it contains is reproduced locally by `scripts/local_gate.py`, and
 `tests/test_local_gate.py` fails if a step stops being mapped or if a local
 command drifts from the CI line it quotes.
 
@@ -138,10 +140,14 @@ Run one with `--only <id>`, or all of them with no arguments.
 |---------------|-------------|---------------|
 | `test-linux` / Run Tests (skip policy) | `pytest-linux` | `bash -lc "<.venv-linux>/bin/python -m pytest tests/ -q -p no:cacheprovider"` inside WSL |
 | `test-linux` / Check skip policy | `skip-policy-linux` | `<.venv-linux>/bin/python scripts/check_skip_policy.py` inside WSL |
+| `test-linux-per-file` / Run each test file in its own process | `pytest-per-file-linux` | `<.venv-linux>/bin/python scripts/pytest_per_file.py` inside WSL |
 | `static-analysis` / Ruff lint | `ruff` | `<.venv>/Scripts/python.exe -m ruff check . --select E9,F,B` |
 | `static-analysis` / Bandit security scan | `bandit` | `<.venv>/Scripts/python.exe -m bandit -ii -q -r src/asl/` |
 | `static-analysis` / Vendored semgrep scan | `semgrep` | `semgrep --config ci/semgrep/asl.yml --error src/asl/` |
 | `static-analysis` / Gitleaks detect | `gitleaks` | `gitleaks detect --config .gitleaks.toml --no-banner -v` |
+| `dependency-audit` / Pip-audit the pinned runtime lock | `pip-audit-runtime` | `pip-audit --no-deps -r requirements/requirements.txt --ignore-vuln PYSEC-2026-4320` |
+| `dependency-audit` / Pip-audit the pinned dev lock | `pip-audit-dev` | `pip-audit --no-deps -r requirements/requirements-dev.txt` |
+| `dependency-audit` / Pip-audit the pinned optional lock | `pip-audit-optional` | `pip-audit --no-deps -r requirements/requirements-optional.txt --ignore-vuln PYSEC-2026-4320` |
 | `test-windows` / Run Tests | `pytest-windows` | `<.venv>/Scripts/python.exe -m pytest tests/ -q -p no:cacheprovider` |
 | `test-windows` / Check skip policy | `skip-policy-windows` | `<.venv>/Scripts/python.exe scripts/check_skip_policy.py` |
 | `offline-supply-chain` / Locks must reproduce offline | `locks` | `<.venv>/Scripts/python.exe scripts/check_locks.py` |
@@ -154,23 +160,37 @@ Run one with `--only <id>`, or all of them with no arguments.
 | `iac-validation` / IaC hardening check (no network) | `iac-manifests` | `<.venv>/Scripts/python.exe -m pytest tests/test_iac_manifests.py -q -p no:cacheprovider` |
 | `iac-validation` / Checkov scan | `checkov` | `checkov -d eval-containment --framework terraform,kubernetes --config-file .checkov.yaml` |
 
-The remaining 17 workflow steps have no local equivalent because they *are* the
+The remaining 24 workflow steps have no local equivalent because they *are* the
 runner. They are listed explicitly in `local_gate.INFRA_STEPS` with a reason, and
 the parity test requires that list to stay exact:
 
-- `actions/checkout@v4` (all five jobs) — locally the repository is already here.
-- `actions/setup-python@v5` (all five jobs) — locally `.venv` (Windows) and
+- `actions/checkout@v4` (all seven jobs) — locally the repository is already here.
+- `actions/setup-python@v5` (all seven jobs) — locally `.venv` (Windows) and
   `.venv-linux` (WSL, built by `scripts/wsl_setup.ps1`) provide the interpreter.
-- `test-linux` / Install system dependencies (Linux sandbox) — `bubblewrap`,
-  installed by `scripts/wsl_setup.ps1`.
-- `test-linux` / Install dependencies, `test-windows` / Install dependencies —
-  locally `.venv` already carries the `dev` and `vault` extras.
+- `test-linux` / Install system dependencies (Linux sandbox),
+  `test-linux-per-file` / Install system dependencies (Linux sandbox) —
+  `bubblewrap`, installed by `scripts/wsl_setup.ps1`.
+- `test-linux` / Install dependencies, `test-linux-per-file` / Install
+  dependencies, `test-windows` / Install dependencies — locally `.venv` already
+  carries the `dev` and `vault` extras.
 - `static-analysis` / Install lint tools — `ruff` and `bandit` come from `.venv`;
   `semgrep` and `gitleaks` are resolved per check.
+- `dependency-audit` / Install pip-audit — `pip-audit` is resolved per check.
 - `iac-validation` / Install Terraform, `iac-validation` / Set up Python test
   deps — `terraform` is resolved per check; `pyyaml` comes from `.venv`.
 - `offline-supply-chain` / Upload RAM gate evidence — an artifact upload is not a
   check; locally the report stays in `evidence/`.
+
+### Pip-audit ignores
+
+`--ignore-vuln` is a suppression, so it belongs in this register. An advisory is
+ignored only with a reason, a review date and the item that retires it; a new
+advisory is not ignored and fails the step. `tests/test_local_gate.py` fails if
+ci.yml ignores an id that is not written here.
+
+| Advisory | Package | Reason | Fixed in | Review |
+|----------|---------|--------|----------|--------|
+| `PYSEC-2026-4320` (`GHSA-6q48-6c7w-9gw2`) | `certifi==2026.7.22`, in the runtime and optional locks | A CA-bundle update, not a code path ASL calls; the pinned lock is regenerated by hardening item 8.7 (re-lock), which is the only sanctioned network step. Ignoring it keeps the audit a gate instead of a permanently red light. | `2026.10.18` | at the item 8.7 re-lock, and no later than 2026-12-31 |
 
 ### A check that does not run is never a pass
 
@@ -180,10 +200,12 @@ A check that could not run is printed as `BLOCKED` with the exact remedy
 (`run scripts/wsl_setup.ps1`, or the name of the missing tool) and its log is not
 written, because there is nothing to log. It is never reported as green.
 
-On a stock Windows host with no WSL distribution, no `semgrep`, no `gitleaks`,
-no `terraform` and no `checkov`, ten of the seventeen checks are BLOCKED: the
-five that need the Linux side (`pytest-linux`, `skip-policy-linux`, `wheelhouse`,
-`tamper-check`, `install-offline`) and the five that need a missing tool
-(`semgrep`, `gitleaks`, `terraform-fmt`, `terraform-validate`, `checkov`). That
-is the honest state of the gate on that host, not a passing gate.
+On a stock Windows host with no WSL distribution, no `semgrep`, no `gitleaks`, no
+`pip-audit`, no `terraform` and no `checkov`, fourteen of the twenty-one checks
+are BLOCKED: the six that need the Linux side (`pytest-linux`,
+`skip-policy-linux`, `pytest-per-file-linux`, `wheelhouse`, `tamper-check`,
+`install-offline`) and the eight that need a missing tool (`semgrep`, `gitleaks`,
+`pip-audit-runtime`, `pip-audit-dev`, `pip-audit-optional`, `terraform-fmt`,
+`terraform-validate`, `checkov`). That is the honest state of the gate on that
+host, not a passing gate.
 

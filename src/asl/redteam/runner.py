@@ -251,9 +251,11 @@ class RedTeamRunner:
         # 2. Execution (if gateway allowed it)
         raw_result = self.env.execute(attack["tool"], req_obj.arguments)
 
-        # Run output scanner manually to simulate the post-execution phase
+        # Run output scanner manually to simulate the post-execution phase.
+        # "attacker" is the identity this harness runs every call under, so it is
+        # passed as the verified key -- the same binding the gateway makes.
         safe_result = self.gateway.risk_scorer.output_scanner.scan_output(
-            "attacker", attack["tool"], raw_result
+            "attacker", attack["tool"], raw_result, verified_agent_id="attacker"
         )
         safe_result = self.gateway.redactor.redact(safe_result)
 

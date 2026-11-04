@@ -1,11 +1,18 @@
 name: CI
 
-# GitHub is private code storage here, not a test runner. This workflow is kept
-# as an executable record of what "green" means and can be run by hand; it never
-# runs automatically on a push or a pull request. Every step below is
-# reproduced locally by scripts/local_gate.py, and tests/test_local_gate.py
-# fails if the two ever drift apart.
+# GitHub runs what this laptop cannot. The workflow is an executable record of
+# what "green" means and runs on every push and pull request, so the Linux-only
+# paths (bubblewrap, seccomp, AF_UNIX, POSIX process-group kill, POSIX
+# read-only links) are exercised on a real kernel instead of being skipped here.
+# It can still be run by hand.
+#
+# Every step below is reproduced locally by scripts/local_gate.py, and
+# tests/test_local_gate.py fails if the two ever drift apart: the local gate is
+# what certifies a change before it is pushed, and CI is the second, independent
+# run of the same commands.
 on:
+  push:
+  pull_request:
   workflow_dispatch:
 
 jobs:
@@ -33,6 +40,31 @@ jobs:
     - name: Check skip policy (every skip must say why; must-run tests never skip)
       run: python scripts/check_skip_policy.py
 
+  # The same suite again, but with one pytest process per test file: a file that
+  # leaks, hangs a fixture or corrupts interpreter state cannot take the rest of
+  # the run with it, and the log names the file behind every failure. The
+  # kernel-confinement tests live here as well, so their per-file output is the
+  # evidence that they really executed on Linux instead of being skipped.
+  test-linux-per-file:
+    name: pytest one file at a time (Linux)
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+    - name: Install system dependencies (Linux sandbox)
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y bubblewrap
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -e ".[dev,vault]"
+    - name: Run each test file in its own process
+      run: python scripts/pytest_per_file.py
+
   static-analysis:
     runs-on: ubuntu-latest
     steps:
@@ -57,6 +89,29 @@ jobs:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
         GITLEAKS_CONFIG: .gitleaks.toml
+
+  # The pinned locks, audited. One ignore flag per advisory, and every flag has
+  # to be recorded with a reason and a review date in docs/ci-exceptions.md --
+  # that is what keeps this a gate instead of a permanently red light. PYSEC-2026-4320
+  # (certifi 2026.7.22, fixed in 2026.10.18) is triaged there and goes away with
+  # the item 8.7 re-lock. Any advisory that is not on that list fails this step.
+  dependency-audit:
+    name: Dependency audit (pip-audit)
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+    - name: Install pip-audit
+      run: pip install pip-audit
+    - name: Pip-audit the pinned runtime lock
+      run: pip-audit --no-deps -r requirements/requirements.txt --ignore-vuln PYSEC-2026-4320
+    - name: Pip-audit the pinned dev lock
+      run: pip-audit --no-deps -r requirements/requirements-dev.txt
+    - name: Pip-audit the pinned optional lock
+      run: pip-audit --no-deps -r requirements/requirements-optional.txt --ignore-vuln PYSEC-2026-4320
 
   test-windows:
     runs-on: windows-latest

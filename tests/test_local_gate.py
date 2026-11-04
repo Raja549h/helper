@@ -1,9 +1,9 @@
 """The local gate must stay a faithful copy of CI.
 
-GitHub is storage, not a test runner. ``.github/workflows/ci.yml`` is read here
-as *data* -- a record of what "green" means -- and is never executed. Two things
-can rot, and both are failures, because the local gate is now the only thing
-that certifies green:
+CI is a second runner, not the only one. ``.github/workflows/ci.yml`` is read
+here as *data* -- a record of what "green" means -- and is never executed. Two
+things can rot, and both are failures, because the local gate is what certifies
+a change before it is ever pushed:
 
 * a workflow step can be added (or renamed) with no local command behind it, so
   a check silently stops existing; and
@@ -18,6 +18,7 @@ because they *are* the runner. Every step must be in one list or the other.
 from __future__ import annotations
 
 import importlib.util
+import re
 import sys
 from pathlib import Path
 
@@ -50,6 +51,11 @@ RUNNER_ONLY_ENV = {
     "GITLEAKS_CONFIG": "passed explicitly as --config .gitleaks.toml by the local argv",
 }
 
+#: Triggers CI may run on. ``pull_request_target`` is deliberately absent: it
+#: runs the base workflow with write-token secrets against a fork's code, and
+#: ``schedule`` is absent because a timer cannot be traced to a change.
+ALLOWED_TRIGGERS = {"push", "pull_request", "workflow_dispatch"}
+
 
 def _workflow_text() -> str:
     return GATE.WORKFLOW.read_text(encoding="utf-8")
@@ -64,6 +70,12 @@ def _triggers(document: dict):
     if "on" in document:
         return document["on"]
     return document.get(True)
+
+
+def _trigger_names(document: dict) -> set:
+    triggers = _triggers(document)
+    assert triggers is not None, "the workflow has no on: trigger block"
+    return {triggers} if isinstance(triggers, str) else set(triggers)
 
 
 def _step_key(step: dict) -> str:
@@ -173,25 +185,41 @@ def test_each_check_runs_in_the_same_directory_as_ci():
         assert step.get("working-directory") == check.cwd, f"{check.id} cwd drifted from ci.yml"
 
 
-# -- GitHub is storage, not a runner -----------------------------------------
+# -- CI runs early, on the kernel that has the features ----------------------
 
 
-def test_the_workflow_is_dispatch_only():
-    triggers = _triggers(_workflow())
-    assert triggers is not None, "ci.yml has no on: trigger block"
-    if isinstance(triggers, str):
-        triggers = {triggers: None}
-    assert "workflow_dispatch" in triggers, "ci.yml can no longer be run by hand"
-    for forbidden in ("push", "pull_request", "pull_request_target", "schedule"):
-        assert forbidden not in triggers, f"ci.yml still runs automatically on {forbidden}"
+def test_the_workflow_runs_on_push_and_pull_request():
+    """The Linux-only paths must execute, not be skipped on this host.
+
+    R5: this replaced an assertion that ci.yml be dispatch-only. That
+    expectation was the "GitHub is storage, not a runner" policy, which step
+    0.10 of the hardening programme reverses on purpose.
+    """
+    names = _trigger_names(_workflow())
+    assert {"push", "pull_request"} <= names, f"ci.yml no longer runs early: {sorted(names)}"
+    assert "workflow_dispatch" in names, "ci.yml can no longer be run by hand"
 
 
-def test_no_workflow_anywhere_runs_automatically():
+def test_no_workflow_triggers_on_anything_unreviewed():
     for path in (GATE.WORKFLOW.parent).glob("*.y*ml"):
-        triggers = _triggers(yaml.safe_load(path.read_text(encoding="utf-8")))
-        assert triggers is not None, f"{path.name} has no on: trigger block"
-        names = {triggers} if isinstance(triggers, str) else set(triggers)
-        assert names <= {"workflow_dispatch"}, f"{path.name} still triggers on {sorted(names)}"
+        names = _trigger_names(yaml.safe_load(path.read_text(encoding="utf-8")))
+        extra = names - ALLOWED_TRIGGERS
+        assert not extra, f"{path.name} triggers on {sorted(extra)}"
+
+
+def test_the_per_file_job_runs_where_the_linux_only_tests_execute():
+    """Per-file pytest on ubuntu-latest: the place bubblewrap and AF_UNIX exist."""
+    job = _workflow()["jobs"]["test-linux-per-file"]
+    assert job["runs-on"] == "ubuntu-latest", "the Linux-only tests stopped having a Linux kernel"
+    assert any(s.get("run", "").strip() == "python scripts/pytest_per_file.py" for s in job["steps"])
+
+
+def test_every_ignored_advisory_is_recorded_with_a_reason():
+    """A pip-audit ignore is a suppression, so it has to appear in the register."""
+    ignored = set(re.findall(r"--ignore-vuln\s+(\S+)", _workflow_text()))
+    register = (GATE.ROOT / "docs" / "ci-exceptions.md").read_text(encoding="utf-8")
+    undocumented = sorted(v for v in ignored if v not in register)
+    assert not undocumented, f"advisories ignored in ci.yml with no recorded reason: {undocumented}"
 
 
 # -- a blocked check is never a pass -----------------------------------------

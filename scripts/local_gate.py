@@ -1,9 +1,10 @@
 #!/usr/bin/env python
-"""Every CI check, runnable locally. GitHub is storage, not a test runner.
+"""Every CI check, runnable locally. GitHub is a second runner, not the only one.
 
-``.github/workflows/ci.yml`` is dispatch-only: it records what "green" means and
-can be run by hand, but nothing here depends on it, on GitHub Actions, or on any
-online service to test, run or produce evidence.
+``.github/workflows/ci.yml`` runs on a push and a pull request -- it is where the
+Linux-only paths get exercised on a real kernel -- but nothing here depends on it
+to test, run or produce evidence: every check below is reproduced on this host,
+and the workflow can also be run by hand.
 
 Each entry in :data:`CHECKS` is one CI step. The verbatim CI command line is
 kept in ``ci`` next to the local command that reproduces it, and
@@ -51,11 +52,24 @@ INFRA_STEPS = {
     ("test-linux", "Install system dependencies (Linux sandbox)"): (
         "setup: bubblewrap is installed by scripts/wsl_setup.ps1"
     ),
+    ("test-linux-per-file", "uses:actions/checkout@v4"): (
+        "the runner provides the checkout; locally the repo is already here"
+    ),
+    ("test-linux-per-file", "Set up Python"): "the runner provides the interpreter; locally use .venv",
+    ("test-linux-per-file", "Install system dependencies (Linux sandbox)"): (
+        "setup: bubblewrap is installed by scripts/wsl_setup.ps1"
+    ),
+    ("test-linux-per-file", "Install dependencies"): "setup: the local venv already has dev+vault extras",
     ("static-analysis", "uses:actions/checkout@v4"): "the runner provides the checkout; locally the repo is already here",
     ("static-analysis", "Set up Python"): "the runner provides the interpreter; locally use .venv",
     ("static-analysis", "Install lint tools"): (
         "setup: ruff and bandit come from the venv; semgrep/gitleaks are resolved per check"
     ),
+    ("dependency-audit", "uses:actions/checkout@v4"): (
+        "the runner provides the checkout; locally the repo is already here"
+    ),
+    ("dependency-audit", "Set up Python"): "the runner provides the interpreter; locally use .venv",
+    ("dependency-audit", "Install pip-audit"): "setup: pip-audit is resolved per check",
     ("test-windows", "uses:actions/checkout@v4"): "the runner provides the checkout; locally the repo is already here",
     ("test-windows", "Set up Python"): "the runner provides the interpreter; locally use .venv",
     ("test-windows", "Install dependencies"): "setup: the local venv already has dev+vault extras",
@@ -130,6 +144,15 @@ CHECKS: tuple = (
         needs_wsl_python=True,
     ),
     Check(
+        id="pytest-per-file-linux",
+        job="test-linux-per-file",
+        step="Run each test file in its own process",
+        ci="python scripts/pytest_per_file.py",
+        wsl=f"{WSL_PYTHON} scripts/pytest_per_file.py",
+        needs_wsl_python=True,
+        note="one pytest process per test file: where the kernel-confinement tests show their own names",
+    ),
+    Check(
         id="ruff",
         job="static-analysis",
         step="Ruff lint",
@@ -159,6 +182,35 @@ CHECKS: tuple = (
         argv=("{gitleaks}", "detect", "--config", ".gitleaks.toml", "--no-banner", "-v"),
         needs=("gitleaks",),
         note="the action runs the gitleaks binary; same config, same repository",
+    ),
+    Check(
+        id="pip-audit-runtime",
+        job="dependency-audit",
+        step="Pip-audit the pinned runtime lock",
+        ci="pip-audit --no-deps -r requirements/requirements.txt --ignore-vuln PYSEC-2026-4320",
+        argv=("{pip-audit}", "--no-deps", "-r", "requirements/requirements.txt",
+              "--ignore-vuln", "PYSEC-2026-4320"),
+        needs=("pip-audit",),
+        note="PYSEC-2026-4320 (certifi) is triaged in docs/ci-exceptions.md; a new advisory fails this",
+    ),
+    Check(
+        id="pip-audit-dev",
+        job="dependency-audit",
+        step="Pip-audit the pinned dev lock",
+        ci="pip-audit --no-deps -r requirements/requirements-dev.txt",
+        argv=("{pip-audit}", "--no-deps", "-r", "requirements/requirements-dev.txt"),
+        needs=("pip-audit",),
+        note="nothing in the dev lock is ignored, so this check is green only because it is clean",
+    ),
+    Check(
+        id="pip-audit-optional",
+        job="dependency-audit",
+        step="Pip-audit the pinned optional lock",
+        ci="pip-audit --no-deps -r requirements/requirements-optional.txt --ignore-vuln PYSEC-2026-4320",
+        argv=("{pip-audit}", "--no-deps", "-r", "requirements/requirements-optional.txt",
+              "--ignore-vuln", "PYSEC-2026-4320"),
+        needs=("pip-audit",),
+        note="the optional extra pulls the same certifi as the runtime lock; same triage",
     ),
     Check(
         id="pytest-windows",
@@ -325,7 +377,7 @@ def wsl_has_python(distro: str) -> bool:
 
 def probe(wsl_probe: bool = True) -> Env:
     env = Env(python=sys.executable)
-    for name in ("semgrep", "gitleaks", "terraform", "checkov"):
+    for name in ("semgrep", "gitleaks", "pip-audit", "terraform", "checkov"):
         path = shutil.which(name)
         if path:
             env.tools[name] = path
@@ -449,7 +501,7 @@ def main(argv=None) -> int:
     print(f"  python     : {env.python}")
     print(f"  wsl distro : {env.wsl_distro or '(none)'}"
           f"{' with .venv-linux' if env.wsl_python else ''}")
-    for name in ("semgrep", "gitleaks", "terraform", "checkov"):
+    for name in ("semgrep", "gitleaks", "pip-audit", "terraform", "checkov"):
         print(f"  {name:<11}: {env.has(name) or '(absent)'}")
     print("")
 
@@ -479,7 +531,7 @@ def main(argv=None) -> int:
         "python": env.python,
         "wsl_distro": env.wsl_distro,
         "wsl_venv": env.wsl_python,
-        "tools": {name: env.has(name) for name in ("semgrep", "gitleaks", "terraform", "checkov")},
+        "tools": {name: env.has(name) for name in ("semgrep", "gitleaks", "pip-audit", "terraform", "checkov")},
         "passed": len(passed),
         "failed": len(failed),
         "not_run": len(blocked),

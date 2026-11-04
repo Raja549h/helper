@@ -44,6 +44,18 @@ class RiskScorer:
                 total_score += 40
                 reasons.append("Agent session is TAINTED. Elevated scrutiny.")
 
+        # 1b. Capacity pressure inside the guard's own ledger. Evicting a taint
+        # mark means thousands of distinct sessions were flagged in one process:
+        # that is a flood, and a flooded registry is not a trustworthy memory.
+        # Every agent is scored under extra scrutiny until it is looked at,
+        # rather than the guard quietly continuing as if it remembered nothing.
+        if self.output_scanner.saturated:
+            total_score += 40
+            reasons.append(
+                "Taint registry at capacity: identity flood suspected, so every call gets "
+                "elevated scrutiny until the pressure is investigated."
+            )
+
         # 2. Normalize and Parse
         parsed_args = normalize_and_parse(request.arguments)
 

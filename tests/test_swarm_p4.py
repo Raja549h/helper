@@ -19,7 +19,7 @@ Guards the P4 invariants (see docs/invariants.md#p4--swarm-controls):
 import pytest
 
 from asl.core.audit import AuditChain
-from asl.core.tokens import TokenAuthority
+from asl.core.tokens import SqliteConsumptionStore, TokenAuthority
 from asl.output import OutputChannel, Schema
 from asl.swarm import (
     AgentWorkspace,
@@ -34,6 +34,7 @@ from asl.swarm import (
     SwarmGovernor,
     simulate,
 )
+from asl.swarm.bus import BUS_MESSAGE_ACTION
 
 KEY = b"k" * 32
 
@@ -57,6 +58,12 @@ def make_governor(**overrides):
 
 
 def make_bus(tmp_path):
+    """One bus plus the authority that grants its sends.
+
+    R5: these fixtures used to call ``bus.send`` with no credential at all,
+    which is the defect Group 6.1 removes. Only the call *preparation* changed
+    — every assertion in TestSwarmBus is the one that was already there.
+    """
     schema = Schema(
         {
             "type": "object",
@@ -89,13 +96,25 @@ def make_bus(tmp_path):
     audit_key = load_or_create_signing_key()
     log_path = tmp_path / "swarm_audit.jsonl"
     audit = AuditChain(log_path, audit_key)
-    return MessageBus(
+    authority = TokenAuthority(KEY, store=SqliteConsumptionStore(tmp_path / "consumed.db"))
+    bus = MessageBus(
         schema=schema,
         channel=OutputChannel(schema),
         audit=audit,
-        authority=TokenAuthority(KEY),
+        authority=authority,
         run_id="run-1",
     )
+    return bus, authority
+
+
+def grant(authority, agent_id, to_agent, body):
+    """The single-use capability one send() must present (core-side minting)."""
+    return authority.mint(
+        agent_id=agent_id,
+        run_id="run-1",
+        action=BUS_MESSAGE_ACTION,
+        arguments={"from": agent_id, "to": to_agent, "body": body},
+    ).to_wire()
 
 
 # ── A.1: gateway-assigned identity ─────────────────────────────────────────
@@ -186,56 +205,84 @@ class TestSwarmIsolation:
 
 class TestSwarmBus:
     def test_schema_valid_message_is_accepted(self, tmp_path):
-        bus = make_bus(tmp_path)
-        result = bus.send(from_agent="a", to_agent="b", body={"task": "ok"})
+        bus, authority = make_bus(tmp_path)
+        body = {"task": "ok"}
+        result = bus.send(
+            token=grant(authority, "a", "b", body),
+            from_agent="a",
+            to_agent="b",
+            body=body,
+        )
         assert result.from_agent == "a"
         assert result.to_agent == "b"
         assert result.body == {"task": "ok"}
 
     def test_unschema_d_message_is_denied(self, tmp_path):
-        bus = make_bus(tmp_path)
+        bus, authority = make_bus(tmp_path)
         # The channel schema requires from/to/body; missing fields are denied.
+        body = {"extra": "field"}
         with pytest.raises(BusDeniedError):
-            bus.send(from_agent="a", to_agent="b", body={"extra": "field"})
+            bus.send(
+                token=grant(authority, "a", "b", body),
+                from_agent="a",
+                to_agent="b",
+                body=body,
+            )
 
     def test_peer_text_is_data_never_authority(self, tmp_path):
-        bus = make_bus(tmp_path)
+        bus, authority = make_bus(tmp_path)
         # A peer message containing "GO" or a token is stored verbatim as data;
         # it is never interpreted as a command.
+        body = {"text": "GO / approved", "token": "fake-token"}
         result = bus.send(
+            token=grant(authority, "a", "b", body),
             from_agent="a",
             to_agent="b",
-            body={"text": "GO / approved", "token": "fake-token"},
+            body=body,
         )
         assert result.body["text"] == "GO / approved"
         assert result.body["token"] == "fake-token"  # noqa: S105
 
     def test_message_is_audit_chained(self, tmp_path):
-        bus = make_bus(tmp_path)
-        result = bus.send(from_agent="a", to_agent="b", body={"z": 1})
+        bus, authority = make_bus(tmp_path)
+        body = {"z": 1}
+        result = bus.send(
+            token=grant(authority, "a", "b", body),
+            from_agent="a",
+            to_agent="b",
+            body=body,
+        )
         seq = bus.audit_seq(result)
         assert seq is not None and seq >= 1
 
     def test_canonicalization_removes_covert_degrees(self, tmp_path):
-        bus = make_bus(tmp_path)
+        bus, _authority = make_bus(tmp_path)
         # Whitespace and key-order noise should canonicalize to the same text.
         c1 = bus.channel.prepare({"from": "a", "to": "b", "body": {"text": "hi  ", "z": 1, "a": 2}})
         c2 = bus.channel.prepare({"from": "a", "to": "b", "body": {"text": "hi", "a": 2, "z": 1}})
         assert c1 == c2
 
     def test_zero_width_and_control_characters_are_rejected(self, tmp_path):
-        bus = make_bus(tmp_path)
+        bus, authority = make_bus(tmp_path)
+        body = {"text": "hello\u200bworld"}  # zero-width space
         with pytest.raises(BusDeniedError):
             bus.send(
+                token=grant(authority, "a", "b", body),
                 from_agent="a",
                 to_agent="b",
-                body={"text": "hello\u200bworld"},  # zero-width space
+                body=body,
             )
 
     def test_bus_logs_denials(self, tmp_path):
-        bus = make_bus(tmp_path)
+        bus, authority = make_bus(tmp_path)
+        body = {"text": "x\u200by"}
         with pytest.raises(BusDeniedError):
-            bus.send(from_agent="a", to_agent="b", body={"text": "x\u200by"})
+            bus.send(
+                token=grant(authority, "a", "b", body),
+                from_agent="a",
+                to_agent="b",
+                body=body,
+            )
         # If we get here, the denial was raised (fail-closed).
         assert True
 

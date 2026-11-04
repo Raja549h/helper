@@ -57,6 +57,7 @@ def test_unsafe_local_requires_env_opt_in():
 # connection -- the docker backend is observed at its own boundary.
 # ---------------------------------------------------------------------------
 
+import re
 import subprocess  # nosec: B404
 import sys
 from pathlib import Path
@@ -416,6 +417,53 @@ def test_no_deployment_manifest_turns_on_the_unsafe_local_executor():
             if "UNSAFE_LOCAL" in text.upper():
                 offenders.append(str(candidate.relative_to(repo)))
     assert not offenders, f"deployment ships ASL_UNSAFE_LOCAL: {offenders}"
+
+
+#: Every file a deployment can ship as configuration: the image build file, the
+#: charts, the operator's examples, the range manifests and the CI workflows that
+#: run this product. A developer's own shell export is not on this list.
+SHIPPED_CONFIG_ROOTS = ("Dockerfile", "deploy", "contrib", "examples", "policies",
+                        "eval-containment", ".github")
+
+#: Every spelling of "this deployment turns the unconfined executor on". The
+#: manifest scan above looks for the literal ``UNSAFE_LOCAL`` and so never saw the
+#: command-line flag, which is the same opt-in written with hyphens.
+_UNSAFE_LOCAL_ON = re.compile(
+    r"ASL_UNSAFE_LOCAL\s*[:=]\s*[\"']?(?:true|1|yes|on)"
+    r"|\bunsafe_local\s*[:=]\s*[\"']?(?:true|1|yes|on)"
+    r"|\bunsafe_local\s*=\s*True\b"
+    r"|--unsafe-local\b",
+    re.IGNORECASE,
+)
+
+
+def shipped_config_files(repo: Path) -> list[Path]:
+    files: list[Path] = []
+    for name in SHIPPED_CONFIG_ROOTS:
+        root = repo / name
+        assert root.exists(), f"{name} is gone: the shipped-config scan would prove nothing"
+        if root.is_file():
+            files.append(root)
+        else:
+            files.extend(sorted(p for p in root.rglob("*") if p.is_file()))
+    return files
+
+
+def test_no_shipped_config_enables_the_unconfined_executor():
+    """Step 0.9: ASL_UNSAFE_LOCAL is a keystroke someone types, never a default."""
+    repo = Path(__file__).resolve().parents[1]
+    offenders = []
+    scanned = 0
+    for candidate in shipped_config_files(repo):
+        try:
+            text = candidate.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue  # a binary asset cannot set an option
+        scanned += 1
+        if _UNSAFE_LOCAL_ON.search(text):
+            offenders.append(str(candidate.relative_to(repo)))
+    assert scanned >= 20, f"the shipped-config scan looked at only {scanned} files"
+    assert not offenders, f"shipped config turns on the unconfined executor: {sorted(offenders)}"
 
 
 def test_the_executor_holds_no_mock_result_marker():

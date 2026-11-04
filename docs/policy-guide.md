@@ -113,3 +113,51 @@ refused with `Secret injection failed` rather than executed with a literal
 Re-keying a vault is an operator action: `asl vault rotate-key` reads the new
 base64 master key from `ASL_VAULT_NEW_KEY` (or prompts for it) and re-seals every
 row in place, aborting without a write if any row will not open.
+
+## Execution: where the command runs, and what a refusal costs
+
+A policy decision is not an execution. After the rules, any required approval and
+the secret grants, the call still needs an executor, and ASL will only use one it
+can confine. **There is no mock executor and no fallback result.** Every call ends
+in one of three states, and each says so:
+
+| State | What the agent sees |
+|-------|---------------------|
+| executed | the real output, with everything it spent redacted |
+| refused by the selected backend | `success: false`, `Command refused by the sandbox backend` |
+| nothing here can carry the call out | **`HTTP 501 Tool execution not implemented by this proxy`** |
+
+The last row is what an unexecutable call used to be: a `200` whose `result` was a
+mock string nobody had produced, which every test, report and human approval
+downstream of it then reasoned about as if it were an outcome. Hardening item 5.5
+removed that path; `ToolNotImplementedError` is now the only way a call can be
+unexecutable, and it is raised for the two cases where there genuinely is nothing
+to run -- arguments that are not a mapping, and a call with no `cmd`.
+
+A backend that is *available but cannot confine this run* does not answer 501; it
+refuses, and the refusal is reported as a refusal: the host cannot enforce the
+resource caps, the pinned image has no docker to start it, the state directory
+overlaps the working tree. The reason -- which names host paths and capabilities --
+goes to the operator log, never to the caller.
+
+The backend is operator configuration, evaluated in this order and never chosen by
+the agent's request:
+
+1. `ASL_UNSAFE_LOCAL=true` -- `LocalExecutor`. The agent's command line runs on
+   the host with **no confinement at all**: no resource cap, no scrubbed
+   environment, no filesystem boundary. It logs a warning, and the report
+   generator marks a run that used it `UNSAFE`. It is a development escape hatch,
+   and no shipped `Dockerfile`, `deploy/`, `contrib/` or workflow sets it -- there
+   is a repository test that fails if one ever does.
+2. `ASL_SANDBOX_IMAGE_DIGEST=sha256:…` -- the pinned container: `--network none`,
+   read-only rootfs, unprivileged user. If the host has no docker, the call is
+   refused. Asking for a container and then silently running on the host would let
+   the run claim a containment it never had.
+3. Neither set (the default) -- `ProcessSandbox`, confined by this OS's own
+   primitives: job objects / rlimits, scrubbed environment, wall-clock and output
+   caps. It refuses to start when the host cannot enforce the limits it was asked
+   to hold.
+
+What the agent is told: `501` or `Command refused by the sandbox backend`, both in
+fixed words, with no backend name, no host path and no exception text. What the log
+is told: the tool, the backend that was selected, and the reason it refused.
