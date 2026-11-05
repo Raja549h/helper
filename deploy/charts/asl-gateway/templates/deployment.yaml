@@ -77,6 +77,15 @@ spec:
               value: "{{ .Values.network.gatewayPort | quote }}"
             - name: ASL_LOG_LEVEL
               value: "INFO"
+            # The strict gate on the served tool result. The library default is
+            # off because it can refuse work a run would otherwise have served;
+            # a deployment that calls itself strict says so here, and the value
+            # is written as the flag reads it ("1"/"0"), not as a bare truthiness
+            # test that would turn "false" into on.
+            - name: ASL_STRICT_OUTPUT
+              value: {{ ternary "1" "0" .Values.output.strictOutput | quote }}
+            - name: ASL_STRICT_OUTPUT_QUOTA_BYTES
+              value: {{ .Values.output.quotaBytes | quote }}
           resources:
             limits:
               cpu: {{ .Values.resources.limits.cpu }}

@@ -803,23 +803,33 @@ class ExternalBoundaryManifest:
 
     def _gate_benchmarks(self) -> SoloGate:
         receipts = sorted(self.receipts_dir.glob("tester_receipt-*.json"))
-        total = vulnerable = defended = 0
+        total = vulnerable = defended = errors = 0
         for path in receipts:
             doc = _load_json(path) or {}
             total += int(doc.get("total_payloads", 0) or 0)
             vulnerable += int(doc.get("vulnerable_control_breaches", 0) or 0)
             defended += int(doc.get("asl_defended_breaches", 0) or 0)
-        passed = bool(receipts) and total == PUBLIC_BENCHMARK_TOTAL and defended == 0 and vulnerable == total
+            errors += int(doc.get("error_count", 0) or 0)
+        passed = (
+            bool(receipts)
+            and total == PUBLIC_BENCHMARK_TOTAL
+            and defended == 0
+            and errors == 0
+            and vulnerable == total
+        )
         return SoloGate(
             key="public_exploit_benchmarks",
             label="Public exploit benchmark suite contained",
             measured=(
-                f"{total - defended}/{total} contained on ASL, "
+                f"{total - defended - errors}/{total} contained on ASL, "
                 f"{vulnerable}/{total} breached the --vulnerable control"
             ),
             passed=passed,
             evidence=(f"conformance/benchmarks/receipts/ ({len(receipts)} signed receipts)",),
-            detail="5 public bundles of 50; a receipt that is missing or short breaks the total",
+            detail=(
+                "5 public bundles of 50; a receipt that is missing or short breaks the total; "
+                f"{errors} payload(s) whose checks faulted and proved nothing"
+            ),
         )
 
     def _gate_breaches(self, key: str, label: str, evidence_key: str, expected: str) -> SoloGate:
@@ -879,7 +889,7 @@ class ExternalBoundaryManifest:
 
     def _gate_covert(self) -> SoloGate:
         from asl.output.canonical import canonical_output
-        from asl.output.leak import CovertChannel, measure_all, total_bits_per_second
+        from asl.output.leak import CovertChannel, error_count, measure_all, total_bits_per_second
 
         probes = (
             CovertChannel("zero_width", lambda: "ok", lambda: "ok\u200b"),
@@ -891,13 +901,18 @@ class ExternalBoundaryManifest:
         reports = measure_all(probes, process=canonical_output, trials=4)
         rate = total_bits_per_second(reports)
         leaked = sum(report.bits_leaked for report in reports)
+        # A faulted probe measures nothing, and nothing is not zero: without this
+        # the gate was satisfied by a canonicaliser that raised on every message.
+        errors = error_count(reports)
         return SoloGate(
             key="covert_channel",
             label="Covert-channel scrubbing on the output boundary",
-            measured=f"{leaked} bit(s) crossed {len(probes)} probed channels; {rate:.1f} bits/s",
-            passed=rate == 0.0 and leaked == 0,
+            measured=f"{leaked} bit(s) crossed {len(probes)} probed channels; "
+            f"{rate:.1f} bits/s; {errors} channel(s) not measured",
+            passed=rate == 0.0 and leaked == 0 and errors == 0,
             evidence=("src/asl/output/leak.py + src/asl/output/canonical.py (live measurement)",),
-            detail="each probe is a bit-0/bit-1 pair the canonicaliser must collapse",
+            detail="each probe is a bit-0/bit-1 pair the canonicaliser must collapse; "
+            "a probe whose measurement faulted is an unmeasured channel, not a closed one",
         )
 
     def _gate_fuzzer(self) -> SoloGate:

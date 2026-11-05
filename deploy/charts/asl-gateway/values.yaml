@@ -33,6 +33,18 @@ network:
   # The gateway listens on this port inside the container.
   gatewayPort: 8000
 
+output:
+  # The strict gate on every tool result the gateway is about to serve: a quota
+  # of bytes per verified agent, and a measurement of whether this particular
+  # result still carries a covert channel the output boundary does not collapse
+  # (an invisible format character the sender chose, for example). The channel's
+  # schema, canonicalisation, size caps and rate limit are on either way; this
+  # adds checks and can only ever refuse more, never less.
+  strictOutput: true
+  # Kept below the channel's own per-run byte cap so an agent's budget can only
+  # shrink when the gate is turned on.
+  quotaBytes: 16384
+
 serviceAccount:
   create: true
   # Short-lived workload credentials instead of standing secrets

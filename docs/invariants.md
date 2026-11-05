@@ -158,11 +158,26 @@ attack class 16 in `src/asl/cyberrange/attacks/__init__.py`, and the metric plum
 * **Covert-channel leakage is measured for one payload (P2c, part of I28).** The rate is computed
   from a single fixed covert payload and the request logs. Whether another payload shape leaks
   faster is **UNTESTED**.
-* **The output channel is not yet wired into the shipped gateway path (P2.5b).** The
-  `OutputChannel` exists, is tested, and closes the covert channels it is measured against, but
-  the product's tool-call path still returns its own responses rather than routing every
-  agent-to-outside message through the channel. Wiring it in is a contributor task, not a
-  claim: the covert-channel numbers describe the channel, not the whole product.
+* **The red-team suite's rollback attack now damages a chain the suite owns, and the shipped
+  report does not reproduce (P2c, 7.5).** `fault: truncate_log` used to rewrite whatever
+  `audit_log_path` the ambient environment resolved — the operator's own chain — and it is pinned
+  to the harness's own directory now. That also means `docs/redteam-results.md` cannot be
+  re-issued from this checkout: a truncation followed by the next durable write is refused by the
+  unified keyed chain (Group 3), so a full `asl redteam run` stops at its first tampering attack.
+  Its 20 `audit_log_tampering` rows predate that chain. Re-issuing the report is **OPEN**; the
+  rows here are not a claim about it.
+* **The output channel is on the shipped tool-call path; the strict gate on it is opt-in
+  (P2.5b, I35/I36).** Every successful tool result the gateway serves goes through the one
+  `OutputChannel` — schema, canonicalisation, sanitizers, size, rate and bit caps — and a
+  refusal there comes back as a denial, never as the raw result. What that boundary does *not*
+  do is remove a bit the sender chose in a character class it permits: a soft hyphen or a
+  private-use codepoint survives canonicalisation and is served. `ASL_STRICT_OUTPUT=1` (on in
+  the deploy chart's strict profile) adds the two runtime checks to that path: a byte quota per
+  verified agent, read without being spent, and a measurement of the covert channels *this*
+  result still carries — payload-derived, so a boundary that collapses nothing is caught, and
+  subject to the rule that a probe which faulted blocks instead of being booked as clean. With
+  the flag off the measurement is not made and the served result may carry one invisible bit per
+  message. That is an operator choice, not a claim that the channel is closed.
 * **The measured covert channels are five (P2.5b, part of I36).** Whitespace, zero-width
   characters, homoglyphs, number-precision noise and key order are measured closed. Other
   degrees of freedom — for example the *choice* between two semantically equivalent free-text

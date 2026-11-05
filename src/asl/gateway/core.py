@@ -41,7 +41,13 @@ from asl.core.canonical import CanonicalizationError, canonical_hash
 from asl.core.tokens import TokenAuthority, TokenError
 from asl.exceptions import ApprovalRequiredError, KillSwitchError, PolicyViolationError
 from asl.models import ToolCallRequest, ToolCallResponse
-from asl.output import OutputChannel, OutputDenied, Schema
+from asl.output import (
+    OutputChannel,
+    OutputDenied,
+    Schema,
+    check_output,
+    strict_output_enabled,
+)
 from asl.policy.engine import PolicyEngine
 from asl.policy.models import ActionType
 from asl.policy.sanitize import SecuritySanitizer
@@ -597,6 +603,43 @@ class Gateway:
             "success": True,
             "result": str(safe_result),
         }
+
+        # ── The strict output gate ──
+        # Two checks an operator can only ask for at runtime, on the one result
+        # this tool produced: a byte quota per verified agent, read without
+        # spending it, and a measurement of whether the result still carries a
+        # covert channel the channel's own boundary does not collapse. The flag
+        # is read here, not when this module was imported, so an environment
+        # change is an actual change of behaviour.
+        #
+        # Nothing above and nothing below is conditional: the schema, the
+        # canonicaliser, the size caps and the rate limit keep running with the
+        # flag off, so the gate only ever refuses more.
+        if strict_output_enabled(self.config):
+            verdict = check_output(
+                message,
+                channel=self.output_channel,
+                verified_agent_id=agent_id,
+                run_id=f"run:{agent_id}",
+                quota_bytes=self.config.strict_output_quota_bytes,
+            )
+            if not verdict.allowed:
+                # The reason names a budget and a count, never a fragment of the
+                # result, so it is safe to log and safe to keep out of the reply.
+                logger.warning(
+                    "Strict output gate blocked %s: %s", request.tool_name, verdict.reason
+                )
+                return ToolCallResponse(
+                    success=False,
+                    tool_name=request.tool_name,
+                    error=(
+                        "Result blocked: this agent's output quota is spent"
+                        if verdict.blocked_by == "quota"
+                        else "Result blocked: the result carries a covert channel "
+                        "across the output boundary"
+                    ),
+                )
+
         try:
             channel_result = self.output_channel.send(
                 message,

@@ -77,6 +77,62 @@ def isolate_state_dir(monkeypatch):
             pytest.fail(f"Test modified real state file: {f}")
 
 
+@pytest.fixture(autouse=True)
+def isolate_behaviour_baseline(monkeypatch, tmp_path):
+    """One behaviour baseline per test, not one per session.
+
+    ``Gateway.__init__`` opens ``config.baseline_db_path`` itself whenever the
+    caller did not inject a scorer, and ``ASL_STATE_DIR`` above is session-wide,
+    so that was one file shared by every test in the run. The first file to push
+    traffic through a real gateway redefined "normal" for every later file's
+    agent ids: test_sandbox_group5.py training agent "a" on "exec" made
+    test_secret_access_hardening.py's first call score 55, which is
+    REQUIRE_APPROVAL, and the call stalled in the approval poll for 300s.
+    tmp_path is the directory pytest already gives each test individually.
+    """
+    from asl.config import get_config
+
+    monkeypatch.setattr(
+        get_config(), "baseline_db_path", tmp_path / "asl_baseline.db", raising=False
+    )
+
+
+_UNBOUND = object()
+
+
+@pytest.fixture
+def unbound_audit_process():
+    """Hand one test a process that has not opened an audit chain yet.
+
+    The red-team harness refuses to pin a process whose audit logger is already
+    bound (7.5): after that binding exists, setting ``ASL_STATE_DIR`` moves
+    nothing, because the logger resolved its path on first use and the
+    ``truncate_log`` attack rewrites that file on purpose. A real ``asl redteam
+    run`` is a fresh process, so it always meets that precondition; this session
+    cannot, because one ``ASL_STATE_DIR`` is shared by every test and the first
+    file that logs durably binds it for the rest of the run.
+
+    Not autouse: it takes the binding away, so only a test that needs to be the
+    first user of the audit logger in the process should ask for it. The binding
+    is put back exactly as it was found, for the file that comes next.
+    """
+    import sys
+
+    module = sys.modules.get("asl.audit.logger")
+    if module is None:
+        yield
+        return
+    previous = module.__dict__.get("audit_logger", _UNBOUND)
+    module.__dict__.pop("audit_logger", None)
+    try:
+        yield
+    finally:
+        if previous is _UNBOUND:
+            module.__dict__.pop("audit_logger", None)
+        else:
+            module.__dict__["audit_logger"] = previous
+
+
 @pytest.fixture(autouse=True, scope="session")
 def cleanup_temp_state_dir():
     yield

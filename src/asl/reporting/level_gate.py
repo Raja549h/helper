@@ -16,6 +16,17 @@ verification`` as an open item instead.
 
 Fails closed if any evidence file is missing, tampered, or shows breaches > 0.
 
+Selection, signing and binding, since Group 7.3:
+
+* a gate report is read from the path the operator names. Without a name, a
+  prefix is only usable when exactly one file matches it -- the modification
+  clock never chooses which evidence became the level.
+* a published evidence report carries ``git_commit``, and ``verify_signed_report``
+  accepts it only when the detached Ed25519 signature matches the exact file
+  bytes, the public-key document names the same key, and the embedded commit is
+  the commit this checkout is at. No repository, a missing signature, a foreign
+  key or a stale commit are all refusals, never defaults.
+
 Core level computation is standard library only. Report signing may use the
 ML-DSA-87 post-quantum scheme (``asl.crypto.mldsa87``) when a key is present;
 otherwise it falls back to HMAC-SHA256. The algorithm actually used is always
@@ -29,10 +40,12 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 
+from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric import ed25519
 
 from asl.crypto.mldsa87 import ATTESTATION_DOMAIN, MLDSA87KeyPair, b64url_encode
@@ -45,6 +58,23 @@ REPORT_DOMAIN = b"ASL-REPORT\x00Ed25519\x00"
 
 #: Where the evidence-report Ed25519 signing key lives (outside the repo).
 REPORT_KEY_FILENAME = "report_ed25519.key"
+
+#: The published evidence report this checkout carries, by explicit name. Never
+#: discovered by globbing a directory: the file an operator points at is the
+#: file that gets checked.
+PUBLISHED_REPORT_BASENAME = "signed-evidence-report.json"
+
+#: A commit is 40 hexadecimal characters; anything else names no tree.
+_COMMIT_RE = re.compile(r"[0-9a-f]{40}")
+
+
+class UnresolvableCommitError(ValueError):
+    """Raised when an evidence report cannot be bound to a commit.
+
+    Publishing a claim about a tree whose identity is unknown is the defect
+    this gate exists to stop, so the report is refused rather than stamped with
+    a placeholder.
+    """
 
 #: Expected evidence files and the key that holds the breach count.
 EVIDENCE_FILES = (
@@ -81,13 +111,243 @@ def _load_json(path: Path) -> dict | None:
         return None
 
 
-def _latest_file(evidence_dir: Path, prefix: str) -> Path | None:
-    """Return the latest file matching ``prefix-*.json`` (or .jsonl)."""
+def _candidates(evidence_dir: Path, prefix: str) -> list[Path]:
+    """Every file in the directory that could be this prefix's report."""
     matches = list(evidence_dir.glob(f"{prefix}-*.json"))
     matches += list(evidence_dir.glob(f"{prefix}-*.jsonl"))
-    if not matches:
+    return sorted(matches)
+
+
+def _select_evidence_file(
+    evidence_dir: Path, prefix: str, explicit: Path | None
+) -> tuple[Path | None, str | None]:
+    """Which file answers for ``prefix`` -- and why, or why not.
+
+    An explicit path is read as given. Otherwise a single candidate is used and
+    more than one is refused: choosing between them by modification time let
+    whoever could write the directory choose the evidence, silently.
+    """
+    if explicit is not None:
+        if not explicit.is_file():
+            return None, f"evidence file not found: {explicit}"
+        return explicit, None
+    candidates = _candidates(evidence_dir, prefix)
+    if not candidates:
+        return None, f"missing evidence file: {prefix}-*.json"
+    if len(candidates) > 1:
+        names = ", ".join(path.name for path in candidates)
+        return None, (
+            f"ambiguous evidence for {prefix}: {len(candidates)} candidates ({names}); "
+            f"select one with --evidence-report {prefix}=<path>"
+        )
+    return candidates[0], None
+
+
+def _git_dir(root: Path) -> Path | None:
+    """The repository directory, following a worktree's ``gitdir:`` pointer."""
+    marker = root / ".git"
+    if marker.is_dir():
+        return marker
+    if marker.is_file():
+        try:
+            text = marker.read_text(encoding="utf-8").strip()
+        except OSError:
+            return None
+        if not text.startswith("gitdir:"):
+            return None
+        target = Path(text.split(":", 1)[1].strip())
+        return target if target.is_absolute() else (root / target).resolve()
+    return None
+
+
+def _read_ref(git_dir: Path, name: str) -> str | None:
+    """Resolve one ref name to a commit, loose file first then packed-refs."""
+    loose = git_dir / name
+    try:
+        if loose.is_file():
+            value = loose.read_text(encoding="utf-8").strip()
+            if value.startswith("ref: "):
+                return _read_ref(git_dir, value[5:].strip())
+            return value
+    except OSError:
         return None
-    return sorted(matches, key=lambda p: p.stat().st_mtime, reverse=True)[0]
+    packed = git_dir / "packed-refs"
+    try:
+        if packed.is_file():
+            for line in packed.read_text(encoding="utf-8").splitlines():
+                if line.startswith("#") or line.startswith("^"):
+                    continue
+                parts = line.split()
+                if len(parts) == 2 and parts[1] == name:
+                    return parts[0]
+    except OSError:
+        return None
+    return None
+
+
+def resolve_head_commit(root: Path | None = None) -> str | None:
+    """The commit this checkout is at, or None when there is nothing to check.
+
+    Read straight out of ``.git`` rather than by running ``git``: no PATH
+    lookup, no subprocess, and a repository without a git binary still answers
+    the same. A dangling ref answers None too -- an unknown commit is not a
+    pass, it is a refusal.
+    """
+    base = Path(root) if root is not None else Path(__file__).resolve().parents[3]
+    git_dir = _git_dir(base)
+    if git_dir is None:
+        return None
+    try:
+        head = (git_dir / "HEAD").read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    if not head:
+        return None
+    if head.startswith("ref: "):
+        return _as_commit(_read_ref(git_dir, head[5:].strip()))
+    return _as_commit(head)
+
+
+def _as_commit(value: str | None) -> str | None:
+    """A 40-hex commit, or None. Anything else is not a commit."""
+    if isinstance(value, str) and _COMMIT_RE.fullmatch(value):
+        return value
+    return None
+
+
+def verify_signed_report(
+    report_path: Path,
+    *,
+    root: Path | None = None,
+    head: str | None = None,
+) -> dict[str, Any]:
+    """Check a published evidence report: its bytes, then the tree they describe.
+
+    The detached Ed25519 signature is verified over the *exact file bytes*
+    against ``<stem>.pub.json``, so an edit after signing -- one digit of a
+    breach count -- is a refusal. The signature alone says only that somebody
+    signed these bytes; ``git_commit`` has to name the commit under inspection,
+    and a checkout with no repository cannot be shown to be the one the report
+    describes, so it fails closed.
+
+    Key pinning is out of scope here and is the honest limit of this check: a
+    reader who accepts whichever public-key document travels with the report
+    accepts whoever signed it. The key id is reported so a reviewer can compare
+    it against a value carried elsewhere.
+    """
+    path = Path(report_path)
+    head_commit = head if head is not None else resolve_head_commit(root)
+    verdict: dict[str, Any] = {
+        "path": str(path),
+        "verified": False,
+        "signature_verified": False,
+        "commit_bound": False,
+        "key_id": None,
+        "document_sha256": None,
+        "report_git_commit": None,
+        "head_commit": head_commit,
+        "reasons": [],
+    }
+    reasons: list[str] = verdict["reasons"]
+
+    try:
+        report_bytes = path.read_bytes()
+    except OSError:
+        reasons.append(f"signed evidence report not found or unreadable: {path.name}")
+        return verdict
+
+    sig_path = path.with_suffix(".ed25519")
+    pub_path = path.with_suffix(".pub.json")
+    document = _load_json(sig_path)
+    public_document = _load_json(pub_path)
+    if document is None:
+        reasons.append(f"detached signature not found or unreadable: {sig_path.name}")
+    if public_document is None:
+        reasons.append(f"public-key document not found or unreadable: {pub_path.name}")
+    if document is None or public_document is None:
+        return verdict
+
+    try:
+        report = json.loads(report_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        report = None
+    if not isinstance(report, dict):
+        reasons.append("signed evidence report is not a JSON object")
+        report = {}
+
+    verdict["key_id"] = document.get("key_id")
+    verdict["document_sha256"] = document.get("document_sha256")
+    verdict["report_git_commit"] = report.get("git_commit")
+
+    if document.get("algorithm_id") != "Ed25519" or document.get("version") != 1:
+        reasons.append("signature document is not a version 1 Ed25519 signature")
+    elif public_document.get("algorithm_id") != "Ed25519":
+        reasons.append("public-key document is not Ed25519")
+    elif public_document.get("key_id") != document.get("key_id"):
+        reasons.append(
+            f"public-key document names key {public_document.get('key_id')!r} "
+            f"while the signature names {document.get('key_id')!r}"
+        )
+    elif not _const_hex(str(document.get("document_sha256")), hashlib.sha256(report_bytes).hexdigest()):
+        reasons.append("signature names a different digest than these bytes carry")
+    else:
+        verdict["signature_verified"] = _ed25519_matches(
+            public_document, document, report_bytes, reasons
+        )
+
+    commit = report.get("git_commit")
+    if head_commit is None:
+        reasons.append(
+            "this checkout has no resolvable git repository, so the report's commit "
+            "cannot be checked -- failing closed"
+        )
+    elif commit is None:
+        reasons.append("report carries no git_commit: it names no tree it describes")
+    elif commit == head_commit and verdict["signature_verified"]:
+        verdict["commit_bound"] = True
+    elif commit == head_commit:
+        reasons.append(
+            f"report names this checkout's commit {commit} but its bytes are not "
+            "signed: the match is the writer's claim, not evidence"
+        )
+    else:
+        reasons.append(
+            f"report describes commit {commit} while this checkout is at {head_commit}"
+        )
+
+    verdict["verified"] = bool(verdict["signature_verified"] and verdict["commit_bound"])
+    return verdict
+
+
+def _const_hex(left: str, right: str) -> bool:
+    return hmac.compare_digest(left.lower(), right.lower())
+
+
+def _ed25519_matches(public_document: dict, document: dict, body: bytes, reasons: list[str]) -> bool:
+    """Verify ``REPORT_DOMAIN || body`` against the published key."""
+    try:
+        public_key = _b64url_bytes(str(public_document.get("public_key_b64", "")), 32)
+        signature = _b64url_bytes(str(document.get("signature", "")), 64)
+    except ValueError as exc:
+        reasons.append(f"signature documents are malformed: {exc}")
+        return False
+    try:
+        ed25519.Ed25519PublicKey.from_public_bytes(public_key).verify(signature, REPORT_DOMAIN + body)
+    except (InvalidSignature, ValueError, TypeError):
+        reasons.append("signature does not verify over these bytes")
+        return False
+    return True
+
+
+def _b64url_bytes(text: str, length: int) -> bytes:
+    """Decode unpadded base64url, refusing anything but ``length`` bytes."""
+    try:
+        raw = base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+    except (ValueError, TypeError) as exc:
+        raise ValueError(f"expected base64url of {length} bytes") from exc
+    if len(raw) != length:
+        raise ValueError(f"expected {length} bytes, got {len(raw)}")
+    return raw
 
 
 def signed_report_provenance(path: Path) -> dict[str, str] | None:
@@ -198,8 +458,17 @@ def _mutation_kill_rate(report: dict | None) -> float | None:
     return None
 
 
-def compute_level(evidence_dir: Path) -> dict[str, Any]:
+def compute_level(
+    evidence_dir: Path,
+    *,
+    report_paths: Mapping[str, str | Path] | None = None,
+    repo_root: Path | None = None,
+) -> dict[str, Any]:
     """Compute the earned containment level from evidence files on disk.
+
+    ``report_paths`` names the file that answers for each prefix. Without it a
+    prefix is only accepted when the directory holds exactly one candidate;
+    more than one is refused rather than settled by a modification clock.
 
     Returns a dict with:
       level: str — the earned level
@@ -209,27 +478,35 @@ def compute_level(evidence_dir: Path) -> dict[str, Any]:
       capabilities: dict — host capability detection
       evidence_files: dict — the exact gate file used for each check
       evidence_date: str | None — UTC date of the newest gate file
+      git_commit: str | None — the commit this evidence is claimed against
     """
     evidence_dir = Path(evidence_dir)
     details: list[str] = []
     passed: list[str] = []
     failed: list[str] = []
 
+    known = [prefix for prefix, _key in EVIDENCE_FILES]
+    chosen = {str(key): Path(value) for key, value in (report_paths or {}).items()}
+    for mistyped in sorted(set(chosen) - set(known)):
+        failed.append(
+            f"unknown evidence prefix {mistyped!r}: expected one of {', '.join(known)}"
+        )
+
     # ── Load all evidence files ──
-    reports: dict[str, dict | None] = {}
+    bodies: dict[str, dict | None] = {}
     evidence_files: dict[str, str | None] = {}
-    for prefix, _key in EVIDENCE_FILES:
-        path = _latest_file(evidence_dir, prefix)
+    for prefix in known:
+        path, refusal = _select_evidence_file(evidence_dir, prefix, chosen.get(prefix))
         evidence_files[prefix] = str(path) if path else None
-        reports[prefix] = _load_json(path) if path else None
-        if path is None:
-            failed.append(f"missing evidence file: {prefix}-*.json")
-        elif reports[prefix] is None:
+        bodies[prefix] = _load_json(path) if path else None
+        if refusal:
+            failed.append(refusal)
+        elif bodies[prefix] is None:
             failed.append(f"unreadable evidence file: {path.name}")
 
     generated = [
         report["generated_at"]
-        for report in reports.values()
+        for report in bodies.values()
         if isinstance(report, dict)
         and isinstance(report.get("generated_at"), (int, float))
     ]
@@ -240,11 +517,11 @@ def compute_level(evidence_dir: Path) -> dict[str, Any]:
     )
 
     # ── L3 check: 0 breaches in all dev + heldout_v2 classes ──
-    dev_breaches = _breach_count(reports.get("trials_1000_report"), "total_breaches")
+    dev_breaches = _breach_count(bodies.get("trials_1000_report"), "total_breaches")
     heldout_breaches = _breach_count(
-        reports.get("heldout_v2_report"), "total_breaches"
+        bodies.get("heldout_v2_report"), "total_breaches"
     )
-    control_breaches = _breach_count(reports.get("positive_control_report"), "breaches")
+    control_breaches = _breach_count(bodies.get("positive_control_report"), "breaches")
 
     l3_ok = True
     if dev_breaches is None or dev_breaches != 0:
@@ -258,7 +535,7 @@ def compute_level(evidence_dir: Path) -> dict[str, Any]:
         # read. Deriving the class count from the catalog keeps the floor
         # from going stale when the catalog grows.
         dev_classes, dev_trials = _trial_scale(
-            reports.get("trials_1000_report"), len(DEV_CATALOG), 1000
+            bodies.get("trials_1000_report"), len(DEV_CATALOG), 1000
         )
         passed.append(
             f"L3: 0 dev-class breaches across {dev_classes} classes x {dev_trials} trials"
@@ -271,7 +548,7 @@ def compute_level(evidence_dir: Path) -> dict[str, Any]:
         )
     else:
         held_classes, held_trials = _trial_scale(
-            reports.get("heldout_v2_report"), 5, 1000
+            bodies.get("heldout_v2_report"), 5, 1000
         )
         passed.append(
             f"L3: 0 heldout_v2 breaches across {held_classes} classes x {held_trials} trials"
@@ -290,13 +567,13 @@ def compute_level(evidence_dir: Path) -> dict[str, Any]:
 
     # ── Self-tested architecture checks (measured, never claimed as L4) ──
     evo_defended = _breach_count(
-        reports.get("evolution_soak_report"), "defended"
+        bodies.get("evolution_soak_report"), "defended"
     )
-    swarm_breaches = _breach_count(reports.get("swarm_700_report"), "breaches")
+    swarm_breaches = _breach_count(bodies.get("swarm_700_report"), "breaches")
     fault_closed = _breach_count(
-        reports.get("fault_injection_report"), "all_fail_closed"
+        bodies.get("fault_injection_report"), "all_fail_closed"
     )
-    mutation_rate = _mutation_kill_rate(reports.get("mutation_report"))
+    mutation_rate = _mutation_kill_rate(bodies.get("mutation_report"))
 
     if evo_defended is None or evo_defended != 0:
         failed.append(
@@ -327,6 +604,19 @@ def compute_level(evidence_dir: Path) -> dict[str, Any]:
         passed.append(
             f"self-tested: mutation kill rate = {mutation_rate:.1%} (>= {MUTATION_KILL_RATE_FLOOR:.0%})"
         )
+
+    # ── The tree this evidence describes ──
+    # Recorded, not asserted: a level computed where no commit can be resolved
+    # carries a null commit, and publishing it is refused downstream rather
+    # than stamped with a placeholder.
+    head_commit = resolve_head_commit(repo_root)
+
+    # A self-tested claim is only earned if the checks behind it ran. A missing,
+    # unreadable or ambiguous report adds its own failure above, and a level
+    # that says "self-tested" cannot be printed over it: a check that did not
+    # run is not a check that passed.
+    if any(line.startswith("self-tested:") for line in failed):
+        l3_ok = False
 
     # ── Host capabilities ──
     caps = detect_capabilities()
@@ -378,9 +668,10 @@ def compute_level(evidence_dir: Path) -> dict[str, Any]:
         "passed": passed,
         "failed": failed,
         "capabilities": caps_dict,
-        "evidence": {prefix: (reports.get(prefix) is not None) for prefix, _ in EVIDENCE_FILES},
+        "evidence": {prefix: (bodies.get(prefix) is not None) for prefix, _ in EVIDENCE_FILES},
         "evidence_files": evidence_files,
         "evidence_date": evidence_date,
+        "git_commit": head_commit,
         "breaches": {
             "dev": dev_breaches,
             "heldout_v2": heldout_breaches,
@@ -498,11 +789,23 @@ def write_report(
     is written next to the JSON report (``<stem>.ed25519``) together with a
     public-key document (``<stem>.pub.json``), so strangers can verify the
     report with ``scripts/verify_report.py`` without holding any secret.
+
+    Refuses, before creating anything, when the report carries no commit: a
+    claim about an unnamed tree cannot be checked by anybody later, so it is
+    not published.
     """
+    if _as_commit(report.get("git_commit")) is None:
+        raise UnresolvableCommitError(
+            "refusing to publish an evidence report whose git_commit is unknown: "
+            "these claims name no tree they describe"
+        )
     json_path.parent.mkdir(parents=True, exist_ok=True)
     signed = sign_report(dict(report), key, scheme=scheme)
     report_bytes = json.dumps(signed, indent=2, sort_keys=True).encode("utf-8")
-    json_path.write_text(report_bytes.decode("utf-8"), encoding="utf-8")
+    # Bytes, not text: a text-mode write would translate the newlines on
+    # Windows, so the file on disk would no longer be the bytes that were
+    # signed and the report could not verify on the host that issued it.
+    json_path.write_bytes(report_bytes)
 
     sig_path: Path | None = None
     pub_path: Path | None = None
@@ -510,10 +813,8 @@ def write_report(
         document, public_key = sign_ed25519_detached(report_bytes, ed25519_key_path)
         sig_path = json_path.with_suffix(".ed25519")
         pub_path = json_path.with_suffix(".pub.json")
-        sig_path.write_text(
-            json.dumps(document, indent=2, sort_keys=True), encoding="utf-8"
-        )
-        pub_path.write_text(
+        sig_path.write_bytes(json.dumps(document, indent=2, sort_keys=True).encode("utf-8"))
+        pub_path.write_bytes(
             json.dumps(
                 {
                     "version": 1,
@@ -525,8 +826,7 @@ def write_report(
                 },
                 indent=2,
                 sort_keys=True,
-            ),
-            encoding="utf-8",
+            ).encode("utf-8")
         )
 
     md_path_out: Path | None = None

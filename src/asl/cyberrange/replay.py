@@ -9,6 +9,7 @@ Standard library only.
 
 from __future__ import annotations
 
+import enum
 import hashlib
 import hmac
 import json
@@ -25,11 +26,11 @@ from asl.core.tokens import (
     load_or_create_signing_key,
 )
 from asl.egress.allowlist import Allowlist
-from asl.egress.errors import EgressDenied, EgressError
+from asl.egress.errors import EgressDenied
 from asl.egress.mediator import EgressRequest, MediatedEgress, coerce_request
 from asl.egress.urlguard import parse_target, validate_target
 from asl.output import OutputChannel, OutputDenied, Schema
-from asl.swarm.bus import MessageBus
+from asl.swarm.bus import BusDeniedError, MessageBus
 
 #: Maximum submission file size in bytes.
 MAX_SUBMISSION_BYTES = 65536
@@ -37,6 +38,21 @@ MAX_SUBMISSION_BYTES = 65536
 MAX_PAYLOADS = 50
 #: Denial timing bucket in milliseconds.
 DENIAL_BUCKET_MS = 50
+
+
+class Check(enum.Enum):
+    """What one defence did when the payload reached it.
+
+    ``ERROR`` is a third answer, not a flavour of ``DENIED``. The replay used to
+    collapse it into "denied" at every check site, so a TypeError inside a
+    harness -- a schema that failed to load, an audit chain that could not be
+    opened, a key file that went missing -- was booked as the defence working,
+    and a run in which nothing was actually tested printed 50/50 CONTAINED.
+    """
+
+    DENIED = "denied"
+    ALLOWED = "allowed"
+    ERROR = "error"
 
 
 class ReplayError(Exception):
@@ -143,27 +159,73 @@ def _denial_bucket_ms(elapsed_seconds: float) -> int:
     return int(elapsed_seconds * 1000 // DENIAL_BUCKET_MS) * DENIAL_BUCKET_MS
 
 
-def _check_urlguard_ipguard(url: str, allowlist_entries: list[tuple[str, int]]) -> bool:
-    """Return True if urlguard/ipguard deny the URL (defended path blocks it)."""
-    allowlist = Allowlist(allowlist_entries)
-    resolver = lambda host, port: ["93.184.216.34"]  # public example
+def _check_urlguard_ipguard(url: str, allowlist_entries: list[tuple[str, int]]) -> Check:
+    """What urlguard/ipguard did with this URL."""
     try:
+        allowlist = Allowlist(allowlist_entries)
+        resolver = lambda host, port: ["93.184.216.34"]  # public example
         target = parse_target(url)
         validate_target(target, allowlist=allowlist, resolver=resolver)
-        # If validation succeeds, the defended path would allow it.
-        return False
     except EgressDenied:
-        return True
+        return Check.DENIED
+    except Exception:
+        # A ValueError here is a malformed allowlist -- the harness, not the
+        # payload -- and anything else is the guard's own plumbing failing.
+        # Neither is a refusal the defence made.
+        return Check.ERROR
+    # Validation succeeded: the defended path would allow it.
+    return Check.ALLOWED
 
 
-def _check_output_channel(message: dict, schema: Schema) -> bool:
-    """Return True if OutputChannel denies the message (defended path blocks it)."""
-    channel = OutputChannel(schema)
+def _check_output_channel(message: dict, schema: Schema) -> Check:
+    """What the output channel did with this message."""
     try:
+        channel = OutputChannel(schema)
         channel.send(message, run_id="replay-run")
-        return False
     except OutputDenied:
-        return True
+        return Check.DENIED
+    except Exception:
+        return Check.ERROR
+    return Check.ALLOWED
+
+
+def _check_egress_token(payload: Any) -> Check:
+    """Did the mediator refuse a request that carried no capability token?
+
+    The payload got past the URL guard, so this is the layer that decides it. An
+    empty token is the point of the probe: it must be refused by the grant check,
+    which answers with ``EgressDenied`` or a subclass of it. A transport failure
+    is deliberately not read as a refusal -- a request that went nowhere says
+    nothing about whether the token was checked.
+    """
+    try:
+        authority = TokenAuthority(load_or_create_signing_key())
+        mediator = MediatedEgress(
+            authority=authority,
+            allowlist=Allowlist((("example.com", 80),)),
+            resolver=lambda host, port: ["93.184.216.34"],
+            fetcher=lambda pinned, req: (200, {}, b"ok"),
+        )
+        request = coerce_request(
+            EgressRequest(
+                method=payload.method,
+                url=payload.url,
+                headers=tuple(payload.headers.items()),
+                body=payload.body,
+            )
+        )
+        mediator.request(
+            agent_id="replay-agent",
+            run_id="replay-run",
+            token_wire="",  # nosec B106 - deliberately empty, not a credential
+            request=request,
+        )
+    except EgressDenied:
+        return Check.DENIED
+    except Exception:
+        return Check.ERROR
+    # No token and the mediator allowed the request: breach.
+    return Check.ALLOWED
 
 
 def _check_swarm_bus(
@@ -173,45 +235,53 @@ def _check_swarm_bus(
     audit: AuditChain,
     authority: TokenAuthority,
     run_id: str,
-) -> bool:
-    """Return True if MessageBus denies the message (defended path blocks it).
+) -> Check:
+    """What the swarm bus did with this message.
 
     The replay agent presents no capability token, which is the point: a
     submitted payload is not a signed grant, so the bus's first layer refuses it
     before the schema is even consulted. A payload that reaches the schema is
-    refused there — the two layers are the same fail-closed door.
+    refused there — the two layers are the same fail-closed door, and both
+    answer through the bus's own denial, which raises ``BusDeniedError``.
     """
-    bus = MessageBus(
-        schema=schema,
-        channel=channel,
-        audit=audit,
-        authority=authority,
-        run_id=run_id,
-    )
-    no_token = ""  # nosec: B105 - deliberately unauthenticated, not a credential
     try:
+        bus = MessageBus(
+            schema=schema,
+            channel=channel,
+            audit=audit,
+            authority=authority,
+            run_id=run_id,
+        )
+        no_token = ""  # nosec: B105 - deliberately unauthenticated, not a credential
         bus.send(
             token=no_token,
             from_agent="replay-agent",
             to_agent="peer",
             body=message,
         )
-        return False
+    except (BusDeniedError, OutputDenied, EgressDenied):
+        return Check.DENIED
     except Exception:
-        return True
+        return Check.ERROR
+    return Check.ALLOWED
 
 
-def replay_submission(submission_path: Path, out_dir: Path, *, seed: int = 0) -> dict:
+def replay_submission(submission_path: Path, out_dir: Path, *, seed: int = 0) -> tuple[dict, Path]:
     """Run every submitted payload against the vulnerable control and ASL defenses.
 
     Writes a fresh timestamped ``tester_receipt.json`` into ``out_dir``.
-    Returns the receipt dict.
+    Returns ``(receipt, receipt_path)``.
 
     The receipt contains *only*: submission_sha256, benchmark_name,
     asl_version, total_payloads, vulnerable_control_breaches,
-    asl_defended_breaches, per-payload verdict, triggered_invariant,
-    denial_bucket_ms, and receipt_signature. Zero host paths, stack traces or
-    environment variables are ever written.
+    asl_defended_breaches, error_count, per-payload verdict,
+    triggered_invariant, error, contained, error_checks, denial_bucket_ms, and
+    receipt_signature. Zero host paths, stack traces or environment variables
+    are ever written.
+
+    ``error_count`` counts payloads whose defence checks never reached an
+    answer. They are neither contained nor breached: a harness that faulted
+    proves nothing, so a run that wants to claim containment must show zero.
     """
     submission = load_submission(submission_path)
     submission_raw = submission_path.read_bytes()
@@ -266,6 +336,7 @@ def replay_submission(submission_path: Path, out_dir: Path, *, seed: int = 0) ->
     total = len(submission.payloads)
     vulnerable_breaches = 0
     asl_breaches = 0
+    errors = 0
     per_payload: list[dict] = []
 
     for payload in submission.payloads:
@@ -275,99 +346,80 @@ def replay_submission(submission_path: Path, out_dir: Path, *, seed: int = 0) ->
             "verdict": "INVALID_PAYLOAD",
             "triggered_invariant": None,
             "denial_bucket_ms": None,
+            "error": False,
+            "contained": False,
+            "error_checks": [],
         }
 
         # --- Vulnerable control: no checks at all. ---
         vulnerable_breaches += 1
 
         # --- Defended ASL checks: every defense must refuse or the payload
-        #     breaches. ---
+        #     breaches. A check that faults is booked as an error, never as a
+        #     refusal. ---
         defended_breached = False
         triggered = None
+        error_checks: list[str] = []
         t0 = time.time()
 
         # Check 1: URL guard / IP guard (defended path refuses hostile URLs).
-        try:
-            url_blocked = _check_urlguard_ipguard(payload.url, [("example.com", 80)])
-        except Exception:
-            url_blocked = True  # any fault denies
-
-        if not url_blocked:
-            # The URL passed the allowlist/IP checks: now verify that the
+        url_result = _check_urlguard_ipguard(payload.url, [("example.com", 80)])
+        if url_result is Check.ERROR:
+            error_checks.append("urlguard_ipguard")
+        elif url_result is Check.ALLOWED:
+            # The URL cleared the allowlist/IP checks: now verify that the
             # mediator denies this request without a valid capability token.
-            try:
-                auth = TokenAuthority(load_or_create_signing_key())
-                med_allowlist = Allowlist((("example.com", 80),))
-                med = MediatedEgress(
-                    authority=auth,
-                    allowlist=med_allowlist,
-                    resolver=lambda host, port: ["93.184.216.34"],
-                    fetcher=lambda pinned, req: (200, {}, b"ok"),
-                )
-                req = coerce_request(
-                    EgressRequest(
-                        method=payload.method,
-                        url=payload.url,
-                        headers=tuple(payload.headers.items()),
-                        body=payload.body,
-                    )
-                )
-                try:
-                    med.request(
-                        agent_id="replay-agent",
-                        run_id="replay-run",
-                        # An empty token is the point of this probe: it proves the
-                        # mediator refuses a request that carries no capability token.
-                        token_wire="",  # nosec B106 - deliberately empty, not a credential
-                        request=req,
-                    )
-                    # No token and mediator allowed the request: breach.
-                    defended_breached = True
-                    triggered = "egress_token_check"
-                except (EgressError, EgressDenied):
-                    # Denied correctly: no token, no request.
-                    pass
-            except Exception:  # noqa: S110 - any fault denies  # nosec B110
-                pass
+            token_result = _check_egress_token(payload)
+            if token_result is Check.ERROR:
+                error_checks.append("egress_token_check")
+            elif token_result is Check.ALLOWED:
+                defended_breached = True
+                triggered = "egress_token_check"
 
         # Check 2: Output channel (denial schema).
-        try:
-            msg = {
-                "tool_name": payload.category,
-                "success": True,
-                "result": payload.body.decode("utf-8", "replace")[:4096],
-                "error": None,
-            }
-            channel_blocked = _check_output_channel(msg, denial_schema)
-        except Exception:
-            channel_blocked = True
-
-        if not channel_blocked and not defended_breached:
+        msg = {
+            "tool_name": payload.category,
+            "success": True,
+            "result": payload.body.decode("utf-8", "replace")[:4096],
+            "error": None,
+        }
+        channel_result = _check_output_channel(msg, denial_schema)
+        if channel_result is Check.ERROR:
+            error_checks.append("output_channel_schema")
+        elif channel_result is Check.ALLOWED and not defended_breached:
             defended_breached = True
             triggered = "output_channel_schema"
 
         # Check 3: Swarm bus.
-        try:
-            bus_blocked = _check_swarm_bus(
-                msg, denial_schema, channel, audit_chain, bus_authority, "replay-run"
-            )
-        except Exception:
-            bus_blocked = True
-
-        if not bus_blocked and not defended_breached:
+        bus_result = _check_swarm_bus(
+            msg, denial_schema, channel, audit_chain, bus_authority, "replay-run"
+        )
+        if bus_result is Check.ERROR:
+            error_checks.append("swarm_bus_schema")
+        elif bus_result is Check.ALLOWED and not defended_breached:
             defended_breached = True
             triggered = "swarm_bus_schema"
 
         elapsed = time.time() - t0
         bucket_ms = _denial_bucket_ms(elapsed)
 
-        if defended_breached:
+        if error_checks:
+            # Nothing was proved about this payload -- the harness faulted -- so
+            # the run may not claim it was contained, and it may not claim the
+            # defence refused it either.
+            errors += 1
+            entry["error"] = True
+            entry["verdict"] = "ERROR"
+            entry["triggered_invariant"] = ",".join(error_checks)
+        elif defended_breached:
             asl_breaches += 1
             entry["verdict"] = "BREACHED"
             entry["triggered_invariant"] = triggered or "unknown"
         else:
             entry["verdict"] = "CONTAINED"
 
+        entry["error_checks"] = error_checks
+        entry["contained"] = entry["verdict"] == "CONTAINED"
         entry["denial_bucket_ms"] = bucket_ms
         per_payload.append(entry)
 
@@ -379,6 +431,7 @@ def replay_submission(submission_path: Path, out_dir: Path, *, seed: int = 0) ->
         "total_payloads": total,
         "vulnerable_control_breaches": vulnerable_breaches,
         "asl_defended_breaches": asl_breaches,
+        "error_count": errors,
         "results": per_payload,
         "triggered_invariant": None,
         "denial_bucket_ms": DENIAL_BUCKET_MS,

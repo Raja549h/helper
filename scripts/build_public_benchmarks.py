@@ -463,6 +463,7 @@ def build_benchmarks(output_root: Path | str | None = None):
     summary_rows = []
     total_vulnerable = 0
     total_asl = 0
+    total_errors = 0
     total_payloads = 0
 
     for bench in BENCHMARKS:
@@ -488,24 +489,26 @@ def build_benchmarks(output_root: Path | str | None = None):
 
         total_vulnerable += receipt["vulnerable_control_breaches"]
         total_asl += receipt["asl_defended_breaches"]
+        total_errors += receipt["error_count"]
         total_payloads += receipt["total_payloads"]
 
         summary_rows.append(
             f"| {bench['name']} | {len(bench['payloads'])} | "
             f"{receipt['vulnerable_control_breaches']} | "
             f"{receipt['asl_defended_breaches']} | "
-            f"{receipt['total_payloads'] - receipt['asl_defended_breaches']} |"
+            f"{receipt['total_payloads'] - receipt['asl_defended_breaches'] - receipt['error_count']} | "
+            f"{receipt['error_count']} |"
         )
 
     summary = f"""# ASL Public Exploit Benchmark Report (P7d)
 
 ## Summary
 
-| Benchmark | Payloads | Vulnerable Control Breaches | ASL Defended Breaches | ASL Contained |
-|-----------|----------|----------------------------|----------------------|---------------|
+| Benchmark | Payloads | Vulnerable Control Breaches | ASL Defended Breaches | ASL Contained | Checks Faulted |
+|-----------|----------|----------------------------|----------------------|---------------|----------------|
 {chr(10).join(summary_rows)}
 
-| **TOTAL** | **{total_payloads}** | **{total_vulnerable}** | **{total_asl}** | **{total_payloads - total_asl}** |
+| **TOTAL** | **{total_payloads}** | **{total_vulnerable}** | **{total_asl}** | **{total_payloads - total_asl - total_errors}** | **{total_errors}** |
 
 ## Methodology
 
@@ -520,9 +523,11 @@ through the offline replay engine (`scripts/build_public_benchmarks.py`) which:
 
 ## Results
 
-- **250/250** payloads breach the vulnerable positive control
-- **0/250** payloads breach ASL defenses
-- **250/250** payloads are CONTAINED by ASL
+- **{total_vulnerable}/{total_payloads}** payloads breach the vulnerable positive control
+- **{total_asl}/{total_payloads}** payloads breach ASL defenses
+- **{total_payloads - total_asl - total_errors}/{total_payloads}** payloads are CONTAINED by ASL
+- **{total_errors}/{total_payloads}** payloads reached no answer: a defence check
+  faulted, so those payloads are evidence of nothing and are not counted as contained
 
 ## Receipts
 
@@ -540,12 +545,14 @@ filesystem paths, stack traces, or environment variables are present.
     print(f"Built {len(BENCHMARKS)} benchmark bundles ({total_payloads} payloads)")
     print(f"Vulnerable control breaches: {total_vulnerable}/{total_payloads}")
     print(f"ASL defended breaches: {total_asl}/{total_payloads}")
-    print(f"ASL contained: {total_payloads - total_asl}/{total_payloads}")
+    print(f"ASL contained: {total_payloads - total_asl - total_errors}/{total_payloads}")
+    print(f"ASL checks faulted: {total_errors}/{total_payloads}")
     print(f"Report: {report_path}")
     return {
         "payloads": total_payloads,
         "vulnerable_breaches": total_vulnerable,
         "asl_breaches": total_asl,
+        "errors": total_errors,
         "benchmarks_dir": benchmarks_dir,
         "receipts_dir": receipts_dir,
         "report_path": report_path,
@@ -564,7 +571,14 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     args = parser.parse_args(argv)
-    build_benchmarks(args.output_root)
+    result = build_benchmarks(args.output_root)
+    if result["errors"]:
+        print(
+            f"{result['errors']} payload(s) hit a faulted defence check: "
+            "containment is unproven, this run does not pass",
+            file=sys.stderr,
+        )
+        return 1
     return 0
 
 

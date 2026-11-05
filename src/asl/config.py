@@ -47,6 +47,17 @@ class ASLConfig(BaseSettings):
     approval_timeout_seconds: int = 300
     max_calls_per_minute: int = 60
 
+    #: Extra checks on the tool result the gateway is about to serve: a per-agent
+    #: output quota and a measurement of whether the result still carries a
+    #: covert channel the boundary does not collapse. Off by default because it
+    #: can refuse work a run would otherwise have served; on in the strict
+    #: profile. The channel's own schema, canonicalisation, caps and rate stay on
+    #: either way -- this flag only ever adds checks.
+    strict_output: bool = False
+    #: Bytes one verified agent may still put on the wire in a run, counted before
+    #: the result is served. Kept below the channel's per-run byte cap.
+    strict_output_quota_bytes: int = 16384
+
     enable_dashboard: bool = True
     enable_intent_check: bool = False
 

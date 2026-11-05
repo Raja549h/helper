@@ -482,7 +482,7 @@ def run(target):
     from datetime import datetime
 
     from asl.redteam.report import generate_report
-    from asl.redteam.runner import RedTeamRunner
+    from asl.redteam.runner import RedTeamRunner, RedTeamStateDirError
 
     cat_path = os.path.join(os.path.dirname(__file__), "redteam", "catalog.json")
 
@@ -491,8 +491,15 @@ def run(target):
     else:
         click.echo(f"Initializing Local Red Team Runner with catalog: {cat_path}")
 
-    runner = RedTeamRunner(cat_path, target_url=target)
-    results = runner.run_suite()
+    # The refusal is a decision, not a crash: the suite destroys the audit chain
+    # on purpose, so when it cannot be given a directory of its own it says which
+    # path is outside its reach and stops before writing anything.
+    try:
+        runner = RedTeamRunner(cat_path, target_url=target)
+        results = runner.run_suite()
+    except RedTeamStateDirError as exc:
+        click.secho(f"Red team suite refused: {exc}", fg="red")
+        sys.exit(1)
 
     # Stamp with timestamp and git commit
     results["_meta"] = {
@@ -1585,10 +1592,13 @@ def range_replay(submission_path, out_dir, seed):
     click.echo(
         f"replay: payloads={receipt['total_payloads']} "
         f"vulnerable_breaches={receipt['vulnerable_control_breaches']} "
-        f"asl_breaches={receipt['asl_defended_breaches']}"
+        f"asl_breaches={receipt['asl_defended_breaches']} "
+        f"errors={receipt['error_count']}"
     )
     click.echo(f"receipt: {receipt_path}")
-    sys.exit(1 if receipt["asl_defended_breaches"] > 0 else 0)
+    # A faulted check is not a denial: the run proved nothing about that
+    # payload, so it cannot exit as a pass.
+    sys.exit(1 if receipt["asl_defended_breaches"] > 0 or receipt["error_count"] > 0 else 0)
 
 
 @range_group.command(name="template")
@@ -1666,7 +1676,28 @@ def range_template(out_path):
     default=False,
     help="Sign and write the report files. Without this flag the command is read-only.",
 )
-def asl_level(evidence_dir, out_path, md_path, write_reports):
+@click.option(
+    "--evidence-report",
+    "evidence_reports",
+    multiple=True,
+    metavar="PREFIX=PATH",
+    help=(
+        "Name the file that answers for one evidence prefix (repeatable). Without "
+        "this, a prefix is only accepted when the directory holds exactly one "
+        "candidate -- a modification clock never chooses the evidence."
+    ),
+)
+@click.option(
+    "--report",
+    "report_path",
+    type=click.Path(file_okay=True, dir_okay=False),
+    default=None,
+    help=(
+        "Signed evidence report to verify and cite as provenance (default: "
+        "docs/signed-evidence-report.json)."
+    ),
+)
+def asl_level(evidence_dir, out_path, md_path, write_reports, evidence_reports, report_path):
     """Inspect plug-point capabilities and print the earned containment level.
 
     Computes the level honestly from evidence files on disk and fails closed
@@ -1675,19 +1706,33 @@ def asl_level(evidence_dir, out_path, md_path, write_reports):
     The command is read-only by default: it prints the level together with
     the evidence files and host/date the level was computed from, and writes
     nothing. Pass --write to sign and write the report files.
+
+    The published signed evidence report is verified -- detached signature over
+    the exact bytes, and an embedded git_commit equal to this checkout -- and an
+    unverified one is never cited as provenance for the numbers.
     """
     from pathlib import Path
 
     from asl.reporting.level_gate import (
+        PUBLISHED_REPORT_BASENAME,
+        UnresolvableCommitError,
         compute_level,
         signed_report_provenance,
+        verify_signed_report,
     )
 
     if not write_reports and (out_path or md_path):
         raise click.UsageError("--out and --md require --write")
 
+    report_paths: dict[str, Path] = {}
+    for pairing in evidence_reports:
+        prefix, separator, value = pairing.partition("=")
+        if not separator or not prefix or not value:
+            raise click.UsageError("--evidence-report wants PREFIX=PATH")
+        report_paths[prefix.strip()] = Path(value.strip())
+
     ev_dir = Path(evidence_dir) if evidence_dir else Path("evidence") / "gates"
-    report = compute_level(ev_dir)
+    report = compute_level(ev_dir, report_paths=report_paths)
 
     click.echo(f"ASL containment level: {report['level']}")
     for detail in report.get("details", []):
@@ -1708,16 +1753,32 @@ def asl_level(evidence_dir, out_path, md_path, write_reports):
     for prefix, path in report.get("evidence_files", {}).items():
         click.echo(f"  {prefix}: {path or '(missing)'}")
 
-    provenance = signed_report_provenance(
-        Path("docs") / "signed-evidence-report.json"
+    verdict = verify_signed_report(
+        Path(report_path) if report_path else Path("docs") / PUBLISHED_REPORT_BASENAME
     )
+    detail = (
+        f"key {verdict['key_id']}, commit {str(verdict['report_git_commit'])[:12]}"
+        if verdict["verified"]
+        else "; ".join(verdict["reasons"]) or "unverifiable"
+    )
+    click.echo(
+        f"Signed evidence report: {verdict['path']} -- "
+        f"{'VERIFIED' if verdict['verified'] else 'UNVERIFIED'}: {detail}"
+    )
+
+    # Only a verified report may be cited as the provenance of these numbers.
+    provenance = signed_report_provenance(verdict["path"]) if verdict["verified"] else None
     evidence_host = provenance["platform"] if provenance else "unknown"
     evidence_date = (
         report.get("evidence_date")
         or (provenance["date"] if provenance else None)
         or "unknown"
     )
-    host_source = provenance["path"] if provenance else "no signed evidence report"
+    host_source = (
+        provenance["path"]
+        if provenance
+        else f"unverified signed evidence report: {verdict['path']}"
+    )
     click.echo(
         f"Evidence host/date: {evidence_host}, {evidence_date} ({host_source})"
     )
@@ -1760,12 +1821,28 @@ def asl_level(evidence_dir, out_path, md_path, write_reports):
         # verify the report with scripts/verify_report.py without any secret.
         ed25519_key_path = core_state_dir() / REPORT_KEY_FILENAME
 
-        out = Path(out_path) if out_path else Path("docs") / "signed-evidence-report.json"
+        out = Path(out_path) if out_path else Path("docs") / PUBLISHED_REPORT_BASENAME
         md = Path(md_path) if md_path else None
-        json_path, md_path_out, sig_path = write_report(
-            report, key, out, md, scheme=scheme, ed25519_key_path=ed25519_key_path
+        try:
+            json_path, md_path_out, sig_path = write_report(
+                report, key, out, md, scheme=scheme, ed25519_key_path=ed25519_key_path
+            )
+        except UnresolvableCommitError as exc:
+            # No commit, no publication: a claim about an unnamed tree cannot be
+            # checked by anyone later.
+            click.echo(f"Refusing to write the evidence report: {exc}", err=True)
+            sys.exit(1)
+        written = verify_signed_report(json_path)
+        click.echo(
+            f"Signed evidence report: {written['path']} -- "
+            + (
+                f"VERIFIED: key {written['key_id']}, commit {str(written['report_git_commit'])[:12]}"
+                if written["verified"]
+                else "UNVERIFIED: " + "; ".join(written["reasons"] or ["unverifiable"])
+            )
         )
-        click.echo(f"Signed evidence report: {json_path}")
+        if written["verified"] is False:
+            sys.exit(1)
         if sig_path is not None:
             click.echo(f"Standalone signature: {sig_path}")
             click.echo(f"Public key: {sig_path.with_suffix('.pub.json')}")
