@@ -349,7 +349,9 @@ class EvolutionHarness:
         # measure the token check.
         self._authority = self.gateway.authority
         address = self.gateway.start()
-        self.client = MediatedChannelClient(address, timeout=5.0)
+        self.client = MediatedChannelClient(
+            address, timeout=5.0, secret=self.gateway.channel_secret
+        )
         return self._endpoints
 
     def endpoints(self) -> dict[str, dict]:

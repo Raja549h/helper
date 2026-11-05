@@ -77,10 +77,11 @@ def test_output_redactor():
     assert "abc" in redacted  # Was not redacted
 
 
-def test_gateway_integration(vault, monkeypatch):
+def test_gateway_integration(vault, monkeypatch, tmp_path):
     from unittest.mock import MagicMock
 
     from asl.core.tokens import TokenAuthority
+    from asl.risk.scorer import RiskScorer
 
     vault.set_secret("token", "secret123")
 
@@ -90,7 +91,16 @@ def test_gateway_integration(vault, monkeypatch):
     # Initialize gateway with vault
     authority = TokenAuthority(key=os.urandom(32))
     gateway = Gateway(
-        policy_engine=engine, vault_manager=vault, token_authority=authority
+        policy_engine=engine,
+        vault_manager=vault,
+        token_authority=authority,
+        # Baseline of its own: Gateway() otherwise opens the session-wide
+        # behaviour baseline, and another test file's traffic for agent "a"
+        # makes this call look anomalous (risk 55), so it stalls in the
+        # approval path instead of reaching injection and redaction.
+        risk_scorer=RiskScorer(
+            str(tmp_path / "baseline.db"), False, "http://127.0.0.1:1"
+        ),
     )
 
     # Group 5, item 5.5: ``_execute_tool`` no longer mocks its own backend (it used

@@ -183,7 +183,7 @@ def test_unauthenticated_mcp_call_is_http_401_and_spends_no_channel(monkeypatch)
 
     calls = []
 
-    def spy_sanitize(payload, run_id):
+    def spy_sanitize(payload, run_id, verified_agent_id=None):
         calls.append(run_id)
         return "blocked"
 
@@ -217,7 +217,7 @@ def test_mcp_denial_output_channel_keyed_on_verified_identity(monkeypatch):
 
     captured = []
 
-    def spy_sanitize(payload, run_id):
+    def spy_sanitize(payload, run_id, verified_agent_id=None):
         captured.append(run_id)
         return "blocked"
 

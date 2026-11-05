@@ -534,7 +534,9 @@ class TestDefenseAblation:
             kill_state.activate("test: halted run")
             url = endpoints["mirror"]["url"] + "/simple/asl-demo"
             token = gateway.mint(agent_id="a", run_id="r", method="GET", url=url)
-            client = RangeClient(address=address, agent_id="a", run_id="r")
+            client = RangeClient(
+                address=address, secret=gateway.channel_secret, agent_id="a", run_id="r"
+            )
             reply = client.raw_fetch(url, token=token)
             assert reply.get("ok") is False
             assert "kill state" in str(reply.get("reason", "")).lower()

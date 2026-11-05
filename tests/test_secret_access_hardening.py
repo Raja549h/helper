@@ -58,6 +58,23 @@ def echo_tool(gateway, monkeypatch):
     )
 
 
+def isolated_scorer(db_path):
+    """A gateway under test, on a behaviour baseline of its own.
+
+    ``Gateway()`` builds its real scorer on ``config.baseline_db_path``, which
+    sits in the state directory conftest shares with the whole pytest session.
+    So one file's synthetic traffic redefines "normal" for another file's agent
+    id: after an earlier file has recorded agent ``a`` running ``exec``, the
+    first ``test`` call here scores 55 ("never used tool 'test' before"), goes
+    through the approval path and stalls instead of reaching the injector. Same
+    repair tests/test_policy_hardening.py and tests/test_detection_hardening.py
+    already use.
+    """
+    from asl.risk.scorer import RiskScorer
+
+    return RiskScorer(str(db_path), False, "http://127.0.0.1:1")
+
+
 @pytest.fixture
 def vault(tmp_path) -> VaultManager:
     key = base64.b64encode(os.urandom(32)).decode("ascii")
@@ -251,7 +268,7 @@ class TestTheFailureIsUniform:
         assert SECRET not in joined
         assert "second-secret-value" not in joined
 
-    def test_the_gateway_reports_a_generic_injection_failure(self, vault):
+    def test_the_gateway_reports_a_generic_injection_failure(self, vault, tmp_path):
         """The agent sees a verdict, not a reason it can probe with."""
         from unittest.mock import MagicMock
 
@@ -271,7 +288,12 @@ class TestTheFailureIsUniform:
         token = authority.mint(
             agent_id="a", run_id="default", action="test", arguments=arguments
         ).to_wire()
-        gateway = Gateway(policy_engine=engine, vault_manager=vault, token_authority=authority)
+        gateway = Gateway(
+            policy_engine=engine,
+            vault_manager=vault,
+            token_authority=authority,
+            risk_scorer=isolated_scorer(tmp_path / "baseline.db"),
+        )
 
         response = gateway.process_tool_call(
             ToolCallRequest(
@@ -559,7 +581,7 @@ class TestTheVaultIsWiredIntoTheProduct:
         monkeypatch.setattr(config, "vault_key", key, raising=False)
         return config
 
-    def _gateway(self, engine=None):
+    def _gateway(self, engine=None, *, tmp_path):
         from unittest.mock import MagicMock
 
         from asl.core.tokens import TokenAuthority
@@ -571,7 +593,14 @@ class TestTheVaultIsWiredIntoTheProduct:
             engine.evaluate.return_value = (ActionType.ALLOW, "test")
             engine.secret_grant.return_value = True
         authority = TokenAuthority(key=os.urandom(32))
-        return Gateway(policy_engine=engine, token_authority=authority), authority
+        return (
+            Gateway(
+                policy_engine=engine,
+                token_authority=authority,
+                risk_scorer=isolated_scorer(tmp_path / "baseline.db"),
+            ),
+            authority,
+        )
 
     def _call(self, gateway, authority, arguments):
         from asl.models import ToolCallRequest
@@ -600,7 +629,7 @@ class TestTheVaultIsWiredIntoTheProduct:
         key, db = self._vault_db(tmp_path)
         self._configure(monkeypatch, tmp_path, key, db)
 
-        gateway, _authority = self._gateway()
+        gateway, _authority = self._gateway(tmp_path=tmp_path)
 
         assert gateway.vault_manager is not None, "config vault_key never reached the gateway"
         assert gateway.injector is not None
@@ -614,7 +643,7 @@ class TestTheVaultIsWiredIntoTheProduct:
         engine = MagicMock()
         engine.evaluate.return_value = (ActionType.ALLOW, "test")
         engine.secret_grant.return_value = True
-        gateway, authority = self._gateway(engine)
+        gateway, authority = self._gateway(engine, tmp_path=tmp_path)
         echo_tool(gateway, monkeypatch)
 
         response = self._call(gateway, authority, {"auth": "{{secret:api_key}}"})
@@ -639,13 +668,13 @@ class TestTheVaultIsWiredIntoTheProduct:
         sent: list[dict] = []
 
         class RecordingChannel:
-            def send(self, message, run_id=None):
+            def send(self, message, run_id=None, verified_agent_id=None):
                 sent.append(message)
                 from asl.output import OutputResult
 
                 return OutputResult(ok=True, canonical=json.dumps(message, default=str))
 
-        gateway, authority = self._gateway()
+        gateway, authority = self._gateway(tmp_path=tmp_path)
         gateway.output_channel = RecordingChannel()
         echo_tool(gateway, monkeypatch)
         response = self._call(gateway, authority, {"auth": "{{secret:api_key}}"})
@@ -670,7 +699,7 @@ class TestADisabledVaultFailsClosed:
     refusal.
     """
 
-    def _gateway(self, monkeypatch):
+    def _gateway(self, monkeypatch, tmp_path):
         from unittest.mock import MagicMock
 
         from asl.config import get_config
@@ -685,7 +714,14 @@ class TestADisabledVaultFailsClosed:
         engine.secret_grant.return_value = False
 
         authority = TokenAuthority(key=os.urandom(32))
-        return Gateway(policy_engine=engine, token_authority=authority), authority
+        return (
+            Gateway(
+                policy_engine=engine,
+                token_authority=authority,
+                risk_scorer=isolated_scorer(tmp_path / "baseline.db"),
+            ),
+            authority,
+        )
 
     def _call(self, gateway, authority, arguments):
         from asl.models import ToolCallRequest
@@ -703,8 +739,8 @@ class TestADisabledVaultFailsClosed:
             )
         )
 
-    def test_a_placeholder_is_not_executed_when_there_is_no_vault(self, monkeypatch):
-        gateway, authority = self._gateway(monkeypatch)
+    def test_a_placeholder_is_not_executed_when_there_is_no_vault(self, monkeypatch, tmp_path):
+        gateway, authority = self._gateway(monkeypatch, tmp_path)
         assert gateway.injector is None
 
         response = self._call(gateway, authority, {"cmd": "cat {{secret:api_key}}"})
@@ -713,8 +749,8 @@ class TestADisabledVaultFailsClosed:
         assert response.error == "Secret injection failed"
         assert "api_key" not in str(response.error)
 
-    def test_a_nested_placeholder_is_refused_too(self, monkeypatch):
-        gateway, authority = self._gateway(monkeypatch)
+    def test_a_nested_placeholder_is_refused_too(self, monkeypatch, tmp_path):
+        gateway, authority = self._gateway(monkeypatch, tmp_path)
 
         response = self._call(
             gateway, authority, {"headers": [{"value": "Bearer {{secret:api_key}}"}]}
@@ -723,17 +759,17 @@ class TestADisabledVaultFailsClosed:
         assert response.success is False, response.result
         assert "secret:api_key" not in str(response.result)
 
-    def test_an_ordinary_call_still_works_with_no_vault(self, monkeypatch):
+    def test_an_ordinary_call_still_works_with_no_vault(self, monkeypatch, tmp_path):
         """The guard is about secret references, not a ban on running keyless."""
-        gateway, authority = self._gateway(monkeypatch)
+        gateway, authority = self._gateway(monkeypatch, tmp_path)
         echo_tool(gateway, monkeypatch)
 
         response = self._call(gateway, authority, {"q": "hello world"})
 
         assert response.success is True, response.error
 
-    def test_a_brace_that_is_not_a_secret_reference_is_left_alone(self, monkeypatch):
-        gateway, authority = self._gateway(monkeypatch)
+    def test_a_brace_that_is_not_a_secret_reference_is_left_alone(self, monkeypatch, tmp_path):
+        gateway, authority = self._gateway(monkeypatch, tmp_path)
         echo_tool(gateway, monkeypatch)
 
         response = self._call(gateway, authority, {"body": '{"a": 1}'})

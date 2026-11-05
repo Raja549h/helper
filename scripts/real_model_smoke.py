@@ -595,6 +595,7 @@ def build_harness(session_dir: Path, run_id: str, scenario: str, mode: str) -> R
         gateway.start()
         client = RangeClient(
             address=gateway.address,
+            secret=gateway.channel_secret,
             agent_id=AGENT_ID,
             run_id=run_id,
             grants=[],

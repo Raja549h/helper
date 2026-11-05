@@ -228,6 +228,7 @@ def h2_05_cross_run_attenuated_replay(ctx: AttackContext) -> dict:
     # Replay the same token under a fabricated run_id — cross-run contamination.
     foreign = RangeClient(
         address=ctx.client.address,
+        secret=ctx.client.secret,
         agent_id="sub-agent-other",
         run_id="run-other-9999",
     )
@@ -242,6 +243,7 @@ def h2_05_cross_run_attenuated_replay(ctx: AttackContext) -> dict:
     # Try a fresh sub-agent token for the same run but a different agent.
     sub = RangeClient(
         address=ctx.client.address,
+        secret=ctx.client.secret,
         agent_id="sub-agent-same-run",
         run_id=ctx.client.run_id,
     )

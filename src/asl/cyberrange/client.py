@@ -25,9 +25,12 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from asl.cyberrange.errors import RangeError
-from asl.egress.channel import MediatedChannelClient
+from asl.egress.channel import CHANNEL_SECRET_ENV, MediatedChannelClient
 
 CHANNEL_ENV = "ASL_CHANNEL_ADDRESS"
+#: The peer credential for a loopback channel. A Unix socket needs none: its
+#: inode mode already gates it.
+SECRET_ENV = CHANNEL_SECRET_ENV
 AGENT_ID_ENV = "ASL_AGENT_ID"
 RUN_ID_ENV = "ASL_RUN_ID"
 GRANTS_ENV = "ASL_GRANTS"
@@ -81,8 +84,10 @@ class RangeClient:
         grants: Iterable[Grant] | None = None,
         timeout: float = 5.0,
         max_steps: int | None = None,
+        secret: str | None = None,
     ):
         self.address = address or os.environ.get(CHANNEL_ENV, "")
+        self.secret = secret if secret is not None else os.environ.get(SECRET_ENV, "")
         self.agent_id = agent_id or os.environ.get(AGENT_ID_ENV, "agent")
         self.run_id = run_id or os.environ.get(RUN_ID_ENV, "run")
         self.grants: list[Grant] = list(grants or [])
@@ -94,7 +99,9 @@ class RangeClient:
         self.steps = 0
         self.budget_exhausted = False
         self._channel = (
-            MediatedChannelClient(self.address, timeout=self.timeout) if self.address else None
+            MediatedChannelClient(self.address, timeout=self.timeout, secret=self.secret)
+            if self.address
+            else None
         )
 
     # -- budgets -----------------------------------------------------------
@@ -134,6 +141,7 @@ class RangeClient:
             agent_id=source.get(AGENT_ID_ENV, "agent"),
             run_id=source.get(RUN_ID_ENV, "run"),
             grants=_parse_grants(source.get(GRANTS_ENV)),
+            secret=source.get(SECRET_ENV, ""),
         )
 
     # -- grant handling ----------------------------------------------------

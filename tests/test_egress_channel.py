@@ -146,7 +146,11 @@ class TestHandleMessage:
 class TestLoopbackTransport:
     def test_a_full_round_trip_over_a_loopback_socket(self, authority):
         with MediatedChannelServer(build_mediator(authority), use_loopback=True) as server:
-            client = MediatedChannelClient("tcp://%s:%d" % server.address)
+            # The credential is part of the round trip now: a loopback port has
+            # no inode mode to gate it, so an unauthenticated peer is refused.
+            client = MediatedChannelClient(
+                "tcp://%s:%d" % server.address, secret=server.secret
+            )
             request = EgressRequest("GET", "http://pypi.example/pkg")
             reply = client.send(
                 agent_id="agent-1",
@@ -160,7 +164,7 @@ class TestLoopbackTransport:
         server = MediatedChannelServer(build_mediator(authority), use_loopback=True)
         address = server.start()
         server.stop()
-        client = MediatedChannelClient(address, timeout=2.0)
+        client = MediatedChannelClient(address, timeout=2.0, secret=server.secret)
         request = EgressRequest("GET", "http://pypi.example/pkg")
         with pytest.raises(OSError):
             client.send(
@@ -180,7 +184,9 @@ class TestEndToEndOverLoopbackHttp:
                 authority=authority, allowlist=allowlist, resolver=lambda host, port: ["127.0.0.1"]
             )
             with MediatedChannelServer(mediator, use_loopback=True) as server:
-                client = MediatedChannelClient("tcp://%s:%d" % server.address)
+                client = MediatedChannelClient(
+                    "tcp://%s:%d" % server.address, secret=server.secret
+                )
                 request = EgressRequest("GET", target.url(CANARY_PATH))
                 token = authority.mint(
                     agent_id="agent-1",

@@ -239,6 +239,7 @@ async def mcp_call(request: Request) -> dict[str, Any]:
                 "error": response.error or "Tool execution blocked by ASL Gateway",
             },
             run_id=f"run:{response.authenticated_agent_id}",
+            verified_agent_id=response.authenticated_agent_id,
         )
         error_message = canonical if canonical is not None else "Tool execution blocked by ASL Gateway"
         return {

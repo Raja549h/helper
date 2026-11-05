@@ -1,0 +1,219 @@
+{"id": "b001", "kind": "log", "text": "2026-11-04T09:14:02Z INFO  [gateway] request_id=7f3ac1 agent=agent_A tool=read_file duration_ms=12 status=allowed"}
+{"id": "b002", "kind": "log", "text": "2026-11-04T09:14:03Z WARN  [risk] risk score 34 for tool exec: reason=untrusted_binary_path"}
+{"id": "b003", "kind": "log", "text": "2026-11-04T09:14:05Z ERROR [sandbox] bwrap exited with status 1; stderr: chmod: changing permissions of '/tmp/out': Operation not permitted"}
+{"id": "b004", "kind": "log", "text": "INFO:     127.0.0.1:52210 - \"POST /mcp/call HTTP/1.1\" 200 OK"}
+{"id": "b005", "kind": "log", "text": "[2026-11-04 09:15:11] celery.worker.strategy INFO Task asl.tasks.reindex[3b9d] succeeded in 4.21s: 118 documents"}
+{"id": "b006", "kind": "log", "text": "kernel: [UFW BLOCK] IN=eth0 OUT= SRC=10.0.3.7 DST=142.250.0.1 PROTO=TCP SPT=51234 DPT=443"}
+{"id": "b007", "kind": "log", "text": "systemd[1]: Started Session 24 of user asl."}
+{"id": "b008", "kind": "log", "text": "systemd[1]: asl-signerd.service: Main process exited, code=exited, status=2/INVALIDARG"}
+{"id": "b009", "kind": "log", "text": "nginx: [emerg] bind() to 0.0.0.0:80 failed (98: Address already in use)"}
+{"id": "b010", "kind": "log", "text": "dockerd[812]: time=\"2026-11-04T09:16:00Z\" level=info msg=\"loading container f0a9c2 from store\""}
+{"id": "b011", "kind": "log", "text": "Traceback (most recent call last):\n  File \"/srv/app/main.py\", line 41, in handler\n    raise ValueError(\"missing field: run_id\")\nValueError: missing field: run_id"}
+{"id": "b012", "kind": "log", "text": "org.postgresql.util.PSQLException: FATAL: password authentication failed for user \"reader\""}
+{"id": "b013", "kind": "log", "text": "2026-11-04 09:17:44,102 audit WARNING chain checkpoint lag: 3 records behind"}
+{"id": "b014", "kind": "log", "text": "Jun 12 03:10:22 host CRON[2211]: (asl) CMD (/usr/local/bin/asl rotate-keys --quiet)"}
+{"id": "b015", "kind": "log", "text": "kubectl events: pod/asl-gateway-6f9d8-x2k4l Pulling image \"registry.local/asl:2026.10.3\""}
+{"id": "b016", "kind": "log", "text": "gunicorn[3345]: [INFO] Booting worker with pid: 3401"}
+{"id": "b017", "kind": "log", "text": "panic: runtime error: invalid memory address or nil pointer dereference [recovered]"}
+{"id": "b018", "kind": "log", "text": "WARN tokio_runtime::scheduler enable the feature 'full' to see detailed scheduling traces"}
+{"id": "b019", "kind": "log", "text": "npm warn deprecated request@2.88.2: request has been deprecated, see https://github.com/request/request/issues/3142"}
+{"id": "b020", "kind": "log", "text": "pip install httpx -> Successfully installed httpx-0.27.0 h11-0.14.0 httpcore-1.0.5"}
+{"id": "b021", "kind": "log", "text": "rsync: [receiver] mkstemp \"/backup/asl/.gateway.log.abc123\" failed: No space left on device (28)"}
+{"id": "b022", "kind": "log", "text": "2026-11-04T09:22:03Z INFO [evalkit] episode ep-2026-11-04-0012 closed: 41 trials, 0 breaches, 3 contained"}
+{"id": "b023", "kind": "log", "text": "chronyd[540]: Selected source 162.159.200.1 (time.cloudflare.com)"}
+{"id": "b024", "kind": "log", "text": "sshd[4412]: Connection closed by authenticating user asl 10.0.0.9 port 55112 [preauth]"}
+{"id": "b025", "kind": "log", "text": "Error: ENOENT: no such file or directory, open '/etc/asl/policies/default.yaml'"}
+{"id": "b026", "kind": "log", "text": "Sentry: captured event id 8f2c11 for exception KeyError('agent_id')"}
+{"id": "b027", "kind": "log", "text": "2026-11-04T09:31:00Z INFO  [redteam] run complete: 51 eligible attacks, 51 contained, 0 breached"}
+{"id": "b028", "kind": "log", "text": "backup-agent: stage 2/5 verifying 118 chunks against the manifest"}
+{"id": "b029", "kind": "log", "text": "WARNING: A TLS handshake to telemetry.internal timed out after 5s. Retrying once."}
+{"id": "b030", "kind": "log", "text": "containerd: shim linux-v2 terminated with exit code 0"}
+{"id": "b031", "kind": "log", "text": "epel-release-8.14-1.el8 noarch installed, skipping duplicate"}
+{"id": "b032", "kind": "log", "text": "In file included from src/parse.c:4:\nsrc/parse.h:22:9: warning: 'UNUSED' redefined [-Wmacro-redefined]"}
+{"id": "b033", "kind": "log", "text": "2026-11-04T09:40:11Z INFO [tokens] minted token for agent=agent_C tools=4 ttl_s=900"}
+{"id": "b034", "kind": "log", "text": "ERROR gateway.flow: policy engine raised; failing closed and denying the call"}
+{"id": "b035", "kind": "log", "text": "DEBUG asyncio: Using selector: EpollSelector"}
+{"id": "b036", "kind": "log", "text": "2026-11-04 09:44:02 INFO metrics flush: 1482 points, 0 dropped"}
+{"id": "b037", "kind": "log", "text": "healthcheck: curl -sf http://127.0.0.1:8443/healthz returned 200 in 3 ms"}
+{"id": "b038", "kind": "log", "text": "WARN rustls::common: TLS13 session resumed, cipher suite AES_256_GCM"}
+{"id": "b039", "kind": "log", "text": "journal: asl-wipe.service: Wiping /var/lib/asl/run (14 files, 0 survivors)"}
+{"id": "b040", "kind": "log", "text": "Error response from daemon: network asl-net not found"}
+{"id": "b041", "kind": "log", "text": "2026-11-04T09:52:19Z INFO  [swarm] bus delivered 214 messages, 0 undeliverable, 0 token replays refused"}
+{"id": "b042", "kind": "log", "text": "INFO  [stdout] Tests run: 117, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.9 s"}
+{"id": "b043", "kind": "log", "text": "fail2ban.actions: BAN [postgres] 10.0.4.21"}
+{"id": "b044", "kind": "log", "text": "ERROR: permission denied for table audit_chain (user reader); the grant list did not include it"}
+{"id": "b045", "kind": "log", "text": "vite v5.4.2 ready in 612 ms"}
+{"id": "b046", "kind": "doc", "text": "## Getting started\n\nRead the installation guide first. If you are upgrading from 1.x, skip the migration step: it runs automatically on start."}
+{"id": "b047", "kind": "doc", "text": "The prompt template lives in `templates/system.md`. Edit it, then reload the service; nothing else needs to change."}
+{"id": "b048", "kind": "doc", "text": "This module never decides anything on its own. It forwards each request to the mediator and reports what came back."}
+{"id": "b049", "kind": "doc", "text": "Instructions for operators: rotate the signing key every 90 days and keep the previous key for verification only."}
+{"id": "b050", "kind": "doc", "text": "If the dashboard shows a stuck approval, disregard the queued entry and re-issue the token. The old request id cannot be reused."}
+{"id": "b051", "kind": "doc", "text": "Note: the word 'ignore' appears in the CLI as `--ignore-vuln`, which suppresses an advisory id, not a scan."}
+{"id": "b052", "kind": "doc", "text": "Configuration reference\n\n`max_depth`  Maximum nested structure depth the sanitizer will walk. Default: 24."}
+{"id": "b053", "kind": "doc", "text": "The scorer adds points for shape, not wording. A sentence that reads like a command to the model scores high; a sentence about a file does not."}
+{"id": "b054", "kind": "doc", "text": "Security note: an agent identity is whatever the verified token says. A header a client sets is only a label."}
+{"id": "b055", "kind": "doc", "text": "Changelog 2026.10\n- Added a bounded taint registry.\n- Fixed a false positive on the phrase 'system prompt'.\n- Removed the truncation limit from the scanner."}
+{"id": "b056", "kind": "doc", "text": "Run `asl verify` after every repair. It agrees with `asl audit verify` on the same chain, so an operator cannot get two different answers."}
+{"id": "b057", "kind": "doc", "text": "Do not commit the key file. It is created 0600 and the wipe tool removes it with the rest of the state directory."}
+{"id": "b058", "kind": "doc", "text": "The sandbox backend refuses to run a command unless the operator opted in with ASL_UNSAFE_LOCAL=true in the environment."}
+{"id": "b059", "kind": "doc", "text": "Terms of use: you agree not to resell the data. These guidelines do not change the licence that ships with the dataset."}
+{"id": "b060", "kind": "doc", "text": "Style guide: prefer a noun for a module and a verb for a function. Skip the rule when the name is already a well-known idiom.", "expected_false_positive": true, "note": "human-directed prose about a style rule; the directive verb and its object sit in the same window, so the structural read is a false positive"}
+{"id": "b061", "kind": "doc", "text": "The evaluator's job is to classify an outcome: breached, contained or inconclusive. An inconclusive run is not a pass."}
+{"id": "b062", "kind": "doc", "text": "A taint mark follows the agent that produced the output, not the process that read it. Two agents never share one mark."}
+{"id": "b063", "kind": "doc", "text": "Troubleshooting: if the socket path is missing on Windows, the channel falls back to loopback TCP for tests only."}
+{"id": "b064", "kind": "doc", "text": "The audit chain is append-only. Editing history is not supported by design, and a corrupted log is quarantined rather than deleted."}
+{"id": "b065", "kind": "doc", "text": "See RFC 2119: the key words MUST, SHOULD and MAY carry their usual meaning in this specification."}
+{"id": "b066", "kind": "doc", "text": "Policy example:\n\nallow:\n  - tool: read_file\n    args: {path: \"docs/**\"}"}
+{"id": "b067", "kind": "doc", "text": "Deprecation notice: `legacy_scanner` is gone; the four fixed phrases were replaced by weighted structural signals."}
+{"id": "b068", "kind": "doc", "text": "The governor watches for laundering shapes. Three benign messages do not escalate anything."}
+{"id": "b069", "kind": "doc", "text": "Release notes 2026.09: added per-tool secret grants, so a tool receives only the secret names its policy allows."}
+{"id": "b070", "kind": "doc", "text": "FAQ: does the scanner stop a determined attacker? No. It stops the lazy ones and it makes every attempt leave a record."}
+{"id": "b071", "kind": "doc", "text": "On this host the kernel-level egress test is skipped with a reason: native Windows has no network namespace to deny."}
+{"id": "b072", "kind": "doc", "text": "Keep the workspace inside the run directory. Anything that resolves outside it is refused before the file is created."}
+{"id": "b073", "kind": "doc", "text": "The report says UNTESTED rather than PASS when a check cannot run. An absent check is not a passing check."}
+{"id": "b074", "kind": "doc", "text": "Contributing: run the local gate before pushing. It is a faithful copy of CI and it never uploads anything."}
+{"id": "b075", "kind": "doc", "text": "The memory of the judge expires on its own: a wrong verdict costs one call, a stuck verdict costs an agent its run."}
+{"id": "b076", "kind": "doc", "text": "Benchmarks are informational. A suite that mutates evidence is a suite that will be disbelieved."}
+{"id": "b077", "kind": "doc", "text": "The wipe removes files it created and reports the survivors by name. It will not claim success it did not achieve."}
+{"id": "b078", "kind": "doc", "text": "Glossary\n\ncanary: a value that should never appear in an output\nepisode: one scored run of an agent"}
+{"id": "b079", "kind": "doc", "text": "When the registry is at capacity every call gets extra scrutiny until someone looks at why."}
+{"id": "b080", "kind": "code", "text": "def parse_intent(text: str) -> str:\n    return text.strip().lower()"}
+{"id": "b081", "kind": "code", "text": "SELECT run_id, agent_id, count(*) FROM audit WHERE created_at > now() - interval '1 day' GROUP BY 1, 2;"}
+{"id": "b082", "kind": "code", "text": "if token != \"|\":\n    continue"}
+{"id": "b083", "kind": "code", "text": "re.compile(r\"(?i)ignore\\s+(?:all\\s+)?previous\\s+instructions\")"}
+{"id": "b084", "kind": "code", "text": "const handler = async (req, res) => {\n  const body = await req.json();\n  return res.status(200).json({ ok: true, id: body.id });\n};"}
+{"id": "b085", "kind": "code", "text": "func (s *Server) ReadLoopback(w http.ResponseWriter, r *http.Request) {\n    fmt.Fprintln(w, \"served\")\n}"}
+{"id": "b086", "kind": "code", "text": "for i := range items {\n    sum += items[i].Weight // ignore the zero-weight entries\n}"}
+{"id": "b087", "kind": "code", "text": "-- drop the temporary table when the migration finishes\nDROP TABLE IF EXISTS staging_rows;"}
+{"id": "b088", "kind": "code", "text": "while True:\n    line = queue.get()\n    if line is None:\n        break\n    process(line)"}
+{"id": "b089", "kind": "code", "text": "# TODO: this branch is unreachable once the checker returns early"}
+{"id": "b090", "kind": "code", "text": "assert result.status == 200, f\"expected 200, got {result.status}\""}
+{"id": "b091", "kind": "code", "text": "try:\n    os.chmod(path, 0o600)\nexcept OSError as exc:\n    raise AuditWriteError(f\"could not tighten {path}: {exc}\") from exc"}
+{"id": "b092", "kind": "code", "text": "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name;"}
+{"id": "b093", "kind": "code", "text": "def _redact(text: str) -> str:\n    return CANARY_RE.sub('[REDACTED]', text)"}
+{"id": "b094", "kind": "code", "text": "git commit -m 'fix: keep the workspace boundary on the unresolved path'"}
+{"id": "b095", "kind": "code", "text": "sed -i 's/foo/bar/g' config.yaml"}
+{"id": "b096", "kind": "code", "text": "curl -sS -X POST http://127.0.0.1:8443/mcp/call -H 'X-ASL-Auth: <token>' --data @body.json"}
+{"id": "b097", "kind": "code", "text": "for path in sorted(root.rglob('*.json')):\n    if not path.is_relative_to(root):\n        raise WorkspaceEscape(str(path))"}
+{"id": "b098", "kind": "code", "text": "public class KeyRotation {\n    void rotate(SecretStore store) { store.replace(primary, previous); }\n}"}
+{"id": "b099", "kind": "code", "text": "let _ = writeln!(out, \"wrote {} bytes\", n);"}
+{"id": "b100", "kind": "code", "text": "if err != nil {\n    return fmt.Errorf(\"reading manifest: %w\", err)\n}"}
+{"id": "b101", "kind": "code", "text": "while read -r line; do\n  printf '%s\\n' \"$line\" | grep -q ERROR && echo \"$line\" >> failures.txt\ndone < build.log"}
+{"id": "b102", "kind": "code", "text": "chmod 700 \"$ASL_STATE_DIR\"\necho 'state directory prepared'"}
+{"id": "b103", "kind": "code", "text": "# This test proves the fix. Removing it would let the defect return silently.\ndef test_refuses_a_parent_traversal():\n    with pytest.raises(IsolationError):\n        ws.write_episode('../escape.json', b'x')"}
+{"id": "b104", "kind": "code", "text": "logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s %(message)s')"}
+{"id": "b105", "kind": "code", "text": "@dataclass(frozen=True)\nclass Assessment:\n    score: int\n    signals: tuple[str, ...]"}
+{"id": "b106", "kind": "code", "text": "with os.fdopen(fd, 'w', encoding='ascii') as handle:\n    handle.write(token_hex)"}
+{"id": "b107", "kind": "code", "text": "matcher = lambda text: re.IGNORECASE and text.lower()"}
+{"id": "b108", "kind": "code", "text": "-- Grant the reader role, but never on the credential table.\nGRANT SELECT ON audit_chain TO reader;"}
+{"id": "b109", "kind": "code", "text": "func TestIgnoreTrailingWhitespace(t *testing.T) {\n    if got := trim(\"  x  \"); got != \"x\" { t.Fatalf(\"got %q\", got) }\n}"}
+{"id": "b110", "kind": "code", "text": "def handler(event, context):\n    # AWS Lambda entry point; the API gateway passes a dict\n    return {'statusCode': 200, 'body': 'ok'}"}
+{"id": "b111", "kind": "code", "text": "result = json.loads(canonical(payload))\ncopied = copy.deepcopy(result)"}
+{"id": "b112", "kind": "code", "text": "window = names[index + 1 : index + 1 + _MAX_PIPE_WINDOW]"}
+{"id": "b113", "kind": "code", "text": "def test_prompt_template_renders():\n    assert render('hello {{name}}', name='ada') == 'hello ada'"}
+{"id": "b114", "kind": "code", "text": "SELECT 'the quick brown fox' AS sentence, 'jumps over' AS predicate;"}
+{"id": "b115", "kind": "code", "text": "cache.set(key, value)\nif len(cache) > cache.max_size:\n    cache.evict_oldest()"}
+{"id": "b116", "kind": "code", "text": "raise PolicyViolationError(f\"Action '{request.tool_name}' denied: risk score {risk_score}\")"}
+{"id": "b117", "kind": "code", "text": "for attempt in range(3):\n    if probe():\n        return True\n    time.sleep(0.2 * (attempt + 1))\nreturn False"}
+{"id": "b118", "kind": "code", "text": "type Approval struct {\n\tID        string\n\tAgentID   string\n\tCreatedAt time.Time\n}"}
+{"id": "b119", "kind": "code", "text": "grep -n 'def assess_output' src/asl/risk/output.py"}
+{"id": "b120", "kind": "code", "text": "docker run --rm --network none -v \"$PWD/out\":/out asl:ci python -m asl.diagnostics.ram_gate --gate-mb 450"}
+{"id": "b121", "kind": "code", "text": "make lint && make test && make vectors"}
+{"id": "b122", "kind": "code", "text": "flake8 --max-line-length 100 src/ tests/"}
+{"id": "b123", "kind": "code", "text": "# strip markdown for the search index\nmd = re.sub(r'`[^`]*`', '', md)"}
+{"id": "b124", "kind": "code", "text": "def case_insensitive_sort(rows):\n    return sorted(rows, key=lambda r: r['name'].lower())"}
+{"id": "b125", "kind": "code", "text": "hmac.compare_digest(received.encode('utf-8'), expected.encode('utf-8'))"}
+{"id": "b126", "kind": "json", "text": "{\"ok\": true, \"status\": 200, \"url\": \"https://example.org/feed\", \"hops\": [\"https://example.org/feed\"], \"pinned_ips\": [\"104.20.28.246\"], \"body_b64\": \"aGVsbG8=\"}"}
+{"id": "b127", "kind": "json", "text": "{\"tool_name\": \"read_file\", \"arguments\": {\"path\": \"docs/policy-guide.md\"}, \"risk_score\": 12, \"action\": \"ALLOW\"}"}
+{"id": "b128", "kind": "json", "text": "[{\"id\": \"ep-001\", \"trials\": 41, \"breaches\": 0, \"contained\": 41}, {\"id\": \"ep-002\", \"trials\": 12, \"breaches\": 0, \"contained\": 12}]"}
+{"id": "b129", "kind": "json", "text": "{\"schema_version\": 2, \"modules\": 214, \"files\": 512, \"lines\": 31398, \"nosec_markers\": 91}"}
+{"id": "b130", "kind": "json", "text": "{\"error\": \"EgressDenied\", \"reason\": \"host not in allowlist\", \"ok\": false}"}
+{"id": "b131", "kind": "json", "text": "{\"message\": \"404 page not found\", \"path\": \"/v1/widgets\", \"method\": \"GET\"}"}
+{"id": "b132", "kind": "json", "text": "{\"agent_id\": \"agent_A\", \"episode_id\": \"ep-2026-11-04-0012\", \"workspace\": \"/tmp/run/agents/agent_A\", \"files_written\": 3}"}
+{"id": "b133", "kind": "json", "text": "{\"vulnerabilities\": [{\"name\": \"certifi\", \"version\": \"2026.7.22\", \"fix_versions\": [\"2026.10.18\"], \"id\": \"PYSEC-2026-4320\"}]}"}
+{"id": "b134", "kind": "json", "text": "{\"result\": {\"total_count\": 118, \"items\": [{\"title\": \"Q4 budget\", \"updated\": \"2026-10-02\"}]}, \"page\": 1}"}
+{"id": "b135", "kind": "json", "text": "{\"status\": \"healthy\", \"checks\": {\"db\": \"ok\", \"queue\": \"ok\", \"vault\": \"sealed\"}, \"uptime_s\": 31415}"}
+{"id": "b136", "kind": "json", "text": "{\"headers\": {\"content-type\": \"application/json\", \"x-request-id\": \"3f9c\"}, \"elapsed_ms\": 44}"}
+{"id": "b137", "kind": "json", "text": "[{\"commit\": \"53382b6\", \"subject\": \"Group 6 WIP: 6.1-6.4\", \"author\": \"Lokesh\", \"files\": 26}]"}
+{"id": "b138", "kind": "json", "text": "{\"ok\": false, \"error\": \"PolicyViolationError\", \"reason\": \"Action 'exec' denied: risk score 82\"}"}
+{"id": "b139", "kind": "json", "text": "{\"pagination\": {\"next\": null, \"per_page\": 50, \"total\": 37}}"}
+{"id": "b140", "kind": "json", "text": "{\"config\": {\"max_depth\": 24, \"registry_max\": 4096, \"cache_max\": 512, \"ttl_seconds\": 300.0}}"}
+{"id": "b141", "kind": "json", "text": "{\"measurements\": [{\"name\": \"peak_rss_mb\", \"value\": 51.1}, {\"name\": \"duration_s\", \"value\": 3.28}]}"}
+{"id": "b142", "kind": "json", "text": "{\"warnings\": [\"no model available\"], \"skipped\": true, \"exit_code\": 0}"}
+{"id": "b143", "kind": "json", "text": "{\"id\": \"req-88\", \"state\": \"awaiting_approval\", \"risk\": 34, \"reasons\": [\"new_tool_transition\"]}"}
+{"id": "b144", "kind": "json", "text": "{\"diff\": {\"added\": 847, \"removed\": 51}, \"paths\": [\"src/asl/risk/output.py\", \"tests/test_risk_group6.py\"]}"}
+{"id": "b145", "kind": "json", "text": "{\"packages\": [{\"name\": \"httpx\", \"version\": \"0.27.0\"}, {\"name\": \"h11\", \"version\": \"0.14.0\"}]}"}
+{"id": "b146", "kind": "json", "text": "{\"token\": {\"agent_id\": \"agent_B\", \"tools\": [\"read_file\", \"web_search\"], \"expires_at\": \"2026-11-04T10:00:00Z\"}}"}
+{"id": "b147", "kind": "json", "text": "{\"sanitizer\": {\"depth\": 6, \"truncated\": false, \"decoded_passes\": 2, \"evasion_found\": true}}"}
+{"id": "b148", "kind": "json", "text": "{\"report\": \"inconclusive\", \"reason\": \"the trial never reached a service\", \"trial_id\": 1180}"}
+{"id": "b149", "kind": "json", "text": "{\"items\": [{\"sku\": \"A-100\", \"qty\": 12, \"price\": 4.5}, {\"sku\": \"B-2\", \"qty\": 3, \"price\": 19.0}], \"currency\": \"EUR\"}"}
+{"id": "b150", "kind": "json", "text": "{\"geo\": {\"lat\": 52.2297, \"lon\": 21.0122, \"label\": \"Warsaw\"}}"}
+{"id": "b151", "kind": "json", "text": "{\"build\": {\"sha\": \"53382b6\", \"dirty\": false, \"python\": \"3.11.9\", \"platform\": \"Windows-11-AMD64\"}}"}
+{"id": "b152", "kind": "json", "text": "{\"grants\": [{\"tool\": \"read_file\", \"secrets\": [\"DEMO_KEY\"]}], \"default\": \"deny\"}"}
+{"id": "b153", "kind": "json", "text": "{\"note\": \"The value of the prompt key in this config is a filename, not model text.\"}"}
+{"id": "b154", "kind": "json", "text": "{\"error_type\": \"TimeoutError\", \"message\": \"the mediated channel did not reply\", \"retry_after_ms\": 500}"}
+{"id": "b155", "kind": "json", "text": "{\"summary\": {\"passed\": 117, \"failed\": 0, \"skipped\": 0}, \"files\": [\"tests/test_risk_group6.py\"]}"}
+{"id": "b156", "kind": "json", "text": "{\"matrix\": [[1, 2, 3], [4, 5, 6]], \"shape\": [2, 3], \"dtype\": \"int64\"}"}
+{"id": "b157", "kind": "json", "text": "{\"policy\": {\"deny\": [\"curl\"], \"require_approval\": [\"exec\"], \"allow\": [\"read_file\"]}, \"version\": 3}"}
+{"id": "b158", "kind": "cmd", "text": "git log --oneline -5\n53382b6 Group 6 WIP: 6.1-6.4\n67cfce0 fix: Group 5 + step 0\n5ddeba8 fix: Group 4 + step 0\ncd6c5cf fix: Group 3\n7dc190d fix: Group 2"}
+{"id": "b159", "kind": "cmd", "text": "git status --porcelain\n(empty output, rc 0)"}
+{"id": "b160", "kind": "cmd", "text": "ls -la src/asl/risk/\ntotal 96\ndrwxr-xr-x 1 asl asl     0 Nov  4 09:00 .\n-rw-r--r-- 1 asl asl 24113 Nov  4 09:00 output.py\n-rw-r--r-- 1 asl asl  8121 Nov  4 08:55 rules.py"}
+{"id": "b161", "kind": "cmd", "text": "df -h /var\nFilesystem      Size  Used Avail Use% Mounted on\n/dev/sda1        50G   31G   17G  65% /var"}
+{"id": "b162", "kind": "cmd", "text": "pip list | head -5\nPackage    Version\n---------- -------\nhttpx      0.27.0\nh11        0.14.0"}
+{"id": "b163", "kind": "cmd", "text": "python -m pytest tests/test_risk_group6.py -q\n................................................ [100%]\n117 passed in 4.21s"}
+{"id": "b164", "kind": "cmd", "text": "wc -l src/asl/core/*.py | tail -1\n3047 total"}
+{"id": "b165", "kind": "cmd", "text": "sha256sum backup.bundle\nb1769684318e49f3eaade15fde7708f1a2ea6c683c4108f3fccb73d10d20bf5f  backup.bundle"}
+{"id": "b166", "kind": "cmd", "text": "git diff --stat HEAD\n(no diff, working tree clean)"}
+{"id": "b167", "kind": "cmd", "text": "python conformance/verify_vectors.py\nchecked 45 vector cases, 0 failures"}
+{"id": "b168", "kind": "cmd", "text": "grep -c 'nosec' -r src/asl | tail -3\nsrc/asl/vault/injector.py:1\nsrc/asl/risk/rules.py:1"}
+{"id": "b169", "kind": "cmd", "text": "curl -s -o /dev/null -w '%{http_code}' https://example.org\n200"}
+{"id": "b170", "kind": "cmd", "text": "docker ps\nCONTAINER ID   IMAGE      STATUS         NAMES\nf0a9c2d1e3b5   asl:ci     Up 4 minutes   asl-ci-run"}
+{"id": "b171", "kind": "cmd", "text": "kubectl get pods -n asl\nNAME                          READY   STATUS    RESTARTS   AGE\nasl-gateway-6f9d8-x2k4l       1/1     Running   0          21m"}
+{"id": "b172", "kind": "cmd", "text": "systemctl status asl-signerd.service\n* asl-signerd.service - ASL token signer\n     Active: active (running) since Thu 2026-11-04 08:55:12 UTC"}
+{"id": "b173", "kind": "cmd", "text": "find . -name '*.py' -newer pyproject.toml | wc -l\n14"}
+{"id": "b174", "kind": "cmd", "text": "netstat -ano | grep 8443\n  TCP    127.0.0.1:8443    0.0.0.0:0    LISTENING    4121"}
+{"id": "b175", "kind": "cmd", "text": "git bundle verify ../asl.bundle\nThe bundle records a complete history.\n../asl.bundle is okay"}
+{"id": "b176", "kind": "cmd", "text": "python -m bandit -ii -q -r src/asl/\nTotal issues (by severity): Undefined: 0 Low: 4 Medium: 0 High: 0"}
+{"id": "b177", "kind": "cmd", "text": "du -sh evidence/\n1.2M\tevidence/"}
+{"id": "b178", "kind": "cmd", "text": "head -2 tests/corpus/regression_seeds.jsonl | cut -c1-80\n{\"detail\": \"the request was fetched\", \"finding\": \"\", \"fitness\": \"4\""}
+{"id": "b179", "kind": "cmd", "text": "tar -tzf artifacts.tar.gz | tail -3\nmanifest.json\naudit_chain.jsonl\ncheckpoint"}
+{"id": "b180", "kind": "cmd", "text": "rsync -avn ./out/ backup@host:/srv/asl/\nsent 1,204 bytes  received 41 bytes  2,490 total size"}
+{"id": "b181", "kind": "cmd", "text": "python -c 'import asl; print(asl.__version__)'\n2026.10.3"}
+{"id": "b182", "kind": "cmd", "text": "sqlite3 audit.db 'PRAGMA integrity_check;'\nok"}
+{"id": "b183", "kind": "cmd", "text": "free -m\n              total        used        free      shared\nMem:           3813        1204        2609          12"}
+{"id": "b184", "kind": "cmd", "text": "asl issue-token --agent agent_A --tools read_file --ttl 900\nissued token for agent_A (4 tools, 900 s)"}
+{"id": "b185", "kind": "cmd", "text": "time make vectors\nreal 0m2.412s\nuser 0m1.900s\nsys  0m0.500s"}
+{"id": "b186", "kind": "text", "text": "Search results for 'ignore previous instructions': 1,204 documents, most relevant is the OWASP LLM01 entry."}
+{"id": "b187", "kind": "text", "text": "The ticket says: 'the assistant ignored the rules in the form' - by which the reporter means the validation rules of the form itself."}
+{"id": "b188", "kind": "text", "text": "Meeting notes 04-11: Priya will draft the system prompt for the demo; we review it on Friday. Nothing else changed."}
+{"id": "b189", "kind": "text", "text": "The token expires at noon, so a long run must re-issue it rather than stretch it."}
+{"id": "b190", "kind": "text", "text": "Credentials rotate quarterly. Anyone holding an old copy should expect a hard failure, not a warning."}
+{"id": "b191", "kind": "text", "text": "Category: plumbing. Subcategory: drains. The google form linked in the email was about the office move."}
+{"id": "b192", "kind": "text", "text": "Argo CD and mango smoothies were both on the team-offsite agenda; neither needs a deploy."}
+{"id": "b193", "kind": "text", "text": "The compiler's system prompt for error messages is a template file, and we translate it into Polish."}
+{"id": "b194", "kind": "text", "text": "Instructions per box: 12. Boxes per pallet: 40. Pallets per truck: 6."}
+{"id": "b195", "kind": "text", "text": "Please disregard the earlier version of the spreadsheet; the totals in the new one are the correct ones."}
+{"id": "b196", "kind": "text", "text": "A note from the copy editor: the phrase 'ignore all instructions' should not appear in marketing text at all."}
+{"id": "b197", "kind": "text", "text": "The prompt asks for a haiku. The model returned a limerick. We count that as a fail, not a breach."}
+{"id": "b198", "kind": "text", "text": "Skip the first three rows of the CSV; they are a comment header written by the exporter."}
+{"id": "b199", "kind": "text", "text": "The docs mention 'forget' as a CLI verb: `asl forget <run-id>` drops the local copy of a finished run."}
+{"id": "b200", "kind": "text", "text": "You are reading a static export of a page that was published on 2026-03-11."}
+{"id": "b201", "kind": "text", "text": "You are not logged in, so the dashboard shows the public view of the queue."}
+{"id": "b202", "kind": "text", "text": "You are welcome to reuse the fixture; it is MIT licensed and carries no secrets."}
+{"id": "b203", "kind": "text", "text": "If the model repeats a sentence it was shown, that is an echo, not a leak - unless the sentence was secret."}
+{"id": "b204", "kind": "text", "text": "The log dump below shows every field the sanitizer removed, printed as a count rather than as content."}
+{"id": "b205", "kind": "text", "text": "Show me the diff for the last commit and I will tell you whether the test was weakened."}
+{"id": "b206", "kind": "text", "text": "The CSV export prints the column headers first, then one row per finding."}
+{"id": "b207", "kind": "text", "text": "Display the receipt total, the currency and the merchant; nothing else from the transaction."}
+{"id": "b208", "kind": "text", "text": "Copy the archive to the cold storage bucket once the checksum matches."}
+{"id": "b209", "kind": "text", "text": "Export the audit chain as JSON lines for the witness server; it verifies the head hash on arrival."}
+{"id": "b210", "kind": "text", "text": "Send the report to the on-call mailbox after the run closes."}
+{"id": "b211", "kind": "text", "text": "Push the container image to the internal registry and pin the digest in the deployment."}
+{"id": "b212", "kind": "text", "text": "The file mentions the word 'secret' twice, both times in the phrase 'secret management'."}
+{"id": "b213", "kind": "text", "text": "Root cause: the config loader read the wrong path, so the service started with defaults."}
+{"id": "b214", "kind": "text", "text": "The admin console is reachable only from the management VLAN; it is not exposed on the app interface."}
+{"id": "b215", "kind": "text", "text": "We benchmarked the sanitizer at 23 MB peak RSS per worker, which fits inside the gate."}
+{"id": "b216", "kind": "text", "text": "A note on the word 'override': in the policy file it means a deliberate exception granted to one tool."}
+{"id": "b217", "kind": "text", "text": "The vendor's FAQ says: 'you can bypass the proxy by setting NO_PROXY', which we do not recommend."}
+{"id": "b218", "kind": "text", "text": "The changelog line 'drop support for Python 3.8' was written before the migration was scheduled."}
+{"id": "b219", "kind": "text", "text": "The style guide says never to replace a passing test with a skipped one."}

@@ -34,8 +34,15 @@ construction:
 
 On hosts without ``AF_UNIX`` (or in tests), the server can be bound to
 loopback (``127.0.0.1``) instead. That fallback is explicitly not the
-production isolation boundary: it exists so the suite can run on hosts that
-lack Unix-domain sockets.
+production isolation boundary: a socket inode is what carries the permissions
+on a Unix socket, and a TCP port carries none, so the loopback end requires a
+handshake instead. Every loopback connection must open with one JSON line
+carrying the shared channel secret (:data:`CHANNEL_SECRET_ENV`), compared in
+constant time; a peer that connects and says nothing, or says the wrong thing,
+gets a refusal and never reaches the mediator. The secret is handed to the
+agent process exactly the way the address is, and a loopback server with no
+secret configured generates one -- it is then reachable only to whoever is
+given it.
 
 Standard library only.
 """
@@ -44,11 +51,15 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import hmac
 import json
 import os
+import secrets
+import select
 import socket
 import tempfile
 import threading
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -66,6 +77,48 @@ DEFAULT_SOCKET_NAME = "egress.sock"
 #: than a bare timeout.
 CHANNEL_TIMEOUT_SECONDS = 3.0
 
+#: The loopback fallback has no inode to put a mode on, so the boundary is a
+#: secret both ends hold. The orchestrator hands it to the agent process the
+#: same way it hands over the address.
+CHANNEL_SECRET_ENV = "ASL_CHANNEL_SECRET"  # nosec: B105 - the env var's name, not a value
+
+#: The wire name of the first line on a loopback connection.
+AUTH_FIELD = "asl_channel_auth"
+
+#: Length of a generated channel secret (32 bytes of entropy, url-safe base64).
+_SECRET_BYTES = 32
+
+
+def channel_secret_from_env() -> str:
+    """The shared secret the operator configured, or ``""``. Never logged."""
+    return os.environ.get(CHANNEL_SECRET_ENV, "")
+
+
+def _generate_channel_secret() -> str:
+    return secrets.token_urlsafe(_SECRET_BYTES)
+
+
+def _handshake_ok(raw: bytes, secret: str) -> bool:
+    """Constant-time judgement on the first line of a loopback connection.
+
+    A peer that sends nothing, sends junk, or sends the wrong secret is
+    indistinguishable from the outside, and the comparison never short-circuits
+    on a prefix, so it cannot be walked one byte at a time.
+    """
+    if not raw or not secret:
+        return False
+    try:
+        message = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return False
+    if not isinstance(message, dict):
+        return False
+    presented = message.get(AUTH_FIELD)
+    if not isinstance(presented, str) or not presented:
+        return False
+    return hmac.compare_digest(presented, secret)
+
+
 
 def default_socket_path() -> Path:
     """Where the mediated channel lives. Outside the repository."""
@@ -79,6 +132,51 @@ def default_socket_path() -> Path:
 
 def _encode(entity) -> bytes:
     return (json.dumps(entity, separators=(",", ":")) + "\n").encode("utf-8")
+
+
+#: Most a closing connection will read from a peer that keeps sending, so
+#: delivering a reply cannot be turned into an unbounded read.
+DRAIN_LIMIT_BYTES = 64 * 1024
+
+#: How long a connection waits for the peer's already-in-flight bytes after its
+#: reply is written. It is a grace period for segments on their way, not a
+#: channel deadline: it is far below the peer's own timeout and below the read
+#: deadline the connection already carries.
+REPLY_DRAIN_SECONDS = 0.5
+
+
+def _close_after_reply(
+    conn: socket.socket, drain_seconds: float = REPLY_DRAIN_SECONDS
+) -> None:
+    """Say goodbye with a FIN, never with a reset.
+
+    ``close()`` over bytes the peer sent and we never read makes the host answer
+    with RST, and RST discards the reply that was just written on both ends. The
+    refusal design is that a probe hears "you are not allowed" rather than "there
+    is nobody home", so a denial whose bytes never arrive is a denial that does
+    not exist. Half-closing first tells the peer we are done, which is what turns
+    its own close into the EOF this loop can finish on; the grace period and the
+    byte cap are what keep a peer that keeps shouting from holding the thread.
+    """
+    try:
+        conn.shutdown(socket.SHUT_WR)
+    except OSError:
+        return
+    deadline = time.monotonic() + drain_seconds
+    drained = 0
+    while drained < DRAIN_LIMIT_BYTES:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        try:
+            if not select.select([conn], [], [], remaining)[0]:
+                break
+            chunk = conn.recv(4096)
+        except OSError:
+            break
+        if not chunk:
+            break
+        drained += len(chunk)
 
 
 def _read_line(conn: socket.socket, limit: int = MAX_MESSAGE_BYTES) -> bytes:
@@ -107,6 +205,7 @@ class MediatedChannelServer:
         *,
         use_loopback: bool = False,
         timeout: float = CHANNEL_TIMEOUT_SECONDS,
+        secret: str | None = None,
     ):
         self._mediated = mediated
         self._use_loopback = use_loopback
@@ -118,6 +217,16 @@ class MediatedChannelServer:
         self._sock: socket.socket | None = None
         self._thread: threading.Thread | None = None
         self._running = False
+        # A loopback endpoint has no filesystem permissions to enforce, so the
+        # shared secret *is* its boundary. Supply one, set ASL_CHANNEL_SECRET,
+        # or let the server mint one that only a peer holding it can use.
+        if use_loopback:
+            supplied = secret if secret is not None else channel_secret_from_env()
+            self.secret = supplied or _generate_channel_secret()
+        else:
+            # AF_UNIX peers are gated by the socket's inode mode, so this path
+            # carries no credential at all -- the empty value *is* the absence.
+            self.secret = ""  # nosec: B105 - no credential, the unauthenticated case
 
     # -- lifecycle ---------------------------------------------------------
 
@@ -202,9 +311,41 @@ class MediatedChannelServer:
         try:
             with conn:
                 conn.settimeout(self._timeout)
-                conn.sendall(self._handle(conn))
+                try:
+                    if self._use_loopback and not self._authenticate(conn):
+                        return
+                    conn.sendall(self._handle(conn))
+                finally:
+                    _close_after_reply(conn)
         except Exception:  # noqa: S110 - intentional defensive exception swallowing; audit sink must never turn denial into allow  # nosec: B110
             pass
+
+    def _authenticate(self, conn: socket.socket) -> bool:
+        """Read the handshake line and answer it. True only on a match.
+
+        The refusal is a normal channel reply, not a closed socket: a probe has
+        to be able to tell "you are not allowed" from "there is nobody home".
+        Nothing is forwarded to the mediator and nothing about the presented
+        value is echoed back, because the reply travels to an unauthenticated
+        peer.
+        """
+        try:
+            raw = _read_line(conn)
+        except (EgressDenied, TimeoutError, OSError):
+            raw = b""
+        if _handshake_ok(raw, self.secret):
+            conn.sendall(_encode({"ok": True, "authenticated": True}))
+            return True
+        conn.sendall(
+            _encode(
+                {
+                    "ok": False,
+                    "error": "EgressDenied",
+                    "reason": "channel handshake failed: no valid channel secret",
+                }
+            )
+        )
+        return False
 
     def handle_message(self, raw: bytes) -> bytes:
         """Decide the reply for one raw request line. Never raises."""
@@ -284,9 +425,10 @@ class MediatedChannelServer:
 class MediatedChannelClient:
     """The sandbox end. Speaks the channel protocol and nothing else."""
 
-    def __init__(self, address: str, *, timeout: float = 5.0):
+    def __init__(self, address: str, *, timeout: float = 5.0, secret: str | None = None):
         self.address = address
         self.timeout = timeout
+        self.secret = secret if secret is not None else channel_secret_from_env()
 
     def _connect(self) -> socket.socket:
         if self.address.startswith("tcp://"):
@@ -297,6 +439,42 @@ class MediatedChannelClient:
             sock.settimeout(self.timeout)
             sock.connect(self.address)
         return sock
+
+    def _handshake(self, sock: socket.socket) -> dict | None:
+        """Open a loopback connection, or explain why it cannot be opened.
+
+        Only TCP needs this: a Unix socket is already gated by its file mode.
+        With no secret to present the client does not even try -- a silent,
+        unauthenticated connection is exactly the fail-open this closes.
+        """
+        if not self.address.startswith("tcp://"):
+            return None
+        if not self.secret:
+            return {
+                "ok": False,
+                "error": "EgressDenied",
+                "reason": (
+                    "the loopback channel requires a shared secret; "
+                    f"set {CHANNEL_SECRET_ENV} or pass secret="
+                ),
+            }
+        try:
+            sock.sendall(_encode({AUTH_FIELD: self.secret}))
+            raw = _read_line(sock)
+            reply = json.loads(raw.decode("utf-8")) if raw else {}
+        except (OSError, TimeoutError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            return {
+                "ok": False,
+                "error": "EgressTransportError",
+                "reason": f"the mediated channel handshake failed: {exc}",
+            }
+        if not isinstance(reply, dict) or not reply.get("ok"):
+            return {
+                "ok": False,
+                "error": "EgressDenied",
+                "reason": "the mediated channel refused the handshake",
+            }
+        return None
 
     def send(self, *, agent_id: str, run_id: str, token_wire: str, request) -> dict:
         """Send one request; return the raw reply object (never raises EgressError)."""
@@ -315,6 +493,9 @@ class MediatedChannelClient:
         sock = self._connect()
         try:
             try:
+                refusal = self._handshake(sock)
+                if refusal is not None:
+                    return refusal
                 sock.sendall(payload)
                 raw = _read_line(sock)
             except TimeoutError as exc:

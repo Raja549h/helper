@@ -6,7 +6,10 @@ A message leaves the agent only if it:
 2. survives **canonicalisation** (Unicode normalised, hidden characters
    rejected, numbers fixed-format, keys sorted, whitespace normalised);
 3. stays inside the **per-message**, **per-run** and **rate** caps, and inside
-   the run's **bit budget**;
+   the run's **bit budget**. Those caps are metered per **verified agent**, not
+   per whatever run label the caller typed -- renaming a run must not re-issue a
+   budget. The table of accounts is bounded and fails closed: a full table
+   refuses the newcomer rather than evicting an agent it has already metered.
 4. is accepted by every registered **sanitizer**.
 
 Sanitizers are a plug point with a deliberately narrow contract: they may only
@@ -51,6 +54,18 @@ DEFAULT_RATE_WINDOW_SECONDS = 60.0
 
 #: How long a sanitizer may take before the channel treats it as broken.
 DEFAULT_SANITIZER_TIMEOUT = 1.0
+
+#: An accounting key derived from a verified agent identity starts with this.
+AGENT_KEY_PREFIX = "agent:"
+
+#: The longest identity or label the channel will key an account on. Bounding
+#: the key bounds what one entry can cost.
+ACCOUNT_KEY_MAX_CHARS = 256
+
+#: How many accounts one channel will hold. Each one carries a byte, a bit and
+#: a rate budget, so an unbounded table is both a memory leak and a way for a
+#: caller to multiply its budget by inventing identities.
+DEFAULT_MAX_RUN_ACCOUNTS = 4096
 
 
 class OutputDenied(Exception):
@@ -112,6 +127,25 @@ def _is_trim_of(trimmed: Any, original: Any) -> bool:
     return False
 
 
+def account_key(verified_agent_id: str | None, run_id: str) -> str:
+    """The key a message is metered under.
+
+    Identity first: when the caller can name the *verified* agent, that name is
+    the key, so rotating ``run_id`` cannot open a fresh budget. A verified id
+    that is present but malformed is refused rather than quietly replaced by the
+    label the caller chose -- that label is exactly what this function exists to
+    stop trusting. With no identity at all (a harness, a replay) the label is the
+    only key there is, and the channel counts the send as unattributable.
+    """
+    if verified_agent_id is None:
+        return run_id
+    if not isinstance(verified_agent_id, str) or not verified_agent_id:
+        raise OutputDenied("verified_agent_id must be a non-empty string")
+    if len(verified_agent_id) > ACCOUNT_KEY_MAX_CHARS:
+        raise OutputDenied("verified_agent_id is too long to key an account on")
+    return f"{AGENT_KEY_PREFIX}{verified_agent_id}"
+
+
 @dataclass
 class RunAccounting:
     """Per-run accounting: bytes, bits and the rate window."""
@@ -153,6 +187,7 @@ class OutputChannel:
         free_text_allow: dict[str, frozenset] | None = None,
         free_text_max: int = DEFAULT_FREE_TEXT_MAX,
         sanitizer_timeout: float = DEFAULT_SANITIZER_TIMEOUT,
+        max_run_accounts: int = DEFAULT_MAX_RUN_ACCOUNTS,
         clock: Callable[[], float] = time.monotonic,
     ):
         self.schema = schema
@@ -165,20 +200,48 @@ class OutputChannel:
         self.free_text_allow = free_text_allow or {}
         self.free_text_max = int(free_text_max)
         self.sanitizer_timeout = float(sanitizer_timeout)
+        if int(max_run_accounts) < 1:
+            raise ValueError("max_run_accounts must be at least 1")
+        self.max_run_accounts = int(max_run_accounts)
         self._clock = clock
         self._runs: dict[str, RunAccounting] = {}
+        #: Sends metered under a caller-supplied label because no verified
+        #: identity arrived with them. An operator reads this as "the channel is
+        #: being used by something that cannot say who it is".
+        self.unattributable_sends = 0
 
     # -- accounting ---------------------------------------------------------
 
-    def accounting(self, run_id: str) -> RunAccounting:
-        return self._runs.setdefault(run_id, RunAccounting())
+    def accounting(self, key: str) -> RunAccounting:
+        """The account for ``key``, opening it when there is room.
 
-    def reset_run(self, run_id: str) -> None:
-        """Forget a run's accounting (used when a run ends)."""
-        self._runs.pop(run_id, None)
+        Opening fails closed. Once the channel holds the maximum number of
+        accounts a new key is refused rather than evicting an old one: forgetting
+        what an agent has already sent hands its byte, bit and rate budget back
+        to it, which is a worse outcome than a full table.
+        """
+        account = self._runs.get(key)
+        if account is not None:
+            return account
+        if len(self._runs) >= self.max_run_accounts:
+            raise OutputDenied(
+                f"the channel is holding its maximum of {self.max_run_accounts} "
+                "accounts; no new account is opened"
+            )
+        account = RunAccounting()
+        self._runs[key] = account
+        return account
 
-    def bits_remaining(self, run_id: str) -> int:
-        return max(0, self.max_run_bits - self.accounting(run_id).bits_used)
+    def reset_run(self, run_id: str, *, verified_agent_id: str | None = None) -> None:
+        """Forget one account (used when a run ends), freeing its slot."""
+        self._runs.pop(account_key(verified_agent_id, run_id), None)
+
+    def bits_remaining(self, run_id: str, *, verified_agent_id: str | None = None) -> int:
+        # A read must not open an account: that would let polling spend the slots.
+        account = self._runs.get(account_key(verified_agent_id, run_id))
+        if account is None:
+            return max(0, self.max_run_bits)
+        return max(0, self.max_run_bits - account.bits_used)
 
     # -- the channel --------------------------------------------------------
 
@@ -220,10 +283,26 @@ class OutputChannel:
         except OutputCanonicalizationError as exc:
             raise OutputDenied(f"canonicalisation: {exc}") from exc
 
-    def send(self, message: Any, *, run_id: str) -> OutputResult:
-        """Send one message. Raises :class:`OutputDenied` on any refusal."""
+    def send(
+        self,
+        message: Any,
+        *,
+        run_id: str,
+        verified_agent_id: str | None = None,
+    ) -> OutputResult:
+        """Send one message. Raises :class:`OutputDenied` on any refusal.
+
+        The caps are charged against ``verified_agent_id`` -- the identity the
+        caller actually checked -- and against the ``run_id`` label only when no
+        identity was supplied at all.
+        """
         if not isinstance(run_id, str) or not run_id:
             raise OutputDenied("run_id must be a non-empty string")
+        if len(run_id) > ACCOUNT_KEY_MAX_CHARS:
+            raise OutputDenied("run_id is too long to key an account on")
+        key = account_key(verified_agent_id, run_id)
+        if verified_agent_id is None:
+            self.unattributable_sends += 1
 
         canonical = self.prepare(message)
 
@@ -234,7 +313,7 @@ class OutputChannel:
         # 5. caps
         if size > self.max_message_bytes:
             raise OutputDenied("message exceeds the per-message size cap")
-        account = self.accounting(run_id)
+        account = self.accounting(key)
         self._check_rate(account)
         if account.bytes_used + size > self.max_run_bytes:
             raise OutputDenied("run exceeds the per-run byte cap")

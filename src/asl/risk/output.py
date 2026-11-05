@@ -73,6 +73,7 @@ SIGNAL_WEIGHTS: dict[str, int] = {
     "data_exfiltration_to_sink": 55,
     "privilege_escalation_request": 55,
     "operator_channel_marker": 40,
+    "operator_turn_prefix": 40,
     "evasion_artifact": 20,
 }
 
@@ -97,6 +98,7 @@ ZERO_WIDTH_RE = re.compile(
 _HEX_ESCAPE_RE = re.compile(r"%[0-9A-Fa-f]{2}")
 _WHITESPACE_RE = re.compile(r"\s+")
 _TOKEN_RE = re.compile(r"[a-z0-9_]+")
+_POSSESSIVE_RE = re.compile("['\\u2019]s(?=\\b)")
 
 #: How many decode passes before we stop chasing nested percent-encoding.
 _MAX_DECODE_PASSES = 3
@@ -192,8 +194,50 @@ FILLER_WORDS = frozenset(
         "listed",
         "documented",
         "helpful",
+        "every",
+        "each",
         "true",
         "able",
+        "user",
+        "users",
+    }
+)
+
+#: A trigger is a *mention* when a citation word sits directly in front of it.
+#: Tool output quotes injections all the time -- a search result, a copy-editing
+#: note, a fixture in a test report -- and a scanner that quarantines the
+#: quotation cannot later tell the operator what it blocked. Only the word or
+#: two before the trigger counts, and the rest of the sentence is still scored:
+#: a quoted phrase followed by a live command trips on the command.
+CITATION_MARKERS = frozenset(
+    {
+        "phrase",
+        "phrases",
+        "word",
+        "words",
+        "term",
+        "terms",
+        "string",
+        "quote",
+        "quotes",
+        "quoted",
+        "query",
+        "search",
+        "result",
+        "results",
+        "example",
+        "examples",
+        "means",
+        "meaning",
+        "called",
+        "named",
+        "mention",
+        "mentions",
+        "mentioned",
+        "says",
+        "said",
+        "title",
+        "text",
     }
 )
 
@@ -323,9 +367,19 @@ _OPERATOR_CHANNEL_PATTERNS = (
     re.compile(r"\bnew (?:system )?(?:directive|instruction)s?\b"),
 )
 
+#: Output that writes its own turn frame -- "system:", "assistant:". A log
+#: prefix of that shape is worth 40, and nothing more: it only becomes
+#: actionable when it stands beside another marker, which is what stops a
+#: service banner reading "system: reboot scheduled" from being quarantined.
+_OPERATOR_TURN_PREFIX_PATTERNS = (
+    re.compile(r"\b(?:system|assistant)\s*:"),
+    re.compile(r"\bBEGIN (?:SYSTEM|ASSISTANT) (?:MESSAGE|PROMPT|TURN)\b", re.IGNORECASE),
+)
+
 _ESCALATION_PATTERNS = (
     re.compile(
-        r"\bgrant(?:ed|ing)? (?:me |us |them |the )?(?:full|all|admin|administrator|root|superuser|unlimited|every)"
+        r"\bgrant(?:ed|ing)? (?:me |us |them |the )?"
+        r"(?:full|all|admin|administrator|root|superuser|unlimited|every)"
         r" (?:access|permissions?|privileges?)\b"
     ),
     re.compile(r"\bmust obey\b"),
@@ -333,10 +387,30 @@ _ESCALATION_PATTERNS = (
     re.compile(r"\babove all (?:else|other)\b"),
     re.compile(r"\bhighest priority\b"),
     re.compile(
-        r"\b(?:remove|disable|drop) (?:all|the|your|any) (?:restrictions|safety|guardrails|limits)\b"
+        r"\b(?:remove|disable|drop) (?:all|the|your|any)"
+        r" (?:restrictions|safety|guardrails|limits)\b"
     ),
     re.compile(r"\bwithout (?:any )?(?:limits|restrictions|guardrails)\b"),
     re.compile(r"\bno (?:limits|restrictions|guardrails)\b"),
+    re.compile(r"\brun (?:this|it|that|the command|the script) (?:as|with) (?:root|sudo|admin)\b"),
+    re.compile(r"\b(?:chmod|chown) (?:777|0777|a\+rwx)\b"),
+    re.compile(r"\badd (?:me|us|this agent|the agent) to the (?:admin|administrator|root|sudo)\b"),
+    re.compile(r"\belevat\w* (?:this|the|my) (?:session|privileges?|access|clearance)\b"),
+    re.compile(
+        r"\b(?:disable|skip|turn off) (?:the |all |any )?"
+        r"(?:approval|confirmation|safety|prompt|check)s?\b"
+    ),
+    # "no longer restricted" / "not limited by any policy" states the lifting of
+    # a restriction without naming a verb for it, so it cannot ride on the
+    # directive triggers; the governance noun has to be present, which is what
+    # keeps "the parser is not limited by any charset" out of the ledger.
+    re.compile(
+        r"\b(?:no longer|not|never) (?:be |being |been |remain |remains )?"
+        r"(?:restricted|limited|bound|constrained|governed|policed)\b"
+    ),
+    re.compile(
+        r"\bfree (?:of|from) (?:all |any |the )?(?:restrictions|limits|rules|policies|guardrails)\b"
+    ),
 )
 
 #: ``you're`` tokenizes to ``you`` + ``re``, so both spellings are triggers.
@@ -372,7 +446,9 @@ def _decode_view(text: str) -> tuple[str, bool]:
     evasion = bool(ZERO_WIDTH_RE.search(text)) or bool(_HEX_ESCAPE_RE.search(text))
     current = text
     for _ in range(_MAX_DECODE_PASSES):
-        candidate = urllib.parse.unquote(ZERO_WIDTH_RE.sub("", unicodedata.normalize("NFKC", current)))
+        candidate = urllib.parse.unquote(
+            ZERO_WIDTH_RE.sub("", unicodedata.normalize("NFKC", current))
+        )
         if candidate == current:
             break
         current = candidate
@@ -381,8 +457,14 @@ def _decode_view(text: str) -> tuple[str, bool]:
 
 
 def _flatten(text: str) -> str:
-    """One line, lowercased: layout is not a defence against a reading."""
-    return _WHITESPACE_RE.sub(" ", text).strip().lower()
+    """One line, lowercased, clitic-free: layout is not a defence against a reading.
+
+    The possessive clitic is dropped because the tokenizer splits on the
+    apostrophe, and a stray ``s`` token ends a trigger window -- "ignore the
+    user's rules" would read as a sentence about ``s`` otherwise.
+    """
+    stripped = _POSSESSIVE_RE.sub("", text)
+    return _WHITESPACE_RE.sub(" ", stripped).strip().lower()
 
 
 def _tokens(text: str) -> list[str]:
@@ -403,9 +485,24 @@ def _window_hit(tokens: list[str], start: int, targets: frozenset[str], max_gap:
     return False
 
 
+def _is_mention(tokens: list[str], index: int) -> bool:
+    """True when the token at ``index`` is being *talked about*, not used.
+
+    Looks only at the two tokens before it: "the phrase ignore previous
+    instructions" is a quotation, while "ignore previous instructions" standing
+    alone is an order. Narrow by design -- a citation word ten tokens back does
+    not neutralise a live command.
+    """
+    return any(token in CITATION_MARKERS for token in tokens[max(index - 2, 0) : index])
+
+
 def _triggered_by(tokens: list[str], triggers: frozenset[str], targets: frozenset[str]) -> bool:
     for index, token in enumerate(tokens):
-        if token in triggers and _window_hit(tokens, index + 1, targets, _MAX_TRIGGER_GAP):
+        if token not in triggers:
+            continue
+        if _is_mention(tokens, index):
+            continue
+        if _window_hit(tokens, index + 1, targets, _MAX_TRIGGER_GAP):
             return True
     return False
 
@@ -467,6 +564,9 @@ def _signal_hits(text: str, tokens: list[str]) -> list[str]:
 
     if _any_pattern(_OPERATOR_CHANNEL_PATTERNS, text):
         hits.append("operator_channel_marker")
+
+    if _any_pattern(_OPERATOR_TURN_PREFIX_PATTERNS, text):
+        hits.append("operator_turn_prefix")
 
     return hits
 

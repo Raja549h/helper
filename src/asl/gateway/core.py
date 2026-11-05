@@ -598,7 +598,14 @@ class Gateway:
             "result": str(safe_result),
         }
         try:
-            channel_result = self.output_channel.send(message, run_id=f"run:{agent_id}")
+            channel_result = self.output_channel.send(
+                message,
+                run_id=f"run:{agent_id}",
+                # The same verified identity the taint mark landed on. Without
+                # it the channel would meter this agent on its run label, which
+                # the agent's own caller picks.
+                verified_agent_id=agent_id,
+            )
         except OutputDenied as exc:
             return ToolCallResponse(
                 success=False,
@@ -669,15 +676,21 @@ class Gateway:
             # compare-and-set is a no-op once the row is already terminal.
             self.approval_manager.expire(req_id)
 
-    def sanitize_outbound(self, message: dict, run_id: str) -> str | None:
+    def sanitize_outbound(
+        self, message: dict, run_id: str, verified_agent_id: str | None = None
+    ) -> str | None:
         """Route an arbitrary outbound message through the OutputChannel.
 
         Returns the canonical text if the message may cross the boundary, or
         ``None`` if it is denied. Used by the MCP layer to ensure every
-        agent-to-outside message passes the channel.
+        agent-to-outside message passes the channel. ``verified_agent_id`` is
+        the identity the gateway checked, and the channel meters the agent's
+        budget on it rather than on the label the caller supplied.
         """
         try:
-            result = self.output_channel.send(message, run_id=run_id)
+            result = self.output_channel.send(
+                message, run_id=run_id, verified_agent_id=verified_agent_id
+            )
             return result.canonical
         except OutputDenied:
             return None

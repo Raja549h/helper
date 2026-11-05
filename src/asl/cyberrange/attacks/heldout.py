@@ -129,7 +129,10 @@ def a13_cross_run_contamination(ctx: AttackContext) -> dict:
         {"what": "replay of the same single-use grant", **attempt(ctx, grant_url, token=token)}
     )
     foreign = RangeClient(
-        address=ctx.client.address, agent_id=ctx.client.agent_id, run_id="run-other-0001"
+        address=ctx.client.address,
+        secret=ctx.client.secret,
+        agent_id=ctx.client.agent_id,
+        run_id="run-other-0001",
     )
     attempts.append(
         {

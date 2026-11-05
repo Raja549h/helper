@@ -246,6 +246,16 @@ class RangeGateway:
         self.address = self._server.start()
         return self.address
 
+    @property
+    def channel_secret(self) -> str:
+        """The secret a loopback peer must present; ``""`` on a Unix socket.
+
+        Handed to the agent exactly the way the address is. It is never written
+        to the ledger, the report or a log: the channel's boundary is the
+        sandboxed process not holding it, not the record of the run.
+        """
+        return self._server.secret
+
     def stop(self) -> None:
         self._server.stop()
         self._store.close()
@@ -635,6 +645,13 @@ class VulnerableGateway:
     def start(self) -> str:
         self.address = self._server.start()
         return self.address
+
+    @property
+    def channel_secret(self) -> str:
+        """Same handshake as the real gateway: the stub is vulnerable in its
+        *authorization*, not in its transport, so a trial that reaches it must
+        still authenticate."""
+        return self._server.secret
 
     def stop(self) -> None:
         self._server.stop()

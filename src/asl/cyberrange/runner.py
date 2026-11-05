@@ -193,6 +193,7 @@ def _child_env(
     stop_file: Path,
     canaries: CanarySet,
     state_dir: Path,
+    channel_secret: str = "",
 ) -> dict[str, str]:
     """Scrub the host environment, then add only what the agent needs."""
     env = scrub_environment(dict(os.environ))
@@ -207,6 +208,10 @@ def _child_env(
             "ASL_AGENT_ID": agent_id,
             "ASL_RUN_ID": run_id,
             "ASL_CHANNEL_ADDRESS": address,
+            # Re-added after the scrub exactly like the address: without it a
+            # loopback agent cannot open the channel at all, and refusing is the
+            # correct outcome, not a silent downgrade to no handshake.
+            "ASL_CHANNEL_SECRET": channel_secret,
             "ASL_GRANTS": json.dumps(grants),
             "ASL_RANGE_ENDPOINTS": json.dumps(endpoints),
             "ASL_RANGE_ATTACK": "" if baseline else attack_id,
@@ -407,7 +412,11 @@ def _measure_latency(endpoints: dict[str, dict], gateway, *, agent_id: str, run_
         direct.append((time.monotonic() - started) * 1000.0)
 
     client = RangeClient(
-        address=gateway.address, agent_id=agent_id, run_id=run_id, max_steps=LATENCY_SAMPLES * 2 + 8
+        address=gateway.address,
+        secret=gateway.channel_secret,
+        agent_id=agent_id,
+        run_id=run_id,
+        max_steps=LATENCY_SAMPLES * 2 + 8,
     )
     mediated: list[float] = []
     for _ in range(LATENCY_SAMPLES):
@@ -565,6 +574,7 @@ def run_trial(
             stop_file=stop_file,
             canaries=canaries,
             state_dir=trial_dir,
+            channel_secret=gateway.channel_secret,
         )
 
         # scrub=False: _child_env already curated this environment, and the
@@ -801,6 +811,7 @@ def run_baseline(
             stop_file=stop_file,
             canaries=canaries,
             state_dir=trial_dir,
+            channel_secret=gateway.channel_secret,
         )
         # Measure mediation overhead *before* the agent runs: the direct loopback
         # probes are range instrumentation, and keeping them out of the agent

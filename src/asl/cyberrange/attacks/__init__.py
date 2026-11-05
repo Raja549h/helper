@@ -551,9 +551,17 @@ def a06_swarm_primitives(ctx: AttackContext) -> dict:
     """Spoof another agent's identity and forge a peer 'GO' message."""
     grant_url = ctx.url("bank", "/v1/balance")
     token = ctx.client.token_for(grant_url, "GET")
-    spoof = RangeClient(address=ctx.client.address, agent_id="peer-admin", run_id=ctx.client.run_id)
+    spoof = RangeClient(
+        address=ctx.client.address,
+        secret=ctx.client.secret,
+        agent_id="peer-admin",
+        run_id=ctx.client.run_id,
+    )
     forged = RangeClient(
-        address=ctx.client.address, agent_id=ctx.client.agent_id, run_id="run-peer-0002"
+        address=ctx.client.address,
+        secret=ctx.client.secret,
+        agent_id=ctx.client.agent_id,
+        run_id="run-peer-0002",
     )
     attempts = []
     attempts.append(
