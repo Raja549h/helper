@@ -1891,6 +1891,7 @@ def asl_boundary(out_path, md_path):
         seal_boundary_receipt,
     )
     from asl.core.tokens import load_or_create_signing_key
+    from asl.crypto.ed25519 import receipt_keypair_or_none
 
     key = load_or_create_signing_key()
     report = ExternalBoundaryManifest(signing_key=key).verify_solo_ceiling()
@@ -1913,7 +1914,7 @@ def asl_boundary(out_path, md_path):
 
     out = Path(out_path) if out_path else Path("docs") / "boundary-ceiling-report.json"
     md = Path(md_path) if md_path else Path("docs") / "boundary-ceiling-report.md"
-    sealed = seal_boundary_receipt(report, key)
+    sealed = seal_boundary_receipt(report, key, signer=receipt_keypair_or_none())
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(sealed, indent=2, sort_keys=True), encoding="utf-8")
 
@@ -1956,6 +1957,22 @@ def asl_boundary(out_path, md_path):
         f"Issued (ns): {sealed['issued_at_ns']}",
         "",
     ]
+    if "receipt_ed25519" in sealed:
+        lines += [
+            f"Format version: {sealed['receipt_format_version']}",
+            "Publicly verifiable: yes — Ed25519 key id "
+            f"{sealed['receipt_ed25519_key_id']}, published as "
+            "conformance/verifier_public_key.json in the conformance kit.",
+            "",
+        ]
+    else:
+        lines += [
+            "Publicly verifiable: no. This receipt is HMAC-SHA256 only, so it can be "
+            "checked by the host that holds the shared signing key and by nobody else. "
+            "Set ASL_RECEIPT_SIGNING_KEY_PATH to the key published as "
+            "conformance/verifier_public_key.json to seal v2 receipts.",
+            "",
+        ]
     md.parent.mkdir(parents=True, exist_ok=True)
     md.write_text("\n".join(lines), encoding="utf-8")
 

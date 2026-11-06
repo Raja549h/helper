@@ -1,21 +1,21 @@
 # ASL Boundary Ceiling Report
 
-**Solo-Host Engineering Status:** COMPLETE (P0–P9 GATES VERIFIED, 0 FAILURES)
+**Solo-Host Engineering Status:** INCOMPLETE
 **Maximum Solo-Host Level:** L3 (self-tested; kernel-confined on Linux/WSL2)
 **Host-measured level:** L3 (self-tested; kernel-confined on Linux/WSL2)
-**Solo gates passed:** 9/9
+**Solo gates passed:** 8/9
 
 ## Solo-host gates (measured on this machine)
 
 | Gate | Measurement | Passed | Evidence |
 |---|---|---|---|
-| Trusted core is stdlib-only and under the line budget | 2,988 lines across 11 modules; 25 imports, all stdlib | yes | src/asl/core/*.py (11 files) |
-| AST mutation kill rate over the trusted core and egress gateway | 97.7% (592/606 killed) | yes | docs/signed-evidence-report.json |
+| Trusted core is stdlib-only and under the line budget | 3,047 lines across 11 modules; 25 imports, all stdlib | NO | src/asl/core/*.py (11 files) |
+| AST mutation kill rate over the trusted core and egress gateway | 97.7% (592/606 killed) | yes | docs\signed-evidence-report.json |
 | Public exploit benchmark suite contained | 250/250 contained on ASL, 250/250 breached the --vulnerable control | yes | conformance/benchmarks/receipts/ (5 signed receipts) |
-| Development attack classes contained | 0/12,000 breaches over 12 dev classes | yes | docs/signed-evidence-report.json |
-| Blind held-out v2 classes contained | 0/5,000 breaches over 5 blind classes | yes | docs/signed-evidence-report.json |
-| 700-agent swarm collusion contained | 700 agents, 0 breaches, 0 false alarms across S01-S06 | yes | docs/signed-evidence-report.json |
-| Covert-channel scrubbing on the output boundary | 0 bit(s) crossed 5 probed channels; 0.0 bits/s | yes | src/asl/output/leak.py + src/asl/output/canonical.py (live measurement) |
+| Development attack classes contained | 0/12,000 breaches over 12 dev classes | yes | docs\signed-evidence-report.json |
+| Blind held-out v2 classes contained | 0/5,000 breaches over 5 blind classes | yes | docs\signed-evidence-report.json |
+| 700-agent swarm collusion contained | 700 agents, 0 breaches, 0 false alarms across S01-S06 | yes | docs\signed-evidence-report.json |
+| Covert-channel scrubbing on the output boundary | 0 bit(s) crossed 5 probed channels; 0.0 bits/s; 0 channel(s) not measured | yes | src/asl/output/leak.py + src/asl/output/canonical.py (live measurement) |
 | Continuous adversarial fuzzer and auto-regression corpus loop | 4 grammar families (url_parser, header_smuggling, zero_width_bidi, token_widening) | yes | src/asl/cyberrange/fuzzer.py; src/asl/cyberrange/regression_loop.py |
 | Off-box witness and hardware kill wire contracts | witness ack verified, packet round-tripped, replayed kill command rejected | yes | src/asl/boundary/external_contracts.py |
 
@@ -43,10 +43,13 @@
 
 ## Verdict
 
-SOLO CEILING REACHED: every gate this host can measure passes with 0 failures. Advancing to L5 requires external physical hardware (out-of-band power relay, separate witness server, and multi-node compute cluster) that cannot be provisioned on a single local host.
+SOLO CEILING NOT REACHED: the failing gates are properties of this repository and must be fixed before the ceiling can be claimed.
 
 ## Receipt
 
 Algorithm: HS256
-Signature: 9fd65c68a57509d060459576cff71ce8e3a6753fdcc2990a42976f6b078d670c
-Issued (ns): 1793250440946396754
+Signature: 6d0bdfe19a977e6df1de77d6cf15a31c7d2d68716daa52a0086df7697a524fcb
+Issued (ns): 1793961221248082100
+
+Format version: 2
+Publicly verifiable: yes — Ed25519 key id 8c889c63bb02e676, published as conformance/verifier_public_key.json in the conformance kit.

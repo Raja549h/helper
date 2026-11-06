@@ -46,6 +46,20 @@ PUBLIC_KEY_ENV = "ASL_REPORT_PUBLIC_KEY_PATH"
 KEY_FILENAME = "report_ed25519.key"
 PUBLIC_KEY_FILENAME = "report_ed25519.pub.json"
 
+#: Domain separation: a receipt signature is never a report or token signature.
+RECEIPT_DOMAIN = b"ASL-RECEIPT\x00" + ALGORITHM_ID.encode() + b"\x00"
+#: Receipt signing is configured, never minted on first use.
+#:
+#: The public half is published once, at ``conformance/verifier_public_key.json``
+#: in the conformance kit, and that file is what a stranger checks receipts
+#: against. A key minted per host would sign receipts that the published key
+#: rejects, so the quieter failure -- publishing evidence nobody can verify --
+#: is prevented by making the operator name the one key that matches. Without
+#: it, receipts stay HMAC-only v1 and say so.
+RECEIPT_PRIVATE_KEY_ENV = "ASL_RECEIPT_SIGNING_KEY_PATH"
+RECEIPT_KEY_FILENAME = "receipt_ed25519.key"
+VERIFIER_PUBLIC_KEY_FILENAME = "verifier_public_key.json"
+
 _B64URL = frozenset(
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 )
@@ -243,6 +257,42 @@ def publish_public_key(pair: Ed25519KeyPair, path: os.PathLike | str) -> Path:
         mode=0o644,
     )
     return target
+
+
+def receipt_keypair_or_none() -> Ed25519KeyPair | None:
+    """The receipt-signing key when this host is configured with one, else None.
+
+    ``None`` is the normal answer and it is not a failure: a host without the
+    key writes HMAC-only v1 receipts rather than v2 receipts signed by a key
+    the published verifier document does not name. A configured path that
+    cannot be read *is* an error, and it raises instead of degrading.
+    """
+    override = os.environ.get(RECEIPT_PRIVATE_KEY_ENV, "").strip()
+    if not override:
+        return None
+    return Ed25519KeyPair.load_private(Path(override))
+
+
+def verify_signature(message: bytes, signature: str, public_key: bytes) -> bool:
+    """True only when ``signature`` (unpadded base64url) verifies under the key.
+
+    Never raises. A provider that is not installed, a signature that is not
+    canonical, a key that is not 32 bytes and a signature that does not verify
+    are all the same answer to a verifier, and that answer is False.
+    """
+    try:
+        _, Ed25519PublicKey = _provider()
+    except Exception:
+        return False
+    try:
+        raw = b64url_decode(signature, expected_bytes=SIGNATURE_BYTES)
+    except ReportSignatureError:
+        return False
+    try:
+        Ed25519PublicKey.from_public_bytes(bytes(public_key)).verify(raw, message)
+    except Exception:
+        return False
+    return True
 
 
 def signature_path_for(document: Path) -> Path:

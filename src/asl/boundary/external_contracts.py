@@ -54,6 +54,13 @@ WIRE_VERSION = 1
 #: Receipt fields added after the digest is taken, so they are excluded from it.
 RECEIPT_EPHEMERAL_FIELDS = ("receipt_signature", "receipt_algorithm", "issued_at_ns")
 
+#: The v2 receipt fields, added after the HMAC and covered by the Ed25519
+#: signature instead of the shared key. A v1 receipt carries neither of them,
+#: and the absence is what makes it v1: the version number itself sits inside
+#: both signatures, so a v2 receipt cannot be quietly downgraded by deleting it.
+RECEIPT_ED25519_FIELDS = ("receipt_ed25519", "receipt_ed25519_key_id")
+RECEIPT_FORMAT_VERSION = 2
+
 #: How long a witness acknowledgment stays fresh. A witness that acknowledges a
 #: checkpoint an hour late is still evidence; one that acknowledges a checkpoint
 #: from the future is not.
@@ -1037,33 +1044,96 @@ def verify_solo_ceiling(root: Path | None = None, *, signing_key: bytes | None =
     return ExternalBoundaryManifest(root, signing_key=signing_key).verify_solo_ceiling()
 
 
-def seal_boundary_receipt(report: dict, key: bytes) -> dict:
-    """Sign a ceiling receipt with HMAC-SHA256.
+def seal_boundary_receipt(report: dict, key: bytes, *, signer: Any = None) -> dict:
+    """Seal a ceiling receipt: HMAC-SHA256 always, Ed25519 when a signer is given.
 
-    The three receipt fields are added *after* the digest, so they are excluded
-    when it is recomputed — the same convention the signed evidence report uses.
+    The receipt fields are added *after* the digest, so they are excluded when
+    it is recomputed — the same convention the signed evidence report uses.
+
+    Without ``signer`` the result is a v1 receipt, byte-for-byte what this
+    function produced before: an HMAC a stranger cannot check. With one it is a
+    v2 receipt, which additionally carries the version, the signing key id and
+    an Ed25519 signature over a body that **includes the HMAC** — so the public
+    key binds the shared-secret signature too, and the two cannot be recombined
+    with a different payload.
     """
-    to_sign = {
-        k: v for k, v in report.items() if k not in RECEIPT_EPHEMERAL_FIELDS
-    }
-    digest = hmac.new(key, canonical_bytes(to_sign), hashlib.sha256).hexdigest()
     sealed = dict(report)
+    exclude_hmac = RECEIPT_EPHEMERAL_FIELDS
+    if signer is not None:
+        sealed["receipt_format_version"] = RECEIPT_FORMAT_VERSION
+        exclude_hmac = RECEIPT_EPHEMERAL_FIELDS + RECEIPT_ED25519_FIELDS
+    to_sign = {k: v for k, v in sealed.items() if k not in exclude_hmac}
+    digest = hmac.new(key, canonical_bytes(to_sign), hashlib.sha256).hexdigest()
     sealed["receipt_signature"] = digest
     sealed["receipt_algorithm"] = ALGORITHM_ID
     sealed["issued_at_ns"] = time.time_ns()
+    if signer is None:
+        return sealed
+    # Imported here rather than at module scope: this module's import-time
+    # surface stays the standard library, and a host with no crypto provider
+    # can still read and verify v1 receipts.
+    from asl.crypto.ed25519 import RECEIPT_DOMAIN, b64url_encode
+
+    sealed["receipt_ed25519_key_id"] = signer.key_id
+    signed_body = {k: v for k, v in sealed.items() if k != "receipt_ed25519"}
+    sealed["receipt_ed25519"] = b64url_encode(
+        signer.sign(RECEIPT_DOMAIN + canonical_bytes(signed_body))
+    )
     return sealed
 
 
-def verify_boundary_receipt(receipt: dict, key: bytes) -> bool:
-    """Verify a sealed ceiling receipt."""
+def verify_boundary_receipt(
+    receipt: dict, key: bytes, *, public_key: bytes | None = None
+) -> bool:
+    """Verify a sealed ceiling receipt. Fail closed, and never partially.
+
+    A v1 receipt is checked with the shared key alone, exactly as before. A v2
+    receipt is checked with the shared key *and* the published Ed25519 key: if
+    it carries an ``receipt_ed25519`` field and no ``public_key`` was supplied,
+    that second signature simply has not been verified, and an unverified
+    signature is not a passing one.
+    """
     if not isinstance(receipt, dict):
         return False
     signature = receipt.get("receipt_signature")
     if not isinstance(signature, str) or len(signature) != 64:
         return False
-    to_sign = {k: v for k, v in receipt.items() if k not in RECEIPT_EPHEMERAL_FIELDS}
+    to_sign = {
+        k: v
+        for k, v in receipt.items()
+        if k not in RECEIPT_EPHEMERAL_FIELDS + RECEIPT_ED25519_FIELDS
+    }
     expected = hmac.new(key, canonical_bytes(to_sign), hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected, signature)
+    if not hmac.compare_digest(expected, signature):
+        return False
+    if "receipt_ed25519" not in receipt:
+        if "receipt_ed25519_key_id" in receipt:
+            return False
+        return True
+    if public_key is None:
+        return False
+    if receipt.get("receipt_format_version") != RECEIPT_FORMAT_VERSION:
+        return False
+    key_id = receipt.get("receipt_ed25519_key_id")
+    if not isinstance(key_id, str) or not key_id:
+        return False
+    from asl.crypto.ed25519 import (
+        RECEIPT_DOMAIN,
+        public_key_id,
+        verify_signature,
+    )
+
+    try:
+        if key_id != public_key_id(public_key):
+            return False
+    except Exception:
+        return False
+    signed_body = {k: v for k, v in receipt.items() if k != "receipt_ed25519"}
+    return verify_signature(
+        RECEIPT_DOMAIN + canonical_bytes(signed_body),
+        str(receipt["receipt_ed25519"]),
+        bytes(public_key),
+    )
 
 
 __all__ = [
@@ -1082,6 +1152,8 @@ __all__ = [
     "WitnessCheckpointWirePacket",
     "MAXIMUM_SOLO_LEVEL",
     "RECEIPT_EPHEMERAL_FIELDS",
+    "RECEIPT_ED25519_FIELDS",
+    "RECEIPT_FORMAT_VERSION",
     "SOLO_STATUS_COMPLETE",
     "SOLO_VERDICT",
     "BoundaryError",

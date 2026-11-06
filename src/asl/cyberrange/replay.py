@@ -441,10 +441,30 @@ def replay_submission(submission_path: Path, out_dir: Path, *, seed: int = 0) ->
     }
 
     # Sign the receipt (strip signature field first, sign canonical bytes).
+    from asl.crypto.ed25519 import RECEIPT_DOMAIN, b64url_encode, receipt_keypair_or_none
+    from asl.boundary.external_contracts import RECEIPT_FORMAT_VERSION, canonical_bytes
+
+    signer = receipt_keypair_or_none()
+    if signer is not None:
+        # Inside the HMAC body on purpose: a v2 receipt that did not commit to
+        # its own version could be downgraded by deleting the field.
+        receipt["receipt_format_version"] = RECEIPT_FORMAT_VERSION
     receipt_for_sign = {k: v for k, v in receipt.items() if k != "receipt_signature"}
     receipt_bytes = json.dumps(receipt_for_sign, sort_keys=True, separators=(",", ":")).encode("utf-8")
     receipt_signature = hmac.new(key, receipt_bytes, hashlib.sha256).hexdigest()
     receipt["receipt_signature"] = receipt_signature
+
+    if signer is not None:
+        # The public half of this key is conformance/verifier_public_key.json in
+        # the conformance kit, so a stranger can check the receipt without the
+        # host's shared secret. The signed form is the canonical one (UTF-8,
+        # ensure_ascii=False) because that is the form the standalone verifier
+        # rebuilds; the HMAC above keeps the form it has always used.
+        receipt["receipt_ed25519_key_id"] = signer.key_id
+        signed_body = {k: v for k, v in receipt.items() if k != "receipt_ed25519"}
+        receipt["receipt_ed25519"] = b64url_encode(
+            signer.sign(RECEIPT_DOMAIN + canonical_bytes(signed_body))
+        )
 
     stamp = time.strftime("%Y%m%dT%H%M%S", time.gmtime()) + f"-{int((time.time() % 1) * 1e6):06d}"
     receipt_path = out_dir / f"tester_receipt-{stamp}.json"
