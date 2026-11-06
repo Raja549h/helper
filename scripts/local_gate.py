@@ -26,6 +26,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -379,7 +380,7 @@ CHECKS: tuple = (
            "deploy/charts/asl-gateway/ci/test-values.yaml --output-dir /tmp/render-pvc",
         argv=("{helm}", "template", "asl", "deploy/charts/asl-gateway", "--namespace", "asl",
               "--values", "deploy/charts/asl-gateway/ci/test-values.yaml",
-              "--output-dir", "/tmp/render-pvc"),
+              "--output-dir", "{tmp}/render-pvc"),
         needs=("helm",),
         note="the render is the artifact kubeconform reads; a chart that will not "
              "render has never deployed anything",
@@ -394,7 +395,7 @@ CHECKS: tuple = (
         argv=("{helm}", "template", "alt", "deploy/charts/asl-gateway", "--namespace", "asl",
               "--values", "deploy/charts/asl-gateway/ci/test-values.yaml",
               "--values", "deploy/charts/asl-gateway/ci/scratch-values.yaml",
-              "--output-dir", "/tmp/render-scratch"),
+              "--output-dir", "{tmp}/render-scratch"),
         needs=("helm",),
         note="the opposite side of every branch the chart has on state, token and isolation",
     ),
@@ -409,10 +410,10 @@ CHECKS: tuple = (
            "kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.30.0 "
            "eval-containment/k8s/pod-spec.yaml eval-containment/k8s/network-policy.yaml",
         argv=("{kubeconform}", "-strict", "-summary", "-ignore-missing-schemas",
-              "-kubernetes-version", "1.30.0", "/tmp/render-pvc/asl/templates/*.yaml"),
+              "-kubernetes-version", "1.30.0", "{tmp}/render-pvc/asl/templates/*.yaml"),
         post_argv=(
             ("{kubeconform}", "-strict", "-summary", "-ignore-missing-schemas",
-             "-kubernetes-version", "1.30.0", "/tmp/render-scratch/alt/templates/*.yaml"),
+             "-kubernetes-version", "1.30.0", "{tmp}/render-scratch/alt/templates/*.yaml"),
             ("{kubeconform}", "-strict", "-summary", "-ignore-missing-schemas",
              "-kubernetes-version", "1.30.0", "eval-containment/k8s/pod-spec.yaml",
              "eval-containment/k8s/network-policy.yaml"),
@@ -431,6 +432,14 @@ class Env:
     tools: dict = field(default_factory=dict)
     wsl_distro: str | None = None
     wsl_python: bool = False
+    #: Scratch root for the checks that render manifests, resolved once per process.
+    #: Never a fixed name under a public parent -- see the B108 test in
+    #: ``tests/test_local_gate.py``.
+    tmp_root: str = field(
+        default_factory=lambda: str(
+            Path(tempfile.gettempdir()) / f"asl-local-gate-{os.getpid()}"
+        )
+    )
 
     def has(self, name: str) -> str | None:
         return self.tools.get(name)
@@ -515,6 +524,8 @@ def resolve(check: Check, env: Env) -> tuple:
 def _expand_tools(argv: list, check: Check, env: Env):
     out = []
     for arg in argv:
+        if "{tmp}" in arg:
+            arg = arg.replace("{tmp}", env.tmp_root)
         if arg.startswith("{") and arg.endswith("}"):
             name = arg[1:-1]
             found = env.has(name)

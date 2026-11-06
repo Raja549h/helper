@@ -280,3 +280,34 @@ def test_the_wsl_checks_run_inside_this_repository():
     for check in GATE.CHECKS:
         if check.needs_wsl_python:
             assert check.wsl.startswith(GATE.WSL_PYTHON), f"{check.id} does not use the Linux venv"
+
+
+def test_no_local_command_writes_under_a_predictable_shared_tmp():
+    """``/tmp/render-pvc`` is a fixed name under a world-writable parent.
+
+    Bandit calls this B108; the concrete harm is that another account on a shared
+    host can pre-create the path, or plant a manifest for kubeconform to read,
+    because both the parent and the name are public knowledge. The local
+    reproductions therefore derive their scratch root from ``tempfile.gettempdir()``
+    with a per-process suffix. ``ci`` still quotes the workflow's own ``/tmp`` line
+    verbatim, because that line is what CI actually runs and this file's contract is
+    to quote it exactly.
+    """
+    offenders = []
+    for check in GATE.CHECKS:
+        for argv in (check.argv, *check.post_argv):
+            for arg in argv:
+                if "/tmp/" in arg or arg.rstrip("/") == "/tmp":
+                    offenders.append(f"{check.id}: {arg}")
+    assert not offenders, "hardcoded shared-temp path in a local argv: " + "; ".join(offenders)
+
+    env = GATE.Env(python="python", tools={"helm": "helm"})
+    assert Path(env.tmp_root) != Path("/tmp")
+    assert Path(env.tmp_root).name.startswith("asl-local-gate-")
+
+    check = next(c for c in GATE.CHECKS if c.id == "helm-render-pvc")
+    verdict, argv = GATE.resolve(check, env)
+    assert verdict == "run"
+    joined = " ".join(argv)
+    assert "{tmp}" not in joined, "the placeholder reached the command line unresolved"
+    assert env.tmp_root in joined and "/tmp/render-pvc" not in joined
