@@ -24,8 +24,30 @@ def test_dockerfile_exists() -> None:
 
 def test_dockerfile_is_multi_stage() -> None:
     text = _dockerfile_text()
-    assert "FROM python:3.11-slim AS build" in text
-    assert "FROM gcr.io/distroless/python3-debian12:latest" in text
+    assert "FROM python:3.11-slim@sha256:" in text
+    assert "FROM gcr.io/distroless/python3-debian12@sha256:" in text
+
+
+def test_every_base_image_is_pinned_by_digest() -> None:
+    """No base may be named by a tag alone (item 8.1).
+
+    A tag is a pointer someone else can move: the bytes built today under
+    ``python:3.11-slim`` need not be the bytes built next month under the same
+    name, and nothing in the build would notice. A content digest cannot be
+    re-pointed, so the image this file describes is the image that gets built.
+    """
+    froms = [
+        line
+        for line in _dockerfile_text().splitlines()
+        if line.startswith("FROM ") and not line.startswith("FROM scratch")
+    ]
+    assert len(froms) >= 2, "the build is no longer multi-stage"
+    floating = [
+        line
+        for line in froms
+        if not re.fullmatch(r"FROM \S+@sha256:[0-9a-f]{64}( AS \w+)?", line)
+    ]
+    assert not floating, f"base image named without a 64-hex digest: {floating}"
 
 
 def test_dockerfile_final_stage_is_distroless() -> None:
@@ -67,9 +89,58 @@ def test_dockerfile_runs_as_non_root() -> None:
 
 def test_dockerfile_entrypoint_is_asl_serve() -> None:
     text = _dockerfile_text()
-    assert 'ENTRYPOINT ["python", "-m", "asl.cli", "serve"' in text
+    # R5: this asserted the interpreter was spelled `python`, which is the defect
+    # item 8.1 removes -- distroless names its interpreter python3, and an
+    # entrypoint that cannot resolve is a container that never starts.
+    assert 'ENTRYPOINT ["/usr/bin/python3", "-m", "asl.cli", "serve"' in text
     assert "--host" in text and "0.0.0.0" in text  # noqa: S104 - checking Dockerfile content
     assert "--port" in text and "8000" in text
+
+
+def test_dockerfile_declares_a_healthcheck() -> None:
+    """The image says how to tell it is alive, in a form distroless can run.
+
+    A shell-form ``HEALTHCHECK CMD curl ...`` is dead on arrival here: the
+    final stage has no shell and no curl. Exec form, absolute interpreter path,
+    and the probe names the same port the entrypoint binds.
+    """
+    text = _dockerfile_text()
+    lines = text.splitlines()
+    start = next((i for i, line in enumerate(lines) if line.startswith("HEALTHCHECK")), None)
+    assert start is not None, "the image declares no HEALTHCHECK"
+    block = "\n".join(lines[start : start + 4])
+    assert 'CMD ["/usr/bin/python3"' in block, "HEALTHCHECK must be exec form"
+    assert "/healthz" in block
+    assert "--timeout" in block and "--retries" in block
+
+
+def test_dockerfile_installs_packages_outside_any_home_directory() -> None:
+    """Dependencies live at /app/site-packages, readable by uid 65532.
+
+    The old build installed with ``pip install --user``, which writes to
+    /root/.local -- a directory the runtime user is not root and has no /root
+    cannot create on a read-only root filesystem.
+    """
+    text = _dockerfile_text()
+    pip_lines = [line for line in text.splitlines() if "pip install" in line]
+    assert pip_lines, "no pip install line to check"
+    assert all("--user" not in line for line in pip_lines), "pip --user stages packages under /root"
+    assert "/app/site-packages" in text
+    assert "ENV PYTHONPATH=/app/site-packages:/app" in text
+    assert "--chown=65532:65532 /stage/app/" in text
+
+
+def test_dockerfile_creates_the_state_directory_for_the_runtime_user() -> None:
+    """ASL_STATE_DIR names a directory that exists and belongs to 65532.
+
+    The gateway opens its audit log at startup; a state directory it cannot
+    create on a read-only root is a crash before the first request.
+    """
+    text = _dockerfile_text()
+    assert "ASL_STATE_DIR=/var/lib/asl" in text, (
+        "ASL_STATE_DIR no longer names the mounted state directory"
+    )
+    assert "--chown=65532:65532 /stage/var/lib/asl /var/lib/asl" in text
 
 
 def test_dockerfile_no_secret_material_copied() -> None:

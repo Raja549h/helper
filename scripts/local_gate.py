@@ -41,6 +41,10 @@ WSL_ROOT = "/mnt/c/asl"
 WSL_PYTHON = f"{WSL_ROOT}/.venv-linux/bin/python"
 WSL_PIP = f"{WSL_ROOT}/.venv-linux/bin/pip"
 
+#: The tools a check needs and this host may not have. Absent means BLOCKED,
+#: never skipped and never passed.
+TOOLS = ("semgrep", "gitleaks", "pip-audit", "terraform", "checkov", "trivy", "helm", "kubeconform")
+
 #: Steps that have no local equivalent because they *are* the runner: fetching
 #: the checkout, installing the interpreter, uploading evidence. They are listed
 #: explicitly so the parity test can require everything else to be mapped, and
@@ -52,12 +56,18 @@ INFRA_STEPS = {
     ("test-linux", "Install system dependencies (Linux sandbox)"): (
         "setup: bubblewrap is installed by scripts/wsl_setup.ps1"
     ),
+    ("test-linux", "Allow unprivileged user namespaces"): (
+        "setup: a runner AppArmor setting, not a check; a Linux box needs the same sysctl"
+    ),
     ("test-linux-per-file", "uses:actions/checkout@v4"): (
         "the runner provides the checkout; locally the repo is already here"
     ),
     ("test-linux-per-file", "Set up Python"): "the runner provides the interpreter; locally use .venv",
     ("test-linux-per-file", "Install system dependencies (Linux sandbox)"): (
         "setup: bubblewrap is installed by scripts/wsl_setup.ps1"
+    ),
+    ("test-linux-per-file", "Allow unprivileged user namespaces"): (
+        "setup: a runner AppArmor setting, not a check; a Linux box needs the same sysctl"
     ),
     ("test-linux-per-file", "Install dependencies"): "setup: the local venv already has dev+vault extras",
     ("static-analysis", "uses:actions/checkout@v4"): "the runner provides the checkout; locally the repo is already here",
@@ -82,6 +92,15 @@ INFRA_STEPS = {
     ("iac-validation", "Set up Python"): "the runner provides the interpreter; locally use .venv",
     ("iac-validation", "Install Terraform"): "setup: terraform is resolved per check",
     ("iac-validation", "Set up Python test deps"): "setup: pyyaml comes from the local venv",
+    ("trivy-fs", "uses:actions/checkout@v4"): (
+        "the runner provides the checkout; locally the repo is already here"
+    ),
+    ("trivy-fs", "Set up Trivy"): "setup: trivy is resolved per check",
+    ("chart-validation", "uses:actions/checkout@v4"): (
+        "the runner provides the checkout; locally the repo is already here"
+    ),
+    ("chart-validation", "Set up Helm"): "setup: helm is resolved per check",
+    ("chart-validation", "Install kubeconform"): "setup: kubeconform is resolved per check",
 }
 
 #: The CI tamper check, preserved line for line. ``{pip}`` is the Linux venv's
@@ -123,6 +142,20 @@ class Check:
     post_argv: tuple = ()
     cwd: str | None = None
     note: str = ""
+
+    def __post_init__(self) -> None:
+        """``post_argv`` is a *list of commands*, so each entry is an argv tuple.
+
+        Flattened by accident -- ``post_argv=("{terraform}", "validate")`` -- the
+        run loop iterates strings, splits them into characters and executes
+        nothing sensible: the step reports on half of what CI does and still
+        prints a verdict. Raise at construction instead.
+        """
+        for extra in self.post_argv:
+            if not isinstance(extra, tuple) or len(extra) < 2:
+                raise TypeError(
+                    f"{self.id}: every post_argv entry must be an argv tuple, got {extra!r}"
+                )
 
 
 CHECKS: tuple = (
@@ -187,11 +220,10 @@ CHECKS: tuple = (
         id="pip-audit-runtime",
         job="dependency-audit",
         step="Pip-audit the pinned runtime lock",
-        ci="pip-audit --no-deps -r requirements/requirements.txt --ignore-vuln PYSEC-2026-4320",
-        argv=("{pip-audit}", "--no-deps", "-r", "requirements/requirements.txt",
-              "--ignore-vuln", "PYSEC-2026-4320"),
+        ci="pip-audit --no-deps -r requirements/requirements.txt",
+        argv=("{pip-audit}", "--no-deps", "-r", "requirements/requirements.txt"),
         needs=("pip-audit",),
-        note="PYSEC-2026-4320 (certifi) is triaged in docs/ci-exceptions.md; a new advisory fails this",
+        note="nothing is ignored; PYSEC-2026-4320 was retired by the item 8.7 certifi re-lock",
     ),
     Check(
         id="pip-audit-dev",
@@ -206,11 +238,10 @@ CHECKS: tuple = (
         id="pip-audit-optional",
         job="dependency-audit",
         step="Pip-audit the pinned optional lock",
-        ci="pip-audit --no-deps -r requirements/requirements-optional.txt --ignore-vuln PYSEC-2026-4320",
-        argv=("{pip-audit}", "--no-deps", "-r", "requirements/requirements-optional.txt",
-              "--ignore-vuln", "PYSEC-2026-4320"),
+        ci="pip-audit --no-deps -r requirements/requirements-optional.txt",
+        argv=("{pip-audit}", "--no-deps", "-r", "requirements/requirements-optional.txt"),
         needs=("pip-audit",),
-        note="the optional extra pulls the same certifi as the runtime lock; same triage",
+        note="the optional lock takes the same certifi floor as requirements.in",
     ),
     Check(
         id="pytest-windows",
@@ -287,7 +318,7 @@ CHECKS: tuple = (
         step="Terraform validate",
         ci="terraform init -backend=false && terraform validate",
         argv=("{terraform}", "init", "-backend=false", "-no-color", "-input=false"),
-        post_argv=("{terraform}", "validate", "-no-color"),
+        post_argv=(("{terraform}", "validate", "-no-color"),),
         needs=("terraform",),
         cwd="eval-containment/terraform",
     ),
@@ -318,6 +349,76 @@ CHECKS: tuple = (
             ".checkov.yaml",
         ),
         needs=("checkov",),
+    ),
+    Check(
+        id="trivy-misconfig",
+        job="trivy-fs",
+        step="Trivy fs misconfig scan of the deployment tree",
+        ci="trivy fs --scanners misconfig --severity HIGH,CRITICAL --exit-code 1 "
+           "--no-progress deploy/ eval-containment/ policies/ Dockerfile",
+        argv=("{trivy}", "fs", "--scanners", "misconfig", "--severity", "HIGH,CRITICAL",
+              "--exit-code", "1", "--no-progress", "deploy/", "eval-containment/",
+              "policies/", "Dockerfile"),
+        needs=("trivy",),
+        note="misconfig only: the advisory database over these locks is pip-audit's gate",
+    ),
+    Check(
+        id="helm-lint",
+        job="chart-validation",
+        step="Helm lint the chart",
+        ci="helm lint deploy/charts/asl-gateway --values deploy/charts/asl-gateway/ci/test-values.yaml",
+        argv=("{helm}", "lint", "deploy/charts/asl-gateway", "--values",
+              "deploy/charts/asl-gateway/ci/test-values.yaml"),
+        needs=("helm",),
+    ),
+    Check(
+        id="helm-render-pvc",
+        job="chart-validation",
+        step="Render the chart with a durable state claim",
+        ci="helm template asl deploy/charts/asl-gateway --namespace asl --values "
+           "deploy/charts/asl-gateway/ci/test-values.yaml --output-dir /tmp/render-pvc",
+        argv=("{helm}", "template", "asl", "deploy/charts/asl-gateway", "--namespace", "asl",
+              "--values", "deploy/charts/asl-gateway/ci/test-values.yaml",
+              "--output-dir", "/tmp/render-pvc"),
+        needs=("helm",),
+        note="the render is the artifact kubeconform reads; a chart that will not "
+             "render has never deployed anything",
+    ),
+    Check(
+        id="helm-render-scratch",
+        job="chart-validation",
+        step="Render the chart with scratch state and a mounted token",
+        ci="helm template alt deploy/charts/asl-gateway --namespace asl --values "
+           "deploy/charts/asl-gateway/ci/test-values.yaml --values "
+           "deploy/charts/asl-gateway/ci/scratch-values.yaml --output-dir /tmp/render-scratch",
+        argv=("{helm}", "template", "alt", "deploy/charts/asl-gateway", "--namespace", "asl",
+              "--values", "deploy/charts/asl-gateway/ci/test-values.yaml",
+              "--values", "deploy/charts/asl-gateway/ci/scratch-values.yaml",
+              "--output-dir", "/tmp/render-scratch"),
+        needs=("helm",),
+        note="the opposite side of every branch the chart has on state, token and isolation",
+    ),
+    Check(
+        id="kubeconform",
+        job="chart-validation",
+        step="kubeconform the rendered manifests and the eval-containment YAML",
+        ci="kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.30.0 "
+           "/tmp/render-pvc/asl/templates/*.yaml\n"
+           "kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.30.0 "
+           "/tmp/render-scratch/alt/templates/*.yaml\n"
+           "kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.30.0 "
+           "eval-containment/k8s/pod-spec.yaml eval-containment/k8s/network-policy.yaml",
+        argv=("{kubeconform}", "-strict", "-summary", "-ignore-missing-schemas",
+              "-kubernetes-version", "1.30.0", "/tmp/render-pvc/asl/templates/*.yaml"),
+        post_argv=(
+            ("{kubeconform}", "-strict", "-summary", "-ignore-missing-schemas",
+             "-kubernetes-version", "1.30.0", "/tmp/render-scratch/alt/templates/*.yaml"),
+            ("{kubeconform}", "-strict", "-summary", "-ignore-missing-schemas",
+             "-kubernetes-version", "1.30.0", "eval-containment/k8s/pod-spec.yaml",
+             "eval-containment/k8s/network-policy.yaml"),
+        ),
+        needs=("kubeconform",),
+        note="this is the check that would have caught value: \"\"8000\"\" before it shipped",
     ),
 )
 
@@ -377,7 +478,7 @@ def wsl_has_python(distro: str) -> bool:
 
 def probe(wsl_probe: bool = True) -> Env:
     env = Env(python=sys.executable)
-    for name in ("semgrep", "gitleaks", "pip-audit", "terraform", "checkov"):
+    for name in TOOLS:
         path = shutil.which(name)
         if path:
             env.tools[name] = path
@@ -501,7 +602,7 @@ def main(argv=None) -> int:
     print(f"  python     : {env.python}")
     print(f"  wsl distro : {env.wsl_distro or '(none)'}"
           f"{' with .venv-linux' if env.wsl_python else ''}")
-    for name in ("semgrep", "gitleaks", "pip-audit", "terraform", "checkov"):
+    for name in TOOLS:
         print(f"  {name:<11}: {env.has(name) or '(absent)'}")
     print("")
 
@@ -531,7 +632,7 @@ def main(argv=None) -> int:
         "python": env.python,
         "wsl_distro": env.wsl_distro,
         "wsl_venv": env.wsl_python,
-        "tools": {name: env.has(name) for name in ("semgrep", "gitleaks", "pip-audit", "terraform", "checkov")},
+        "tools": {name: env.has(name) for name in TOOLS},
         "passed": len(passed),
         "failed": len(failed),
         "not_run": len(blocked),

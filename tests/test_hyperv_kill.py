@@ -1,5 +1,8 @@
 import json
+import os
+import re
 import time
+from pathlib import Path
 
 import pytest
 
@@ -144,3 +147,58 @@ def test_load_leases_ignores_entries_without_vm_name(tmp_path):
     state = tmp_path / "leases.json"
     state.write_text(json.dumps([{"max_lease": 5}, {"vm_name": ""}, {"vm_name": "vm_a"}]))
     assert [e["vm_name"] for e in load_leases(state)] == ["vm_a"]
+
+
+# --- shipped host scripts ---------------------------------------------------
+# These four are static checks on contrib/windows-hyperv. The Hyper-V boundary
+# can only be exercised on a Windows host with the role enabled, so the scripts
+# are the artifact CI can actually gate: R5 says the assertion is written where
+# the guarantee lives rather than dropped because the runtime is unreachable.
+
+REPO = Path(__file__).resolve().parents[1]
+SCRIPTS = REPO / "contrib" / "windows-hyperv" / "scripts"
+
+
+def _text(path):
+    return path.read_text(encoding="utf-8")
+
+
+def test_exactly_one_hyperv_kill_module_ships():
+    """The contrib shim was a second path into the kill logic; there is one."""
+    found = set()
+    # Generated and vendored trees are pruned rather than post-filtered: the
+    # guarantee is about what ships, and evidence/ alone holds ~70k files.
+    skipped = {".git", ".venv", "venv", ".hypothesis", ".ruff_cache", "node_modules",
+               "__pycache__", "evidence"}
+    for root, dirs, files in os.walk(REPO):
+        dirs[:] = [d for d in dirs if d not in skipped]
+        if "hyperv_kill.py" in files:
+            found.add(Path(root, "hyperv_kill.py").relative_to(REPO).as_posix())
+    assert found == {"src/asl/safety/hyperv_kill.py"}, sorted(found)
+
+
+def test_supervisor_task_locks_down_and_configures_the_task():
+    text = _text(SCRIPTS / "04-supervisor-task.ps1")
+    executes = re.findall(r"^\s*-Execute\s+(\S+)", text, flags=re.MULTILINE)
+    assert executes == ["$PythonExe"], executes
+    assert "-m asl.safety.hyperv_kill" in text
+    assert "-ExecutionTimeLimit ([TimeSpan]::Zero)" in text
+    assert "-RestartCount 999" in text
+    assert "-RestartInterval (New-TimeSpan -Minutes 1)" in text
+    assert "/inheritance:r" in text, "inherited Users write ACEs survive without it"
+    assert "*S-1-5-18:" in text and "*S-1-5-32:" in text
+
+
+def test_supervisor_task_rechecks_the_lease_after_boot():
+    """A one-pass enforcement at startup is not a dead-man switch."""
+    text = _text(SCRIPTS / "04-supervisor-task.ps1")
+    assert "-RepetitionInterval (New-TimeSpan -Minutes 1)" in text
+
+
+def test_firewall_script_denies_by_profile_and_not_by_blanket_rule():
+    text = _text(SCRIPTS / "03-firewall-rules.ps1")
+    assert "-Action Block" not in text, "a Block rule outranks the Allow rule it overlaps"
+    assert text.count("New-NetFirewallRule") == 1
+    assert "Remove-NetFirewallRule" in text, "hosts already carrying the blanket rule stay locked out"
+    assert "-DefaultInboundAction Block" in text
+    assert "-LocalPort $GatewayPort" in text and "-RemoteAddress $VMSubnet" in text

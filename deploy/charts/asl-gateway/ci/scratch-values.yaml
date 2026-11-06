@@ -1,0 +1,28 @@
+# The other side of every branch test-values.yaml turns on, and of the defaults
+# that leave them off: state on a scratch emptyDir instead of a claim, a mounted
+# workload token instead of an explicitly projected one, no gVisor
+# RuntimeClass, and an egress policy that mediates nothing. Both renders go
+# through kubeconform in CI, so an operator who deploys either combination gets
+# a manifest that was validated before it shipped.
+#
+# Layered OVER ci/test-values.yaml, which carries the image digest this chart
+# insists on; only the keys below change.
+state:
+  # No claim: the gateway's SQLite state then lives on the pod's own emptyDir
+  # and dies with the pod. Valid, but only for a throwaway namespace.
+  existingVolumeClaim: ""
+
+serviceAccount:
+  automount: true
+
+isolation:
+  useGvisor: false
+
+network:
+  allowedClientNamespaces: []
+  allowedHosts: []
+  useEgressGateway: false
+  strictEgressPolicy: false
+
+sandbox:
+  imageDigest: ""

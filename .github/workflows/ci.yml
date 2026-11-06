@@ -30,6 +30,11 @@ jobs:
       run: |
         sudo apt-get update
         sudo apt-get install -y bubblewrap
+    # Not a weakened test: the runner's AppArmor profile refuses the unprivileged
+    # user namespace that `bwrap --unshare-user` needs, so without this the
+    # kernel-confinement suite fails for a reason that has nothing to do with ASL.
+    - name: Allow unprivileged user namespaces
+      run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
@@ -58,6 +63,8 @@ jobs:
       run: |
         sudo apt-get update
         sudo apt-get install -y bubblewrap
+    - name: Allow unprivileged user namespaces
+      run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
@@ -92,9 +99,12 @@ jobs:
 
   # The pinned locks, audited. One ignore flag per advisory, and every flag has
   # to be recorded with a reason and a review date in docs/ci-exceptions.md --
-  # that is what keeps this a gate instead of a permanently red light. PYSEC-2026-4320
-  # (certifi 2026.7.22, fixed in 2026.10.18) is triaged there and goes away with
-  # the item 8.7 re-lock. Any advisory that is not on that list fails this step.
+  # that is what keeps this a gate instead of a permanently red light.
+  # Nothing is ignored here: PYSEC-2026-4320 (certifi 2026.7.22, fixed in
+  # 2026.10.18) was retired by the item 8.7 re-lock, which pinned
+  # certifi==2026.10.23 and recorded the floor in both .in files. Any advisory
+  # from here on fails this job, and the register in docs/ci-exceptions.md
+  # stays empty until someone writes a reason into it.
   dependency-audit:
     name: Dependency audit (pip-audit)
     runs-on: ubuntu-latest
@@ -107,11 +117,11 @@ jobs:
     - name: Install pip-audit
       run: pip install pip-audit
     - name: Pip-audit the pinned runtime lock
-      run: pip-audit --no-deps -r requirements/requirements.txt --ignore-vuln PYSEC-2026-4320
+      run: pip-audit --no-deps -r requirements/requirements.txt
     - name: Pip-audit the pinned dev lock
       run: pip-audit --no-deps -r requirements/requirements-dev.txt
     - name: Pip-audit the pinned optional lock
-      run: pip-audit --no-deps -r requirements/requirements-optional.txt --ignore-vuln PYSEC-2026-4320
+      run: pip-audit --no-deps -r requirements/requirements-optional.txt
 
   test-windows:
     runs-on: windows-latest
@@ -211,3 +221,65 @@ jobs:
         directory: eval-containment/
         framework: terraform,kubernetes
         config-file: .checkov.yaml
+
+  # The deployment tree read as configuration instead of as code. checkov only
+  # ever sees eval-containment/; this sees the chart, the Dockerfile and the
+  # policy directory as well, which is where the Group 8 fixes landed.
+  #
+  # Deliberately misconfig-only: the advisory database over these same locks is
+  # pip-audit's gate, with one ignore per advisory triaged in
+  # docs/ci-exceptions.md. A second scanner with its own opinion, its own
+  # database and no register would produce a red light nobody can explain -- and
+  # an unexplainable red light is a gate that gets switched off.
+  trivy-fs:
+    name: Trivy filesystem scan (IaC misconfiguration)
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: Set up Trivy
+      uses: aquasecurity/setup-trivy@v0.2.2
+      with:
+        version: v0.58.1
+        cache: true
+    - name: Trivy fs misconfig scan of the deployment tree
+      run: trivy fs --scanners misconfig --severity HIGH,CRITICAL --exit-code 1 --no-progress deploy/ eval-containment/ policies/ Dockerfile
+
+  # The chart is not valid until it renders and the render passes the API
+  # schema. Nothing on this host can say that: helm is not installed here, and
+  # before item 8.2 the chart's ASL_PORT line rendered `value: ""8000""`, which
+  # is not YAML -- the Deployment never parsed, so the whole hardening was
+  # decoration. Two renders because the chart branches on existingVolumeClaim,
+  # automountServiceAccountToken and the RuntimeClass, and a branch nobody
+  # renders is a branch nobody validated.
+  chart-validation:
+    name: Helm render + kubeconform schema check
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: Set up Helm
+      uses: azure/setup-helm@v4
+      with:
+        version: v3.16.4
+    - name: Install kubeconform
+      run: |
+        set -euo pipefail
+        version=v0.6.7
+        curl -sSLo /tmp/kubeconform.tar.gz "https://github.com/yannh/kubeconform/releases/download/${version}/kubeconform-linux-amd64.tar.gz"
+        tar -xzf /tmp/kubeconform.tar.gz -C /usr/local/bin kubeconform
+        kubeconform -v
+    - name: Helm lint the chart
+      run: helm lint deploy/charts/asl-gateway --values deploy/charts/asl-gateway/ci/test-values.yaml
+    - name: Render the chart with a durable state claim
+      run: helm template asl deploy/charts/asl-gateway --namespace asl --values deploy/charts/asl-gateway/ci/test-values.yaml --output-dir /tmp/render-pvc
+    - name: Render the chart with scratch state and a mounted token
+      run: helm template alt deploy/charts/asl-gateway --namespace asl --values deploy/charts/asl-gateway/ci/test-values.yaml --values deploy/charts/asl-gateway/ci/scratch-values.yaml --output-dir /tmp/render-scratch
+    # -ignore-missing-schemas is the cost of a CRD-free cluster: a type with no
+    # downloadable schema (RuntimeClass is the one here) is skipped rather than
+    # failed. What covers the gap is tests/test_iac_manifests.py, which asserts
+    # the required fields structurally and runs without a network.
+    - name: kubeconform the rendered manifests and the eval-containment YAML
+      run: |
+        set -euo pipefail
+        kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.30.0 /tmp/render-pvc/asl/templates/*.yaml
+        kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.30.0 /tmp/render-scratch/alt/templates/*.yaml
+        kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.30.0 eval-containment/k8s/pod-spec.yaml eval-containment/k8s/network-policy.yaml

@@ -1,0 +1,112 @@
+/* Dashboard styling, moved out of index.html and _queue.html (Group 8, item 8.8).
+ *
+ * The page is served under `Content-Security-Policy: default-src 'self'`, which
+ * forbids inline styles, so the rules that used to live in a <style> block and in
+ * style="" attributes were never applied -- the dashboard rendered unstyled and
+ * looked broken to an operator who had to read it under time pressure.
+ */
+body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    margin: 0;
+    padding: 20px;
+    background: #f9f9f9;
+    color: #333;
+}
+
+header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid #ccc;
+    padding-bottom: 10px;
+    margin-bottom: 20px;
+}
+
+.kill-btn {
+    background: #d9534f;
+    color: white;
+    padding: 10px 20px;
+    border: none;
+    border-radius: 5px;
+    font-weight: bold;
+    cursor: pointer;
+    font-size: 16px;
+}
+
+.kill-btn:hover {
+    background: #c9302c;
+}
+
+.resume-btn {
+    background: #5cb85c;
+    color: white;
+    padding: 10px 20px;
+    border: none;
+    border-radius: 5px;
+    font-weight: bold;
+    cursor: pointer;
+    font-size: 16px;
+}
+
+.resume-btn:hover {
+    background: #4cae4c;
+}
+
+.card {
+    background: white;
+    padding: 20px;
+    border-radius: 5px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    margin-bottom: 20px;
+}
+
+h1, h2 {
+    margin-top: 0;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+th, td {
+    text-align: left;
+    padding: 10px;
+    border-bottom: 1px solid #eee;
+}
+
+th {
+    background: #f5f5f5;
+}
+
+.btn {
+    padding: 5px 10px;
+    border: none;
+    border-radius: 3px;
+    cursor: pointer;
+    font-weight: bold;
+    margin-right: 5px;
+}
+
+.btn-approve {
+    background: #5cb85c;
+    color: white;
+}
+
+.btn-deny {
+    background: #d9534f;
+    color: white;
+}
+
+/* Was style="margin: 0; font-size: 12px; max-width: 400px; overflow-x: auto". */
+.arguments {
+    margin: 0;
+    font-size: 12px;
+    max-width: 400px;
+    overflow-x: auto;
+}
+
+/* Was style="color: #777". */
+.muted {
+    color: #777;
+}

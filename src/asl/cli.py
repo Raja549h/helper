@@ -106,6 +106,13 @@ def serve(host, port, allow_external):
 
         sys.exit(1)
 
+    if allow_external:
+        # The edge enforces reachability from one name. Without this the flag
+        # would open the socket and the middleware would still answer 403 to
+        # every peer -- which is what made a container that binds 0.0.0.0
+        # unreachable to its own kubelet probes.
+        os.environ["ASL_ALLOW_EXTERNAL"] = "1"
+
     import uvicorn
 
     click.secho(f"Starting ASL Gateway on {host}:{port}", fg="green")

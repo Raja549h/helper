@@ -3,6 +3,7 @@ import json
 import math
 import os
 import re
+import secrets
 from datetime import datetime
 from pathlib import Path
 
@@ -144,10 +145,20 @@ class ReportGenerator:
         unsafe_mode = LocalExecutor.was_used()
 
         # Build Report
+        #
+        # The report is one self-contained file, so its only stylesheet is the
+        # block below. `'unsafe-inline'` in a CSP meta tag would allow any
+        # inline <script> too -- and this document renders tool names, reasons
+        # and argument JSON out of the audit log. A per-report nonce allows that
+        # one style element and nothing else, and `default-src 'none'` means the
+        # file cannot reach a network even if something is opened on a host that
+        # is serving it.
+        style_nonce = secrets.token_urlsafe(24)
         lines = [
             "<!DOCTYPE html><html><head><title>ASL Safety Report</title>",
-            "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'self' 'unsafe-inline'; img-src data:;\">",
-            "<style>body{font-family:sans-serif;padding:20px;max-width:900px;margin:auto}"
+            "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; "
+            f"style-src 'nonce-{style_nonce}'; img-src data:\">",
+            f"<style nonce=\"{style_nonce}\">body{{font-family:sans-serif;padding:20px;max-width:900px;margin:auto}}"
             "table{border-collapse:collapse;width:100%}"
             "th,td{border:1px solid #ddd;padding:8px;text-align:left}"
             "th{background:#f2f2f2}"

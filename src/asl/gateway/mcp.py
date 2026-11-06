@@ -47,6 +47,7 @@ def _auth_token(request: Request) -> str | None:
     return raw or None
 
 
+import ipaddress
 import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -61,6 +62,7 @@ from asl.gateway.http_security import (
     PreAuthRateLimiter,
     is_loopback_client,
     origin_matches_request,
+    parse_host_authority,
 )
 
 #: Approved tool calls can block for the whole approval timeout, so they run on
@@ -83,18 +85,28 @@ class StrictLocalhostMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         # Host validation -- exact authority parse, IPv6 [::1]:port included.
         host = request.headers.get("host", "")
-        if not _host_is_loopback(host):
+        # Resolve client IP (raw peer address; brackets are optional in IPv6).
+        client_ip = request.client.host if request.client else ""
+        loopback = is_loopback_client(client_ip)
+        serves_external = _serves_externally()
+
+        host_allowed = _host_is_loopback(host) or (
+            serves_external and _host_is_addressable_externally(host)
+        )
+        if not host_allowed:
             logger.warning("Rejected request: invalid Host %r", host)
             return JSONResponse({"error": "Invalid Host"}, status_code=403)
 
-        # Resolve client IP (raw peer address; brackets are optional in IPv6).
-        client_ip = request.client.host if request.client else ""
-        if not is_loopback_client(client_ip):
+        if not loopback and not serves_external:
             logger.warning("Rejected request: non-loopback client %r", client_ip)
             return JSONResponse({"error": "External access denied"}, status_code=403)
 
-        # Shed floods before authentication, keyed on the verified-loopback peer.
-        if request.url.path not in UNLIMITED_PATHS:
+        # Shed floods before authentication, keyed on the peer address.
+        # A loopback peer is this machine's own process, so the two probe paths
+        # stay free for it. A peer that is not loopback is rate limited even on
+        # the probe paths: it is a kubelet or an ingress pod, not a local one,
+        # and --allow-external opens the door without opening the flood gate.
+        if request.url.path not in UNLIMITED_PATHS or not loopback:
             if not _PREAUTH_LIMITER.allow(client_ip or "unknown"):
                 retry_after = int(_PREAUTH_LIMITER.retry_after(client_ip or "unknown")) + 1
                 logger.warning("Rate limited pre-auth traffic from %r", client_ip)
@@ -123,10 +135,69 @@ class StrictLocalhostMiddleware(BaseHTTPMiddleware):
         return response
 
 
+def _host_is_addressable_externally(host: str) -> bool:
+    """True when a non-loopback peer may address this gateway under this Host.
+
+    Used only by a deployment that opted into ``--allow-external``, where the
+    peer names this pod by cluster address rather than by a loopback name. Two
+    things are accepted, and nothing else:
+
+    * an IP literal -- kubelet probes the pod IP, in-cluster clients reach the
+      Service by its ClusterIP, and a numeric Host is the one value DNS cannot
+      be re-pointed at;
+    * a name listed in ``ASL_ALLOWED_HOSTS`` (comma-separated, exact, case
+      insensitive) -- for a deployment that really is addressed by DNS name.
+
+    A name that was not listed is refused because that is the DNS-rebinding
+    shape: an attacker's record pointing at this host, whose ``Host`` would then
+    equal the attacker page's ``Origin`` and cancel the CSRF comparison below.
+    "Well-formed" is not the same as "allowed", and this is the check that has to
+    say which of the two it is.
+    """
+    try:
+        hostname, _port = parse_host_authority(host)
+    except ValueError:
+        return False
+    if not hostname:
+        return False
+    try:
+        ipaddress.ip_address(hostname.strip("[]"))
+    except ValueError:
+        pass
+    else:
+        return True
+    return hostname in _allowed_hosts()
+
+
+def _allowed_hosts() -> frozenset[str]:
+    """The operator's explicit non-loopback Host names (item 8.2)."""
+    raw = os.environ.get("ASL_ALLOWED_HOSTS", "")
+    return frozenset(part.strip().lower().strip("[]") for part in raw.split(",") if part.strip())
+
+
+def _serves_externally() -> bool:
+    """Whether this gateway was told to answer peers beyond loopback (item 8.2).
+
+    The same opt-in as ``asl serve --allow-external``, which sets this variable;
+    one name, so the flag and the environment can never disagree. It is read
+    from the environment on every request, not from the cached config singleton,
+    for the same reason the dashboard reads its operator token live.
+
+    It relaxes *reachability*, never *authorisation*: the dashboard still
+    demands the operator token and CSRF proof, ``/mcp/call`` still demands a
+    capability token, and only the two fixed-word status paths answer without
+    one. The flag says nothing about the NetworkPolicy in front of the pod.
+    """
+    return os.environ.get("ASL_ALLOW_EXTERNAL", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+
+
 def _host_is_loopback(host: str) -> bool:
     """True when the Host header names a loopback interface of this process."""
-    from asl.gateway.http_security import parse_host_authority
-
     try:
         hostname, _port = parse_host_authority(host)
     except ValueError:

@@ -1,9 +1,22 @@
-replicaCount: 2
+# One replica. The gateway keeps its audit chain, approval queue and kill switch
+# in a SQLite database on the state volume, and SQLite's writers are ordered by a
+# lock on that one filesystem -- a second replica is a second process deciding
+# safety questions from a view that is not the first one's. Scale means a
+# server-backed store, not this number.
+replicaCount: 1
 
 image:
   repository: my-registry/asl-gateway
   pullPolicy: IfNotPresent
-  tag: "0.1.0"
+  # The image is named by digest and by nothing else: `helm template` fails
+  # without this value rather than falling back to a tag, because a tag is a
+  # pointer somebody else can move after the bytes under it were reviewed.
+  # Resolve it once, deliberately, from the image you built:
+  #   docker buildx imagetools inspect my-registry/asl-gateway:0.1.0
+  # and put the Digest line here. The chart's CI values
+  # (deploy/charts/asl-gateway/ci/test-values.yaml) carry a rendering-only
+  # digest so the template can be validated without a registry.
+  digest: ""
   # The final image stage is distroless and runs as user 65532:65532.
   # The container must be started with --read-only and a writable state volume
   # mounted at ASL_STATE_DIR (default /var/lib/asl).
@@ -22,6 +35,22 @@ sandbox:
   imageDigest: ""
 
 network:
+  # The gateway is reached from outside its own process: the kubelet probes
+  # /healthz and /readyz from the node address, and a cluster ingress reaches the
+  # pod from another pod's address. Neither is loopback, so the edge has to be
+  # told to answer them -- that is what this does, and it mirrors the
+  # --allow-external the image's ENTRYPOINT already passes. It changes who can
+  # open a connection, never who is allowed to do something: the dashboard still
+  # needs ASL_OPERATOR_TOKEN plus a CSRF proof, /mcp/call still needs a
+  # capability token, and only the two fixed-word status paths answer without
+  # one. Set false to return the edge to loopback-only -- inside a pod that makes
+  # the gateway unreachable, probes included.
+  allowExternal: true
+  # Host names other than an IP literal this gateway answers. Empty means only
+  # an address is accepted, which is enough for kubelet probes and in-cluster
+  # Service traffic; add a name here if agents reach the gateway by DNS, because
+  # an unlisted name is refused as a possible rebinding rather than trusted.
+  allowedHosts: []
   # Default deny all ingress/egress — every egress must be explicitly allowed.
   strictNetworkPolicy: true
   # All outbound traffic must route through the mediated ASL gateway. No direct
@@ -29,6 +58,19 @@ network:
   strictEgressPolicy: true
   # Set up egress gateway routing (service mesh / bubblewrap where available)
   useEgressGateway: true
+  # Who may open a TCP connection to the gateway port. `allowedClientPodLabels`
+  # selects pods inside this release's own namespace; every namespace listed in
+  # `allowedClientNamespaces` gets the same pod labels applied to it. An ingress
+  # rule that names no peer at all is a wildcard open to the whole cluster, so
+  # the chart always renders a selector -- to widen it, name the namespace.
+  allowedClientNamespaces: []
+  allowedClientPodLabels:
+    asl.io/role: agent
+  # The mesh sidecar injector's gateway, when useEgressGateway is on: the only
+  # destination the pod may open a 443 connection to.
+  egressGatewayNamespace: istio-system
+  egressGatewayPodLabels:
+    app: istio-ingressgateway
   allowedEgressCidrs: []
   # The gateway listens on this port inside the container.
   gatewayPort: 8000

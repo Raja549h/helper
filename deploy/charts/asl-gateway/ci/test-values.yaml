@@ -1,0 +1,26 @@
+# CI-only values. `helm template` has to run without a registry, a cluster or a
+# build, and this chart refuses to render at all unless the image is named by
+# digest (see the {{- fail }} at the top of templates/deployment.yaml). So this
+# file supplies a syntactically valid digest that resolves to nothing: the
+# manifests are validated as data, and no runtime is going to pull this image.
+#
+# It also turns ON the branches whose default is empty -- a namespace selector,
+# an allowed Host name, a pinned sandbox digest -- because a template block that
+# CI never renders is a block CI never validated. ci/scratch-values.yaml is the
+# opposite side of the same branches.
+image:
+  repository: asl-gateway-ci
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+
+sandbox:
+  imageDigest: asl-sandbox-ci@sha256:0000000000000000000000000000000000000000000000000000000000000000
+
+network:
+  # An agent namespace that is not this release's own, so the
+  # kubernetes.io/metadata.name selector in templates/networkpolicy.yaml is
+  # rendered rather than skipped.
+  allowedClientNamespaces:
+    - asl-agents
+  # A name, not an address, so ASL_ALLOWED_HOSTS is rendered and schema-checked.
+  allowedHosts:
+    - asl-gateway.asl.svc.cluster.local

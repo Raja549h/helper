@@ -15,7 +15,7 @@
                 <td>{{ req.agent_id }}</td>
                 <td><strong>{{ req.tool_name }}</strong></td>
                 <td>{{ req.reason }}</td>
-                <td><pre style="margin: 0; font-size: 12px; max-width: 400px; overflow-x: auto;">{{ req.arguments }}</pre></td>
+                <td><pre class="arguments">{{ req.arguments }}</pre></td>
                 <td>
                     <button class="btn btn-approve" hx-post="/dashboard/approve/{{ req.request_id }}" hx-target="closest div">Approve</button>
                     <button class="btn btn-deny" hx-post="/dashboard/deny/{{ req.request_id }}" hx-target="closest div">Deny</button>
@@ -25,5 +25,5 @@
         </tbody>
     </table>
 {% else %}
-    <p style="color: #777;">No pending requests.</p>
+    <p class="muted">No pending requests.</p>
 {% endif %}

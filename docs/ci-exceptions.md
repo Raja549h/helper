@@ -145,9 +145,9 @@ Run one with `--only <id>`, or all of them with no arguments.
 | `static-analysis` / Bandit security scan | `bandit` | `<.venv>/Scripts/python.exe -m bandit -ii -q -r src/asl/` |
 | `static-analysis` / Vendored semgrep scan | `semgrep` | `semgrep --config ci/semgrep/asl.yml --error src/asl/` |
 | `static-analysis` / Gitleaks detect | `gitleaks` | `gitleaks detect --config .gitleaks.toml --no-banner -v` |
-| `dependency-audit` / Pip-audit the pinned runtime lock | `pip-audit-runtime` | `pip-audit --no-deps -r requirements/requirements.txt --ignore-vuln PYSEC-2026-4320` |
+| `dependency-audit` / Pip-audit the pinned runtime lock | `pip-audit-runtime` | `pip-audit --no-deps -r requirements/requirements.txt` |
 | `dependency-audit` / Pip-audit the pinned dev lock | `pip-audit-dev` | `pip-audit --no-deps -r requirements/requirements-dev.txt` |
-| `dependency-audit` / Pip-audit the pinned optional lock | `pip-audit-optional` | `pip-audit --no-deps -r requirements/requirements-optional.txt --ignore-vuln PYSEC-2026-4320` |
+| `dependency-audit` / Pip-audit the pinned optional lock | `pip-audit-optional` | `pip-audit --no-deps -r requirements/requirements-optional.txt` |
 | `test-windows` / Run Tests | `pytest-windows` | `<.venv>/Scripts/python.exe -m pytest tests/ -q -p no:cacheprovider` |
 | `test-windows` / Check skip policy | `skip-policy-windows` | `<.venv>/Scripts/python.exe scripts/check_skip_policy.py` |
 | `offline-supply-chain` / Locks must reproduce offline | `locks` | `<.venv>/Scripts/python.exe scripts/check_locks.py` |
@@ -159,14 +159,20 @@ Run one with `--only <id>`, or all of them with no arguments.
 | `iac-validation` / Terraform validate | `terraform-validate` | `terraform init -backend=false -no-color -input=false` then `terraform validate -no-color` |
 | `iac-validation` / IaC hardening check (no network) | `iac-manifests` | `<.venv>/Scripts/python.exe -m pytest tests/test_iac_manifests.py -q -p no:cacheprovider` |
 | `iac-validation` / Checkov scan | `checkov` | `checkov -d eval-containment --framework terraform,kubernetes --config-file .checkov.yaml` |
+| `trivy-fs` / Trivy fs misconfig scan | `trivy-misconfig` | `trivy fs --scanners misconfig --severity HIGH,CRITICAL --exit-code 1 --no-progress deploy/ eval-containment/ policies/ Dockerfile` |
+| `chart-validation` / Helm lint the chart | `helm-lint` | `helm lint deploy/charts/asl-gateway --values deploy/charts/asl-gateway/ci/test-values.yaml` |
+| `chart-validation` / Render the chart with a durable state claim | `helm-render-pvc` | `helm template asl deploy/charts/asl-gateway --namespace asl --values .../ci/test-values.yaml --output-dir /tmp/render-pvc` |
+| `chart-validation` / Render the chart with scratch state and a mounted token | `helm-render-scratch` | `helm template alt deploy/charts/asl-gateway --namespace asl --values .../ci/test-values.yaml --values .../ci/scratch-values.yaml --output-dir /tmp/render-scratch` |
+| `chart-validation` / kubeconform the rendered manifests | `kubeconform` | three `kubeconform -strict -summary -ignore-missing-schemas` lines: both renders, then `eval-containment/k8s/` |
 
-The remaining 24 workflow steps have no local equivalent because they *are* the
+The remaining 31 workflow steps have no local equivalent because they *are* the
 runner. They are listed explicitly in `local_gate.INFRA_STEPS` with a reason, and
 the parity test requires that list to stay exact:
 
-- `actions/checkout@v4` (all seven jobs) — locally the repository is already here.
-- `actions/setup-python@v5` (all seven jobs) — locally `.venv` (Windows) and
-  `.venv-linux` (WSL, built by `scripts/wsl_setup.ps1`) provide the interpreter.
+- `actions/checkout@v4` (all nine jobs) — locally the repository is already here.
+- `actions/setup-python@v5` (the seven jobs that install Python) — locally
+  `.venv` (Windows) and `.venv-linux` (WSL, built by `scripts/wsl_setup.ps1`)
+  provide the interpreter. `trivy-fs` and `chart-validation` run no Python.
 - `test-linux` / Install system dependencies (Linux sandbox),
   `test-linux-per-file` / Install system dependencies (Linux sandbox) —
   `bubblewrap`, installed by `scripts/wsl_setup.ps1`.
@@ -180,6 +186,13 @@ the parity test requires that list to stay exact:
   deps — `terraform` is resolved per check; `pyyaml` comes from `.venv`.
 - `offline-supply-chain` / Upload RAM gate evidence — an artifact upload is not a
   check; locally the report stays in `evidence/`.
+- `test-linux` / Allow unprivileged user namespaces, `test-linux-per-file` / the
+  same — an AppArmor sysctl on the runner so `bwrap --unshare-user` is permitted
+  at all. It changes the machine the tests run on, not what they assert, and
+  locally the WSL kernel is already configured by `scripts/wsl_setup.ps1`.
+- `trivy-fs` / Set up Trivy, `chart-validation` / Set up Helm, `chart-validation`
+  / Install kubeconform — `trivy`, `helm` and `kubeconform` are resolved per
+  check, and on a host without them the checks report BLOCKED.
 
 ### Pip-audit ignores
 
@@ -188,9 +201,23 @@ ignored only with a reason, a review date and the item that retires it; a new
 advisory is not ignored and fails the step. `tests/test_local_gate.py` fails if
 ci.yml ignores an id that is not written here.
 
+**The register is empty.** All three locks audit clean with no flags, so
+`dependency-audit` is green because it is clean, not because it was told to look
+away.
+
 | Advisory | Package | Reason | Fixed in | Review |
 |----------|---------|--------|----------|--------|
-| `PYSEC-2026-4320` (`GHSA-6q48-6c7w-9gw2`) | `certifi==2026.7.22`, in the runtime and optional locks | A CA-bundle update, not a code path ASL calls; the pinned lock is regenerated by hardening item 8.7 (re-lock), which is the only sanctioned network step. Ignoring it keeps the audit a gate instead of a permanently red light. | `2026.10.18` | at the item 8.7 re-lock, and no later than 2026-12-31 |
+| — | — | — | — | — |
+
+Retired here rather than deleted, so the next reader can check that removing a
+suppression was the fix and not a forgetting. Nothing below the heading is an
+active exception, and `tests/test_local_gate.py` reads only the section above it:
+
+#### Retired suppressions
+
+| Advisory | Package | Retired by | What replaced the flag |
+|----------|---------|-----------|------------------------|
+| `PYSEC-2026-4320` (`GHSA-6q48-6c7w-9gw2`) | `certifi==2026.7.22` | hardening item 8.7 | `certifi==2026.10.23` in both locks, with a `certifi>=2026.10.18` floor written into `requirements.in` and `requirements-optional.in` so `scripts/check_locks.py` enforces it. Verified locally: `pip-audit --no-deps` on a one-line pin of `2026.7.22` reports the advisory (exit 1) and the same pin at `2026.10.23` reports none (exit 0). |
 
 ### A check that does not run is never a pass
 
@@ -200,12 +227,18 @@ A check that could not run is printed as `BLOCKED` with the exact remedy
 (`run scripts/wsl_setup.ps1`, or the name of the missing tool) and its log is not
 written, because there is nothing to log. It is never reported as green.
 
-On a stock Windows host with no WSL distribution, no `semgrep`, no `gitleaks`, no
-`pip-audit`, no `terraform` and no `checkov`, fourteen of the twenty-one checks
-are BLOCKED: the six that need the Linux side (`pytest-linux`,
-`skip-policy-linux`, `pytest-per-file-linux`, `wheelhouse`, `tamper-check`,
-`install-offline`) and the eight that need a missing tool (`semgrep`, `gitleaks`,
-`pip-audit-runtime`, `pip-audit-dev`, `pip-audit-optional`, `terraform-fmt`,
-`terraform-validate`, `checkov`). That is the honest state of the gate on that
-host, not a passing gate.
+On a stock Windows host with no WSL distribution and none of `semgrep`,
+`gitleaks`, `pip-audit`, `terraform`, `checkov`, `trivy`, `helm` or `kubeconform`,
+nineteen of the twenty-six checks are BLOCKED: the six that need the Linux side
+(`pytest-linux`, `skip-policy-linux`, `pytest-per-file-linux`, `wheelhouse`,
+`tamper-check`, `install-offline`) and the thirteen that need a missing tool
+(`semgrep`, `gitleaks`, `pip-audit-runtime`, `pip-audit-dev`,
+`pip-audit-optional`, `terraform-fmt`, `terraform-validate`, `checkov`,
+`trivy-misconfig`, `helm-lint`, `helm-render-pvc`, `helm-render-scratch`,
+`kubeconform`). That is the honest state of the gate on that host, not a passing
+gate -- and it is why the chart, the network policy and the Dockerfile in this
+repository carry structural assertions of their own
+(`tests/test_container_security.py`, `tests/test_deployment_hardening.py`,
+`tests/test_iac_manifests.py`, `tests/test_deployment_group8.py`) rather than
+relying on a tool this machine cannot run.
 

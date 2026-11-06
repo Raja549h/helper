@@ -9,6 +9,7 @@ Linux wheelhouse build try to fetch a Windows-only wheel, and the offline
 install job failed on ``ubuntu-latest``.
 """
 
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -70,6 +71,31 @@ def test_a_platform_specific_package_carries_a_marker():
             "a Linux wheelhouse tries to fetch a wheel it cannot install"
         )
         assert "win32" in marker
+
+
+def test_the_ca_bundle_is_pinned_past_the_withdrawn_root():
+    """PYSEC-2026-4320 withdrew a root that certifi 2026.7.22 still shipped.
+
+    The advisory was suppressed in CI for a while. A suppression is a debt, so
+    the repayment is pinned here three ways: a floor in each ``.in`` (which
+    ``check_locks`` enforces against the lock), a version at or above the fix
+    in each lock, and the hashes that make the pin installable verifiably.
+    """
+    floor = (2026, 10, 18)
+    for stem in ("requirements", "requirements-optional"):
+        source = (REQUIREMENTS / f"{stem}.in").read_text(encoding="utf-8")
+        assert re.search(r"^certifi>=2026\.10\.18$", source, re.M), (
+            f"{stem}.in does not name the certifi floor, so the pin is only "
+            f"as safe as whatever httpx happened to resolve"
+        )
+        pins = check_locks.parse_lock(
+            (REQUIREMENTS / f"{stem}.txt").read_text(encoding="utf-8")
+        )
+        assert "certifi" in pins, f"{stem}.txt does not pin certifi"
+        version, _marker, hashes = pins["certifi"]
+        got = tuple(int(part) for part in version.split("."))
+        assert got >= floor, f"{stem}.txt: certifi {version} predates the fix in 2026.10.18"
+        assert hashes, f"{stem}.txt: certifi {version} is pinned without a hash"
 
 
 def test_the_checker_detects_a_missing_pin():

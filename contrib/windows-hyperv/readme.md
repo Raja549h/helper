@@ -1,6 +1,8 @@
 # Windows Hyper-V Reference Architecture
 
-This architecture relies on the scripts provided in `deploy/windows/` to establish a strict boundary on a single Windows host.
+This architecture relies on the scripts in this directory's `scripts/` to establish a strict boundary on a single Windows host.
+
+The dead-man supervisor has one implementation and one entry point: `python -m asl.safety.hyperv_kill` (source at `src/asl/safety/hyperv_kill.py`). `scripts/04-supervisor-task.ps1` registers it as a SYSTEM scheduled task; there is no contrib copy of the module to keep in sync.
 
 ## Architecture Guidelines
 1. **Network**: Use an Internal Virtual Switch without NAT. The Windows host must enforce `New-NetFirewallRule` default-deny on the switch's subnet.

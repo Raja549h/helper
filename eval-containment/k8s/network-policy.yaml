@@ -18,3 +18,19 @@ spec:
     - protocol: TCP
       port: 8000
   # Note: 169.254.169.254/32 (cloud metadata) is implicitly blocked by default deny.
+  #
+  # There is deliberately no DNS rule in this file, and that is the difference
+  # between this policy and the one in deploy/charts/asl-gateway. The guest
+  # reaches the control plane by literal address, so it never resolves a name;
+  # the VPC around it is created with enable_dns_support = false (see
+  # ../terraform/main.tf), so there is no resolver to reach even inside the
+  # cluster; and a rule that allowed UDP 53 out of this namespace would be a
+  # working exfiltration channel -- encode the answer in a query name and read
+  # it back in the reply -- opened in the one direction this blueprint exists to
+  # close. Where the cluster resolver is genuinely needed, add it the way the
+  # gateway chart does it: to the kube-dns pods in kube-system, by label, never
+  # to port 53 at large.
+  #
+  # Ingress needs no peer set here for the same reason: nothing calls into the
+  # guest. `ingress: []` is the answer, and it is a stricter form of "restrict
+  # ingress to named pods" than any selector this blueprint could name.

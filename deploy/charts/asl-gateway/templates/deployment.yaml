@@ -1,3 +1,6 @@
+{{- if not .Values.image.digest }}
+{{- fail "image.digest is required: set image.repository and image.digest to the registry digest of the image you built (helm --set image.digest=sha256:<64 hex>). This chart refuses to name an image by tag alone, because a tag is a pointer somebody else can move after these bytes were reviewed." }}
+{{- end }}
 {{- if .Values.probes.enabled }}
 apiVersion: v1
 kind: Service
@@ -25,6 +28,13 @@ metadata:
     app: asl-gateway
     release: {{ .Release.Name }}
 spec:
+  # One replica, on purpose. The gateway's state -- audit chain, approval queue,
+  # kill switch -- is a SQLite database on the volume below, and SQLite orders
+  # its writers with a lock held on that one filesystem. Two pods pointing at
+  # the same PVC is a torn audit chain waiting to happen, and the second pod
+  # would be deciding "is the kill switch pulled" from a different view anyway.
+  # Running more than one replica means a server-backed store first, not a
+  # bigger number here.
   replicas: {{ .Values.replicaCount }}
   selector:
     matchLabels:
@@ -49,7 +59,7 @@ spec:
           type: {{ .Values.securityContext.seccompProfile.type }}
       containers:
         - name: gateway
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          image: "{{ .Values.image.repository }}@{{ .Values.image.digest }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
             - containerPort: {{ .Values.network.gatewayPort }}
@@ -63,6 +73,26 @@ spec:
           env:
             - name: ASL_STATE_DIR
               value: {{ .Values.state.mountPath | quote }}
+            # The container's ENTRYPOINT binds 0.0.0.0 and passes
+            # --allow-external, so the application has to be told the same thing
+            # or the edge answers 403 to the kubelet that is probing it. A pod
+            # whose every request is refused is not a secure deployment, it is
+            # an unreachable one. This governs reachability, never
+            # authorisation: the dashboard still demands the operator token and
+            # /mcp/call still demands a capability token.
+            - name: ASL_ALLOW_EXTERNAL
+              value: {{ .Values.network.allowExternal | quote }}
+            {{- if .Values.network.allowedHosts }}
+            # Names this gateway answers to when a peer reaches it by DNS name
+            # rather than by address. Anything outside this list is refused even
+            # with allowExternal on, because a name an attacker controls can be
+            # re-pointed at this pod, and the Host header of the request that
+            # arrives then equals the attacker page's Origin -- which cancels the
+            # CSRF comparison at the edge. IP literals need no entry here: they
+            # are the one Host value DNS cannot move.
+            - name: ASL_ALLOWED_HOSTS
+              value: {{ .Values.network.allowedHosts | join "," | quote }}
+            {{- end }}
             {{- if .Values.sandbox.imageDigest }}
             # Tool execution is pinned to the bytes this digest names. A tag can
             # be re-pointed upstream after the deployment was reviewed, so the
@@ -73,8 +103,12 @@ spec:
             {{- end }}
             - name: ASL_HOST
               value: "0.0.0.0"
+            # An environment value is a string, so it is quoted exactly once.
+            # This line used to wrap an already-quoted value in a second pair of
+            # quotes, which renders value: ""8000"" -- not valid YAML, so the
+            # Deployment never parsed, let alone started.
             - name: ASL_PORT
-              value: "{{ .Values.network.gatewayPort | quote }}"
+              value: {{ .Values.network.gatewayPort | quote }}
             - name: ASL_LOG_LEVEL
               value: "INFO"
             # The strict gate on the served tool result. The library default is
@@ -114,16 +148,42 @@ spec:
               mountPath: /tmp
             - name: state
               mountPath: {{ .Values.state.mountPath }}
+            # The root filesystem is read-only, and two code paths still resolve
+            # a data directory against the working directory when no state
+            # directory is configured (get_managers in the dashboard,
+            # _get_kill_switch in the CLI). /app is the image's WORKDIR, so
+            # without a writable mount here the first of those to run dies on a
+            # read-only error instead of falling back.
+            - name: app-data
+              mountPath: /app/data
+            {{- if .Values.serviceAccount.automount }}
             - name: token-vol
               mountPath: /var/run/secrets/kubernetes.io/serviceaccount
               readOnly: true
+            {{- end }}
       volumes:
         - name: tmp
           emptyDir: {}
+        - name: app-data
+          emptyDir: {}
         - name: state
+          {{- if .Values.state.existingVolumeClaim }}
           persistentVolumeClaim:
             claimName: {{ .Values.state.existingVolumeClaim }}
             readOnly: false
+          {{- else }}
+          # No claim named: the audit chain then lives only as long as the pod,
+          # and a rescheduled pod loses it. The chart renders this so a
+          # developer can start one locally; a deployment that intends to keep
+          # evidence sets state.existingVolumeClaim.
+          emptyDir: {}
+          {{- end }}
+        {{- if .Values.serviceAccount.automount }}
+        # The projected token volume is rendered only when the pod is told to
+        # mount a token. With automountServiceAccountToken: false the volume used
+        # to sit there unread: a secret-shaped surface in the pod spec that
+        # nothing in ASL opens, and the first thing worth reading to whoever gets
+        # a shell inside the pod.
         - name: token-vol
           projected:
             sources:
@@ -131,3 +191,4 @@ spec:
                 path: token
                 expirationSeconds: 3600
                 audience: api
+        {{- end }}

@@ -160,6 +160,7 @@ def test_wipe(tmp_path, monkeypatch):
 
 def test_static_html_csp():
     import os
+    import re
     import tempfile
     from pathlib import Path
 
@@ -168,14 +169,43 @@ def test_static_html_csp():
     gen = ReportGenerator()
     fd, out = tempfile.mkstemp(suffix=".html")
     os.close(fd)
-    try:
-        gen.generate(out)
-        html = Path(out).read_text(encoding="utf-8")
-        assert "Content-Security-Policy" in html
-        assert "default-src 'self'" in html
-        # No external links for scripts, css, images
-        import re
 
+    def render() -> str:
+        gen.generate(out)
+        return Path(out).read_text(encoding="utf-8")
+
+    try:
+        html = render()
+        assert "Content-Security-Policy" in html
+        # Item 8.8 replaced the assertion "default-src 'self'", which was true of
+        # `default-src 'self' 'unsafe-inline'` -- a policy that permits any inline
+        # script inside a document assembled from agent-controlled tool names,
+        # reasons and argument JSON. The policy is now checked for what it allows.
+        csp = re.search(r'Content-Security-Policy" content="([^"]+)"', html)
+        assert csp, "the report has no parseable CSP meta tag"
+        policy = csp.group(1)
+        assert "'unsafe-inline'" not in policy, policy
+        assert re.search(r"\bdefault-src 'none'", policy), policy
+        nonce = re.search(r"style-src 'nonce-([^']+)'", policy)
+        assert nonce, f"no nonce in {policy!r}"
+        assert f'<style nonce="{nonce.group(1)}">' in html, (
+            "the stylesheet is not the element the nonce authorises"
+        )
+        assert "<script" not in html.lower(), "a script in a report needs its own authorisation"
+
+        # The policy and the element must name the same value, and nothing else
+        # in the document may claim one.
+        assert html.count(nonce.group(1)) == 2, (
+            "the nonce should appear once in the policy and once on the stylesheet"
+        )
+
+        # A nonce that never changes is an attacker constant, not a per-document
+        # authorisation.
+        second = render()
+        other = re.search(r"style-src 'nonce-([^']+)'", second).group(1)
+        assert other != nonce.group(1), "the report reused its style nonce"
+
+        # No external links for scripts, css, images
         external_urls = re.findall(r'src=["\']http[s]?://', html)
         href_urls = re.findall(r'href=["\']http[s]?://', html)
         assert len(external_urls) == 0

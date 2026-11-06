@@ -23,7 +23,7 @@ To be defined in `src/asl/adapters/base.py`:
 
 ## OPTIONAL (Moved to `contrib/`)
 These modules are marked deprecated in core and moved to `contrib/` for customers who wish to manually deploy them:
-- `src/asl/safety/hyperv_kill.py` -> `contrib/windows-hyperv/` (Hyper-V specific hard kill).
+- `src/asl/safety/hyperv_kill.py`: stays in core; `contrib/windows-hyperv/` holds only the host setup scripts, and the SYSTEM task runs `-m asl.safety.hyperv_kill`. A second copy of this module is how the contrib shim drifted from the kill logic it re-exported.
 - `src/asl/safety/host_decoy.py` -> `contrib/windows-hyperv/` (Local host TCP decoy).
 - `src/asl/evalkit/` -> `contrib/evalkit/` (The standalone evaluation containment kit).
 - Windows NTFS ADS and UNC path logic -> `contrib/windows-hardening/` (Abstracted from `src/asl/policy/sanitize.py`).

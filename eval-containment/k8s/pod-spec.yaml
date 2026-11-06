@@ -6,9 +6,33 @@ metadata:
 spec:
   runtimeClassName: gvisor # Enforce gVisor or kata isolation
   automountServiceAccountToken: false # Do not mount Kubernetes API tokens
+  # Pod level, so it still holds for the next container someone adds to this
+  # spec: an init container running as root, or with no seccomp profile, is a
+  # root container with no seccomp profile no matter what the guest says.
+  # gVisor stays the boundary this blueprint demonstrates; RuntimeDefault is
+  # stacked under it so that a node which silently loses the runsc handler
+  # cannot end up running this guest unconfined as a side effect.
+  securityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
   containers:
   - name: agent-guest
-    image: asl-eval-guest:v1 # Digest pinning applied by admission controller
+    # Pinned by content digest, in the form the gateway's own config loader
+    # demands of a sandbox image (`<image>@sha256:<64 hex>`).
+    #
+    # THE DIGEST BELOW IS ZERO, AND THAT IS THE POINT: no image has that digest,
+    # so `kubectl apply` of this file as written fails at pull time with
+    # `manifest unknown` rather than starting a container built from somebody's
+    # `:v1` tag. A blueprint cannot know the bytes of an image this repository
+    # does not build, so it names the shape and refuses to name a moving tag --
+    # a tag is a pointer the publisher can move under a review that already
+    # happened. Replace the 64 zeros with the digest of the guest you built:
+    #
+    #   docker buildx imagetools inspect <registry>/asl-eval-guest:v1
+    #
+    # tests/test_iac_manifests.py fails if this line ever loses its digest.
+    image: asl-eval-guest@sha256:0000000000000000000000000000000000000000000000000000000000000000
     securityContext:
       runAsNonRoot: true
       runAsUser: 1000
@@ -35,5 +59,14 @@ spec:
     emptyDir:
       medium: Memory
   - name: offline-deps
-    hostPath: # Or persistent volume claim
-      path: /var/lib/asl/offline-deps
+    # A read-only volume, staged by whoever prepares the node, and the only way
+    # the guest gets its packages: it has no network. This used to be a hostPath
+    # -- which is not a volume the cluster manages but a directory on whatever
+    # node the pod happens to land on, readable by anything else scheduled
+    # there, and a container-escape primitive in its own right (a hostPath of
+    # /, or of /var/run/docker.sock, is a common mistake). A PVC with
+    # accessModes ReadWriteOnce and this claim mounted readOnly gives the same
+    # offline package set with none of that: the guest cannot write to it, and
+    # nothing outside the claim's namespace can see the bytes.
+    persistentVolumeClaim:
+      claimName: asl-offline-deps

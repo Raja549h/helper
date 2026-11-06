@@ -13,7 +13,7 @@ spec:
   - Ingress
   - Egress
 ---
-# ── Gateway: allow inbound HTTP on the gateway port only ──
+# ── Gateway: who may reach it, and where it may go ──
 {{- if .Values.network.strictEgressPolicy }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -30,12 +30,48 @@ spec:
   - Ingress
   - Egress
   ingress:
-  - ports:
+  # An ingress item that names only a port is a wildcard: every pod in every
+  # namespace may open a connection to it. This port serves the status paths
+  # without a credential, so the peer set is named here -- pods, inside
+  # namespaces named by the label the API server stamps on every namespace
+  # automatically (kubernetes.io/metadata.name).
+  #
+  # What is NOT here: an ingress rule for the kubelet's own probe traffic. Most
+  # CNIs exempt the node-to-pod probe path from NetworkPolicy because it does
+  # not traverse the pod network; where yours does not, /healthz and /readyz
+  # need a rule of their own and the chart cannot write one for a node address
+  # it does not know. See docs/invariants.md; this is a cluster-specific check.
+  - from:
+    - podSelector:
+        matchLabels:
+          {{- toYaml .Values.network.allowedClientPodLabels | nindent 10 }}
+    {{- range .Values.network.allowedClientNamespaces }}
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: {{ . }}
+      podSelector:
+        matchLabels:
+          {{- $.Values.network.allowedClientPodLabels | toYaml | nindent 10 }}
+    {{- end }}
+    ports:
     - protocol: TCP
-      port: {{ .Values.network.gatewayPort }}
+      port: {{ $.Values.network.gatewayPort }}
   egress:
-  # DNS is required for upstream resolution performed by the mediated gateway.
-  - ports:
+  # DNS, and only to the cluster's own resolver. A `ports` entry with no `to:`
+  # -- which is all this rule used to be -- lets the pod ask any nameserver on
+  # earth. That is an outbound channel to an address no policy names and no
+  # log reads, and it is the classic way around a deny-all egress rule: query
+  # the answer to a question in a label, and the answer comes back to you.
+  # Both selectors inside one item are an intersection: these pods, in that
+  # namespace.
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns
+    ports:
     - protocol: UDP
       port: 53
     - protocol: TCP
@@ -46,7 +82,15 @@ spec:
   - to:
     - namespaceSelector:
         matchLabels:
-          name: istio-system
+          # `name: istio-system` matched nothing: nothing stamps a `name` label
+          # on a namespace, and a namespaceSelector that selects no namespace
+          # makes this rule select no destination -- which in an egress policy
+          # reads as "the mesh is unreachable", not as "deny". The label the API
+          # server does maintain is kubernetes.io/metadata.name.
+          kubernetes.io/metadata.name: {{ .Values.network.egressGatewayNamespace }}
+      podSelector:
+        matchLabels:
+          {{- toYaml .Values.network.egressGatewayPodLabels | nindent 10 }}
     ports:
     - protocol: TCP
       port: 443
@@ -67,7 +111,17 @@ spec:
   policyTypes:
   - Egress
   egress:
-  - ports:
+  # Still the cluster resolver only. Relaxing the *destination* of DNS is not
+  # part of what "non-strict" means: any-nameserver egress is a data path out of
+  # the pod that no policy governs.
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns
+    ports:
     - protocol: UDP
       port: 53
     - protocol: TCP

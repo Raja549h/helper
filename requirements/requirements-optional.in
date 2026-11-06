@@ -3,3 +3,7 @@
 -c requirements.txt
 cryptography>=41.0
 docker>=6.0
+# Same floor as requirements.in: certifi is transitive through both docker and
+# the constraint file, so without a floor here this lock could pin the
+# PYSEC-2026-4320 version while the runtime lock pinned the fixed one.
+certifi>=2026.10.18

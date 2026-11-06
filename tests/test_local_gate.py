@@ -22,6 +22,7 @@ import re
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -146,6 +147,26 @@ def test_every_check_has_something_to_run():
         assert check.argv or check.wsl, f"{check.id} has neither an argv nor a wsl command"
 
 
+def test_post_argv_entries_are_commands_not_command_strings():
+    """A flattened post_argv iterates as strings and the loop runs characters.
+
+    That is half a step reporting a verdict, which is the failure mode this
+    whole file exists to prevent, so the dataclass refuses to construct it.
+    """
+    with pytest.raises(TypeError, match="must be an argv tuple"):
+        GATE.Check(
+            id="bad",
+            job="test-linux",
+            step="Run Tests",
+            ci="pytest tests/ -q -p no:cacheprovider",
+            argv=("{python}", "-m", "pytest"),
+            post_argv=("{python}", "post-step"),
+        )
+    for check in GATE.CHECKS:
+        for extra in check.post_argv:
+            assert isinstance(extra, tuple) and len(extra) >= 2
+
+
 # -- the local command matches the CI line -----------------------------------
 
 
@@ -215,10 +236,15 @@ def test_the_per_file_job_runs_where_the_linux_only_tests_execute():
 
 
 def test_every_ignored_advisory_is_recorded_with_a_reason():
-    """A pip-audit ignore is a suppression, so it has to appear in the register."""
+    """A pip-audit ignore is a suppression, so it has to appear in the register.
+
+    Only the active register counts. An id that was ignored once and is now
+    sitting in the retired list would otherwise document its own return.
+    """
     ignored = set(re.findall(r"--ignore-vuln\s+(\S+)", _workflow_text()))
     register = (GATE.ROOT / "docs" / "ci-exceptions.md").read_text(encoding="utf-8")
-    undocumented = sorted(v for v in ignored if v not in register)
+    active = register.split("#### Retired")[0]
+    undocumented = sorted(v for v in ignored if v not in active)
     assert not undocumented, f"advisories ignored in ci.yml with no recorded reason: {undocumented}"
 
 
