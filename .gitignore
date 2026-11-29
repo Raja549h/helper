@@ -113,6 +113,10 @@ credentials.json
 # of the safety layer and must never be committed.
 attacker_sim.py
 
+# Commercial material kept out of version control: pricing, pilot/contract terms.
+# These documents are internal and must never be committed or published.
+.commercial-private/
+
 # Ephemeral key material a smoke run dropped in the working tree (.key_tc,
 # .smoke_*_key*). Ignored so it cannot be committed by a later `git add -A`;
 # the files themselves are left in place.
