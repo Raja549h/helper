@@ -118,7 +118,7 @@ ASL provides robust isolation but has known boundaries:
     signature in the document and a bounded reference in `X-ASL-Attestation`; a transport that
     accepts headers only can carry the reference but not the proof.
 32. **The audit chain's per-entry integrity is still HMAC (P13).** A checkpoint *can* carry a
-    detached asymmetric signature (`asl.crypto.pqc_audit`), but the L3 gate does not emit one yet,
+    detached asymmetric signature (`asl.crypto.pqc_audit`), but the evidence gate does not emit one yet,
     so the anchor it ships is HMAC-only. Per-entry ML-DSA signatures would add 4,627 bytes and
     milliseconds to every append; they are deliberately not used, so per-entry authorship is not
     non-repudiable — only a signed anchor is.
