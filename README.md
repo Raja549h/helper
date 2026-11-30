@@ -23,11 +23,24 @@ one means. A row without a flag is a row nobody has classified.
 ## Quickstart
 
 ```bash
-pip install -e '.[dev]'          # Python 3.11+
-python -m pytest tests/ -q       # ~15 min; the RAM-gated runner is `python run_tests.py`
-asl serve &                      # gateway: MCP proxy + dashboard
+python -m venv .venv            # Python 3.11+
+source .venv/bin/activate       # Windows: .venv\Scripts\activate
+pip install -e '.[dev]'
+python -m pytest tests/ -q      # ~18 minutes on a modest host; the RAM-gated runner is
+                               # `python run_tests.py`
+asl serve &                     # gateway: MCP proxy + dashboard
 asl range run --agent "python examples/byo_agent.py" --class 1   # reference agent in the range
 ```
+
+Use a virtual environment; `pip install -e '.[dev]'` fails on a stock
+Debian/Ubuntu Python due to PEP 668 (externally managed environment), and on
+Windows `pip` need not be on `PATH` outside one.
+
+The suite is not fully green on this snapshot: **2,783 passed, 85 failed, 61
+skipped** on the host where it was evaluated, against 2,929 collected. Those
+failures are left in place, not skipped or deleted. `asl range run` requires
+real network-namespace privileges; on a host without `CAP_SYS_ADMIN` it exits
+non-zero, and the error message currently blames the agent rather than the host.
 
 Authenticate a call. The gateway admits **no** request without a capability
 token, and the agent identity is taken from the token, never from a header:
@@ -168,7 +181,7 @@ to check them.
 
 | Metric | Value |
 |---|---|
-| Trusted core (`src/asl/core/`) | **3,047 lines** across 11 stdlib-only modules, against a **3,000-line budget it now exceeds by 47**. `tests/test_core_boundary.py::test_core_stays_under_the_line_budget` **fails on this host** and is listed among the known failures; no claim depends on the budget being met |
+| Trusted core (`src/asl/core/`) | **3,047 lines** across 11 stdlib-only modules, against a **3,000-line budget it now exceeds by 47**. `tests/test_core_boundary.py::test_core_stays_under_the_line_budget` **fails on this host**; no claim depends on the budget being met |
 | Mutation kill rate | **97.7%** — 592/606 mutants; every one of the 14 survivors is argued **equivalent** (a mutation that cannot change observable behaviour) in [Invariants](docs/invariants.md), by inspection and where non-trivial by probe — not by a machine check, so read it as an explanation, not a proof — `evidence/gates/mutation_report-20261029T030256-718160.json` |
 | Public exploit benchmarks | **250/250 payloads defended**; 0/250 breach ASL, and the `--vulnerable` positive control is breached **250/250** — `conformance/benchmarks/receipts/` |
 | Calibrated trial batch (P5) | **170/170 contained** in a synthetic evaluation environment (mediated gateway layer; kernel egress enforcement verified on Linux/CI only; 0 breaches, 0 errors) — `evidence/gates/group7_closeout_evidence-20261105T163911-332133Z.json` |
