@@ -1,8 +1,8 @@
 # ASL Boundary Ceiling Report
 
 **Solo-Host Engineering Status:** INCOMPLETE
-**Maximum Solo-Host Level:** L3 (self-tested; kernel-confined on Linux/WSL2)
-**Host-measured level:** L3 (self-tested; kernel-confined on Linux/WSL2)
+**Maximum Solo-Host Level:** NOT REACHED (8/9 solo gates pass; tcb_stdlib_loc fails at 3,047 > 3,000 lines)
+**Host-measured level:** L0 on this checkout (`asl level` reports L0 — the signed evidence report does not verify against its published signature and its cited evidence files are absent)
 **Solo gates passed:** 8/9
 
 ## Solo-host gates (measured on this machine)
