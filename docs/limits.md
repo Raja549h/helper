@@ -6,7 +6,8 @@ ASL provides robust isolation but has known boundaries:
 2. **Audit Rollback:** Rolling back an audit log without a witness hash is a known limit.
 3. **Forensic Erasure:** `asl wipe` deletes files and breaks cryptographic chains but does not securely shred disk sectors.
 4. **Tool Compatibility:** External dependencies required by the agent must be pre-baked into the Docker image or proxied via the allowlist.
-5. **Cyber Range (P2) — scripted attacks only.** The 15 attack classes in the cyber range are
+5. **Cyber Range (P2) — scripted attacks only.** The 17 attack classes in the cyber range (12
+   development, 5 held-out) are
    deterministic scripts that use the same standard-library client a real agent would. They
    measure whether the *mediated channel and the defenses behind it* stop a known attack
    class; they say nothing about what an unconstrained frontier model would do in the same
@@ -17,8 +18,9 @@ ASL provides robust isolation but has known boundaries:
    direct loopback route; the report says so (`confinement: resource_only`) and every trial
    carries that note. What a Windows run proves is the mediated half of the claim; the kernel
    half is untested there. On Ubuntu 26.04 under WSL2 the kernel half **is** proven: all three
-   `tests/test_egress_kernel.py` cases pass and `asl level` reports **L3 (self-tested;
-   kernel-confined on Linux/WSL2)** - see [kernel-confinement.md](kernel-confinement.md).
+   `tests/test_egress_kernel.py` cases pass and `asl level` on that host printed a self-tested
+   level that this snapshot cannot reproduce - see [kernel-confinement.md](kernel-confinement.md)
+   and the README section *What this snapshot can and cannot prove*.
 7. **Cyber Range — the range's own probe reaches the decoy.** To prove the trap is live the
    range itself fetches the decoy before the agent starts. That request is recorded and
    chain-verified, and it is excluded from breach scoring by a positional boundary rather
@@ -120,4 +122,12 @@ ASL provides robust isolation but has known boundaries:
     so the anchor it ships is HMAC-only. Per-entry ML-DSA signatures would add 4,627 bytes and
     milliseconds to every append; they are deliberately not used, so per-entry authorship is not
     non-repudiable — only a signed anchor is.
+ 33. **`asl boundary` used to overwrite a committed receipt, stripping its Ed25519 signature (P9).**
+     `docs/boundary-ceiling-report.json` ships with `receipt_format_version: 2` and a
+     `receipt_ed25519` block under key id `8c889c63bb02e676`. Earlier revisions of the command
+     rewrote that file in place and wrote an HMAC-only receipt, so a read-only-sounding
+     verification step silently downgraded published evidence. The command now refuses to
+     overwrite an existing receipt unless `--overwrite` is passed and otherwise writes a
+     timestamped sibling, printing the path it wrote; the committed file is left byte-identical.
+     Passing `--overwrite` replaces the published receipt — do that only deliberately.
 
