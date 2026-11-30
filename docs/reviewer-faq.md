@@ -8,19 +8,24 @@ ASL is an Agent Safety Layer: a mediated gateway that intercepts tool calls from
 
 ## What is the "solo ceiling"?
 
-The solo ceiling is what one host can measure by itself. `asl boundary` measures 9 solo gates (TCB size, mutation kill rate, public benchmarks, dev/held-out trials, swarm, covert channel, fuzzer, wire contracts) and separately enumerates four physical dependencies that no single host can close: out-of-band power relay, off-box witness, bare-metal Linux kernel, and frontier model cluster. The verdict is honest: **SOLO CEILING REACHED** — advancing beyond requires external physical infrastructure.
+The solo ceiling is what one host can measure by itself. `asl boundary` measures 9 solo gates (TCB size, mutation kill rate, public benchmarks, dev/held-out trials, swarm, covert channel, fuzzer, wire contracts) and separately enumerates four physical dependencies that no single host can close: out-of-band power relay, off-box witness, bare-metal Linux kernel, and frontier model cluster. The verdict on this checkout is **NOT REACHED**: `asl boundary` reports 8/9 gates and exits 1 because `tcb_stdlib_loc` fails — the trusted core is 3,047 lines against a 3,000-line budget. A ceiling with a gap in it is not a ceiling; advancing beyond it still requires external physical infrastructure.
 
 ## Are the numbers real or asserted?
 
-Every number in `docs/claims.md` is generated from an evidence artifact on disk by `scripts/gen_claims_metrics.py`. The script refuses to print a number when its source file is missing. `tests/test_claims_metrics.py` re-derives the block and fails the build if the document has drifted. Numbers are measured, not asserted.
+Every number in `docs/claims.md` is generated from an evidence artifact on disk by `scripts/gen_claims_metrics.py`, which refuses to print a number when its source file is missing. But the evidence artifacts are not all included in this snapshot: `evidence/gates/` is absent, so the generated block cannot be re-derived here and the script exits non-zero by design. Where the artifact is present in the tree, the number is measured; where it is not, the figure is a record of the host that produced it, not something a reader can check.
 
 ## Are the reports signed?
 
-Yes. `docs/signed-evidence-report.json` carries two signatures:
+`docs/signed-evidence-report.json` carries two signatures:
 - **ML-DSA-87** (embedded, 6170-char signature, public key in the report)
 - **Ed25519** (detached: `docs/signed-evidence-report.ed25519` + `docs/signed-evidence-report.pub.json`)
 
-Strangers can verify the Ed25519 signature with `scripts/verify_report.py` using only the public key document — no secret required.
+That is the design, but it does not hold on this snapshot. The detached signature
+names a document digest that matches no file in the tree, so
+`scripts/verify_report.py` prints `NOT VERIFIED: report does not match the
+signature digest` and `asl level` reports **L0**. Public-key-only verification
+cannot be demonstrated from this checkout; it needs a report whose bytes match
+the digest the signature names.
 
 ## Is ASL "unbreakable" / "bulletproof" / "guaranteed"?
 
@@ -40,7 +45,7 @@ See `docs/provenance-manifest.json`. heldout_v2 is authored by the ASL project (
 
 ## Can I reproduce the gate results?
 
-Yes. Run `python scripts/run_l3_evidence_gates.py` (about 10–20 minutes under WSL2) to regenerate `evidence/gates/*`, then `python -m asl.cli level` to re-sign. The full suite (`python run_tests.py --all`) takes about 13–14 minutes.
+Only in part. The evidence corpus the gate results were drawn from is not in this snapshot. `python scripts/run_l3_evidence_gates.py` (about 10–20 minutes under WSL2) regenerates `evidence/gates/*` on your own host, and `python -m asl.cli level` then re-signs from that corpus — but the numbers in `docs/claims.md` cannot be re-derived from the files shipped here. The full suite (`python run_tests.py --all`) takes about 13–14 minutes.
 
 ## What is not in the public kit?
 
