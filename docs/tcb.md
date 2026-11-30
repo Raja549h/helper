@@ -62,8 +62,8 @@ token authorises an action, and takes the *primitive* as an injected scheme.
 
 The audit chain's entry hashes and the checkpoint HMAC use the same primitive and the same key
 material, kept outside the repository. A detached ML-DSA-87 signature over a checkpoint
-(`asl.crypto.pqc_audit`) makes that anchor non-repudiable when one is produced; the L3 gate report
-does not emit one yet, so its shipped anchor is HMAC-only. The per-entry chain stays HMAC because
+(`asl.crypto.pqc_audit`) makes that anchor non-repudiable when one is produced; the evidence gate's
+report does not emit one yet, so its shipped anchor is HMAC-only. The per-entry chain stays HMAC because
 4,627 bytes per entry would add gigabytes to a 700-agent chain, while the per-entry property that
 matters is integrity. Signature domains are separated (token, attestation, checkpoint), so a
 signature over one artifact cannot be replayed as another.

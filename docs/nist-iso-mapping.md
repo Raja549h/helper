@@ -9,7 +9,7 @@ This mapping shows how the Agent Safety Layer (ASL) controls align with major AI
 | NIST RMF Category | ASL Controls | Status |
 |---|---|---|
 | **Map** (Identify) | - Asset inventory (scope.md)<br>- Risk identification (risk/providers.py)<br>- Threat modeling (docs/threat-model.md)<br>- 4-Domain architecture confinement | ✅ Implemented |
-| **Measure** (Track) | - Held-out isolation tests (tests/test_heldout_isolation.py)<br>- Constant-time enforcement (tests/test_constant_time.py)<br>- L3 gate metrics<br>- Mutation/ablation test results | ✅ Implemented |
+| **Measure** (Track) | - Held-out isolation tests (tests/test_heldout_isolation.py)<br>- Constant-time enforcement (tests/test_constant_time.py)<br>- Evidence-gate metrics<br>- Mutation/ablation test results | ✅ Implemented |
 | **Manage** (Govern) | - Approval queue with human oversight (approval/queue.py)<br>- Rate limiting (alerts.py DEFAULT_RATE_LIMIT=10/hr)<br>- Embargo flags on disclosures<br>- Signed evidence reports<br>- Audit chain with checkpoint HMAC | ✅ Implemented |
 
 ### ISO/IEC 42001 (AI Management System) Mapping
@@ -19,7 +19,7 @@ This mapping shows how the Agent Safety Layer (ASL) controls align with major AI
 | **4.1 AI Policy** | - docs/claims.md (forbidden/allowed terminology)<br>- Scope inventory (docs/scope.md)<br>- Non-repudiation via ML-DSA-87 signatures | ✅ Implemented |
 | **5.1 AI System Roles** | - Owner/third-party distinction (alerts.py routing)<br>- Triage queue with dedupe (approval/models.py)<br>- Asset ownership lookup | ✅ Implemented |
 | **6.1 AI Risk Assessment** | - Gateway risk rules (risk/rules.py)<br>- Providers with severity scoring<br>- Triage dedupe and severity lookup | ✅ Implemented |
-| **8.1 AI System Monitoring** | - Held-out set testing (evidence/gates/heldout_*)<br>- L3 gate continuous fuzzing<br>- Mutation-driven regression loops | ✅ Implemented |
+| **8.1 AI System Monitoring** | - Held-out set testing (evidence/gates/heldout_*)<br>- Evidence-gate continuous fuzzing<br>- Mutation-driven regression loops | ✅ Implemented |
 | **9.1 AI System Transparency** | - Signed evidence reports<br>- Non-weaponized summaries<br>- Need-to-know recipients | ✅ Implemented |
 
 ### Control Cross-Reference

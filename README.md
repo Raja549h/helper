@@ -177,11 +177,18 @@ to check them.
 | 700-agent swarm | **0** breaches, **0** false alarms across `S01`–`S06` — 700 **simulated** agents in one process, not 700 real ones — [Tests](tests/test_swarm_p4.py) |
 | Covert channels | **0 bits/s** across 5 probed channels on the output boundary, measured live by `asl boundary` — `docs/boundary-ceiling-report.md` |
 | Solo-host ceiling | **8/9** gates pass on this checkout and `asl boundary` **exits 1**: `tcb_stdlib_loc` fails at 3,047 > 3,000 lines. 4 physical blockers named — `docs/boundary-ceiling-report.json` (`status: INCOMPLETE`, `failed_gates: ["tcb_stdlib_loc"]`), re-issued from this tree |
-| **Earned level** | **L3 (self-tested; kernel-confined on Linux/WSL2)** ([validation](docs/kernel-confinement.md)); **L4: requires independent verification** — no single host can grant it |
 
 The nine solo gates (eight passing here) and the four physical dependencies are
 listed with their measurements in
 [docs/boundary-ceiling-report.md](docs/boundary-ceiling-report.md).
+
+## What this snapshot can and cannot prove
+
+The containment-level claim (L3) is not reproducible from this snapshot. The signed
+evidence report does not verify against its published signature, its cited evidence
+files are not included in this repository, and `asl level` reports L0 on a fresh
+checkout. What does reproduce here is the protocol conformance suite, the mediated
+gateway and the cyber range. Judge this repository on those.
 
 ## Cyber Range
 

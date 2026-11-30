@@ -57,8 +57,12 @@ wsl -d Ubuntu -- bash -c "cd /mnt/c/asl && python3 -m venv .venv-linux && .venv-
 wsl -d Ubuntu -- bash -c "cd /mnt/c/asl && .venv-linux/bin/python -m asl.cli level"
 ```
 
-The verifier prints `3 passed`; the level command prints the earned level, the
-confinement line and the kernel check:
+The verifier prints `3 passed`; the level command prints the level it measured on
+that host, the confinement line and the kernel check. This is a transcript from
+that host, not a claim about this snapshot: the signed report does not verify
+against its published signature, its cited evidence files are absent, and
+`asl level` reports L0 on a fresh checkout — see the README section *What this
+snapshot can and cannot prove*.
 
 ```
 ASL containment level: L3 (self-tested; kernel-confined on Linux/WSL2)
@@ -98,8 +102,9 @@ so the skip reason (if one ever appears) names a real host limitation.
 ## The report now on disk
 
 `docs/signed-evidence-report.json` (and `.md`) is the report regenerated on
-this host: level **L3 (self-tested; kernel-confined on Linux/WSL2)**,
-`platform: win32`, signed HMAC-SHA256. **L4: requires independent verification**
+this host: `platform: win32`, signed HMAC-SHA256. The level label it carries
+records what that host measured; it does not verify against its published
+signature and is not something this snapshot can prove. **L4: requires independent verification**
 — no single host can grant it. The kernel-qualified level label is recorded
 here — from the WSL2 run above — and not in any Windows-signed report. The
 earlier Windows-host report is kept as `docs/signed-evidence-report-windows.json`
