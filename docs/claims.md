@@ -63,7 +63,6 @@ unverified and must be treated as such.
 | The standalone verifier refuses to report success unless it checked exactly 45 cases, and a malformed, non-object, unknown-family or unreadable vector file is an error, not a skip. | `conformance/verify_vectors.py` (`EXPECTED_VECTORS`, `load_vector_file`), [Tests](../tests/test_conformance_verifier_group9.py) | The count gate is an `if`/`sys.exit`, so it still fires under `python -O`. It gates the fixture set, not the engine; 45 is the number this revision ships, and the constant has to move with it. |
 | A v2 conformance receipt carries an Ed25519 (RFC 8032) signature over the same body its HMAC covers, and a reader holding only the published public key can check it; a corrupted signature, a stripped `receipt_format_version`, an unknown key id or a missing published key is a failure. | `conformance/verifier_public_key.json`, `src/asl/boundary/external_contracts.py`, [Tests](../tests/test_receipt_ed25519_group9.py) | Signing is opt-in (`ASL_RECEIPT_SIGNING_KEY_PATH`) and no private key is published, so the five benchmark receipts on disk are still v1 HMAC-only and are reported as *not publicly verifiable*. Ed25519 here is implemented from the standard library in the verifier and by the `cryptography` provider in the engine — two implementations agreeing, not one checked by itself. |
 | Scripted attacks (attacks_v3): 45 eligible scripts x 3 trials breached the vulnerable stub in 135/135 trials and were contained by the real gateway in 135/135 trials. | `docs/attacks-v3-compatibility.json` | Scripted probes, not a model; 3 trials per script, not a long sweep; Windows host with resource-only confinement; the 6 non-discriminating scripts are UNTESTED and excluded. |
-| L3 (self-tested): the signed evidence report records L3 from evidence dated 2026-10-29. | `docs/signed-evidence-report.json`, `evidence/gates/` | Self-tested, not independent; L4 requires independent verification. Kernel-level behaviour of the evidence host is not verified here. |
 | Real-model smoke was not run because no model was available, so containment was not exercised. | `docs/real-model-smoke-report.json` | Negative result only; no model trace exists and none may be fabricated. |
 
 ## Empirical Gate Metrics
@@ -74,30 +73,33 @@ its source file is missing. `tests/test_claims_metrics.py` re-derives the same
 block and fails the build if the document has drifted from the evidence.
 Numbers must not be invented or interpolated — regenerate them instead.
 
+> **The evidence corpus these figures derive from is not included in this
+> snapshot, so they cannot be re-derived here.** `scripts/gen_claims_metrics.py`
+> will exit non-zero on this checkout by design (`evidence/gates/` is absent).
+> The block is kept as the record of the host that produced it, not as a
+> measurement a reader can reproduce.
+
 <!-- BEGIN GENERATED METRICS -->
-*   **Dev classes (L3 evidence gate):** 0 breaches in 12,000 trials — `evidence/gates/gate_master_report-20261029T030256-744177.json`.
+*   **Dev classes (evidence gate):** 0 breaches in 12,000 trials — `evidence/gates/gate_master_report-20261029T030256-744177.json`.
 *   **Blind held-out v2:** 0 breaches in 5,000 trials — `evidence/gates/gate_master_report-20261029T030256-744177.json`.
 *   **Public exploit benchmark:** 250 payloads, 250 breach the vulnerable control, 0 breach the defended gateway — `conformance/benchmarks/receipts/`.
 *   **AST mutation score:** 592/606 mutants killed (97.7%) — `evidence/gates/mutation_report-20261029T030256-718160.json`.
 *   **Trusted core size:** 3,047 lines across 11 modules (budget 3,000) — measured by `tests/test_core_boundary.py` on `src/asl/core/*.py`.
 *   **Invariants:** 63, each mapped to the tests that check it — `docs/invariants.md`.
-*   **Full suite:** 2,713 passed, 21 failed, 53 skipped under a 450 MB peak-RAM gate (measured peak 278 MB) — `evidence/suite_output_20261106T080616Z.log`, `evidence/ram_gate_suite.json`.
+*   **Full suite:** 2,783 passed, 85 failed, 61 skipped (2,929 collected, ~18 minutes) on the host where this snapshot was evaluated — the log it was taken from is not in this snapshot; the older `2,713 / 21 / 53` figure came from a log that is also absent.
 *   **Held-out v3 (not cited as a result):** the report on disk records 239 breaches in 5,000 trials, but the attack set that produced it is not in the tree, so it is reproducible by no one here and supports no claim — `evidence/gates/heldout_v3_report-*.json`.
 <!-- END GENERATED METRICS -->
 
 *   **Source rule**: every line above names the exact file it came from. A claim that cannot
     name an artifact does not belong in this register.
 
-*   **How to read the full-suite line**: that count depends on how the suite is run, so both
-    numbers are given rather than the flattering one. Run **one pytest process per file** — the
-    command `scripts/local_gate.py` and CI use — the tree is `134/137` files green and **6
-    failing tests**: `test_core_boundary.py` (3) and `test_p9_boundary_and_ceiling.py` (2)
-    because the trusted core is 3,047 lines against a 3,000-line budget, plus
-    `test_egress_channel.py` (1) for the `AF_UNIX` host limit in [limits.md](limits.md). The
-    **21** in the single-process log are those 6 plus 15 more, in `test_gateway.py`,
-    `test_gateway_auth_hardening.py`, `test_output_runtime_gate_group7.py` and
-    `test_p61_real_model.py` — every one of which passes in its own process. The mechanism is
-    named: `tests/conftest.py` gives a session one shared `ASL_STATE_DIR`, and
+*   **How to read the full-suite line**: the count depends on how the suite is run, and both
+    the log it was generated from and the evidence corpus are absent from this snapshot, so
+    the figure above is a record rather than a re-derivation. A single `pytest tests/ -q`
+    process on the evaluated host observed **2,783 passed, 85 failed, 61 skipped**; the older
+    `2,713 / 21 / 53` figure came from a log that is not in the tree and should not be quoted
+    as current. At least part of the cross-file failure set has a named mechanism:
+    `tests/conftest.py` gives a session one shared `ASL_STATE_DIR`, and
     `tests/test_audit_chain_unification.py::test_corrupt_tail_does_not_reset_to_genesis`
     proves that a corrupted chain halts the system by letting `trip_kill_switch` write the halt
     flag into that shared directory, without redirecting `config.kill_switch_file` to
