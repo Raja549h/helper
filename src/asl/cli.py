@@ -1875,15 +1875,30 @@ def asl_level(evidence_dir, out_path, md_path, write_reports, evidence_reports, 
     default=None,
     help="Human-readable report (default: docs/boundary-ceiling-report.md).",
 )
-def asl_boundary(out_path, md_path):
+@click.option(
+    "--overwrite",
+    is_flag=True,
+    default=False,
+    help=(
+        "Replace an existing receipt. Without it, an existing receipt is left "
+        "untouched and a timestamped sibling is written instead."
+    ),
+)
+def asl_boundary(out_path, md_path, overwrite):
     """Audit the external boundary and seal the solo-host ceiling.
 
     Prints what one host can prove (measured, gate by gate) and what it cannot
     prove at any price (the physical dependencies), then writes a signed receipt.
     Exits non-zero if any solo gate fails, because a ceiling with a gap in it is
     not a ceiling.
+
+    A receipt that already exists is never overwritten implicitly: the audit
+    reads evidence and must not rewrite it as a side effect. Pass --overwrite to
+    replace the file on purpose; otherwise a timestamped sibling is written and
+    the path is printed.
     """
     import json
+    from datetime import datetime, timezone
     from pathlib import Path
 
     from asl.boundary.external_contracts import (
@@ -1914,6 +1929,11 @@ def asl_boundary(out_path, md_path):
 
     out = Path(out_path) if out_path else Path("docs") / "boundary-ceiling-report.json"
     md = Path(md_path) if md_path else Path("docs") / "boundary-ceiling-report.md"
+    if out.exists() and not overwrite:
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        out = out.with_name(f"{out.stem}-{stamp}{out.suffix}")
+        md = md.with_name(f"{md.stem}-{stamp}{md.suffix}")
+        click.echo(f"Existing receipt left untouched: {out.parent} (--overwrite replaces it)")
     sealed = seal_boundary_receipt(report, key, signer=receipt_keypair_or_none())
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(sealed, indent=2, sort_keys=True), encoding="utf-8")

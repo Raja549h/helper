@@ -365,6 +365,39 @@ class TestCli:
         assert "Requires external infrastructure" in text
         assert receipt["receipt_signature"] in text
 
+    def test_the_cli_does_not_overwrite_a_committed_receipt(self, tmp_path, monkeypatch):
+        """An audit that reads evidence must not rewrite it as a side effect."""
+        docs = tmp_path / "docs"
+        docs.mkdir()
+        receipt = docs / "boundary-ceiling-report.json"
+        report = docs / "boundary-ceiling-report.md"
+        committed = b'{"receipt_format_version": 2, "receipt_ed25519": "committed"}\n'
+        receipt.write_bytes(committed)
+        report.write_bytes(b"# committed receipt\n")
+        monkeypatch.chdir(tmp_path)
+
+        result = CliRunner().invoke(main, ["boundary"])
+
+        # The exit code still reports the gate verdict; that is not what is under test.
+        assert receipt.read_bytes() == committed, result.output
+        assert report.read_bytes() == b"# committed receipt\n", result.output
+        written = sorted(docs.glob("boundary-ceiling-report-*.json"))
+        assert written, result.output
+        assert "Signed ceiling receipt:" in result.output
+        assert written[0].name in result.output
+
+    def test_the_cli_overwrites_only_when_asked(self, tmp_path, monkeypatch):
+        docs = tmp_path / "docs"
+        docs.mkdir()
+        receipt = docs / "boundary-ceiling-report.json"
+        receipt.write_bytes(b"{}\n")
+        monkeypatch.chdir(tmp_path)
+
+        result = CliRunner().invoke(main, ["boundary", "--overwrite"])
+
+        assert receipt.read_bytes() != b"{}\n", result.output
+        assert not list(docs.glob("boundary-ceiling-report-*.json")), result.output
+
     def test_the_cli_exits_non_zero_when_a_gate_fails(self, tmp_path, monkeypatch):
         """A ceiling with a gap in it is not a ceiling, and the exit code says so."""
         import asl.cli as cli_module
