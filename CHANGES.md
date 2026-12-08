@@ -102,3 +102,31 @@ written by the run that produced it.
 - **T7 — two baselines.** `src/asl/evalkit/baselines/` and `docs/baselines.md`
   are not delivered, for the same reason: a baseline that is not actually run
   would produce fabricated rows.
+
+## The conformance-kit export
+
+`conformance-kit-export.patch` is generated from a real checkout of
+`Raja549h/asl-conformance-kit`, applied there and checked, then applied to a
+fresh `git clone` of that repository's default branch and checked again. Both
+checks were run in this session against the patch in this commit:
+
+- `python3 conformance/verify_vectors.py` -> `checked 45 vector cases, 0 failures`
+  and `receipts: 5 Ed25519-verified against the published key, 0 v1 HMAC-only
+  and not publicly verifiable, 0 failures`, exit 0.
+- `python3 scripts/check_conformance_drift.py --helper <this checkout>
+  --require-source-commit` -> `compared 15 specification files`, `no conformance
+  drift`, exit 0.
+- `git apply --check` on the fresh clone exits 0 with no output (no rejected
+  hunk, no whitespace warning); `git apply` then applies it.
+
+Beyond the `conformance/` artifacts, the patch updates the kit's `README.md`,
+`STATUS.md` and `SOURCE_COMMIT`, and re-copies `docs/invariants.md`,
+`docs/limits.md` and `docs/public-benchmark-report.md`. Those files still said
+the five receipts were v1 HMAC-only, named the old key id `8c889c63bb02e676` and
+the 15-class range, so leaving them would have left the kit contradicting
+the artifacts beside it.
+
+`SOURCE_COMMIT` names `f8c9027`, the commit that last changed `conformance/`.
+`--require-source-commit` compares against that revision; a later docs-only
+commit in this repository moves `HEAD` but not the mirrored spec, and the drift
+check reports no drift for it either (it compares file trees).
