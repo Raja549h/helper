@@ -6,7 +6,9 @@ phases is currently untested except where explicitly noted.
 
 The trusted core under test is `src/asl/core/` (`canonical.py`, `tokens.py`, `audit.py`,
 `killstate.py`, `kill.py`, plus the smaller policy modules). Line count at the time of
-writing: **2,927** (budget 3,000).
+writing: **3,071** across 11 modules (`wc -l src/asl/core/*.py`) against a 3,000-line budget it
+exceeds, so `tests/test_core_boundary.py::test_core_stays_under_the_line_budget` fails on this
+host and no invariant below depends on the budget being met.
 
 I1–I6 are the P1a core invariants. I7–I14 are added by P1b (mediated egress and its per-hop
 destination checks, caged helper services, the four kill paths, and fail-closed behaviour).

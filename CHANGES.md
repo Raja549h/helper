@@ -16,6 +16,7 @@ written by the run that produced it.
 | Calibrated range contained | 170/170 (2026-11-05 run, no surviving per-trial artifact) | **170/170**, positive control **170/170 breached** | same |
 | False-positive rate on the benign workload | not previously measured | **0/210 = 0.00 %** | `evidence/false-positive/20261208T022423Z/report.json` |
 | Gate rows with a published input | 0 of 9 | **9 of 9** | `evidence/gates/<gate>/input.json` |
+| Trusted-core line count in `docs/invariants.md` and `docs/tcb.md` | 2,927 lines (stale prose, contradicted by the gate) | **3,071 lines**, the measured figure | `evidence/gates/tcb_stdlib_loc/output.txt` (`wc -l src/asl/core/*.py` → 3071 total) |
 
 ## What changed and why
 

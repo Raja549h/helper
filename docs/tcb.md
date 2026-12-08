@@ -70,9 +70,11 @@ signature over one artifact cannot be replayed as another.
 
 ### Size
 
-`src/asl/core/*.py` is **2,927 lines**, inside the 3,000-line budget enforced by
-`tests/test_core_boundary.py::test_core_stays_under_the_line_budget` (the same figure the
-boundary inspector measures and `docs/boundary-ceiling-report.json` carries). Invariant-by-invariant test
+`src/asl/core/*.py` is **3,071 lines** across 11 modules, over the 3,000-line budget enforced by
+`tests/test_core_boundary.py::test_core_stays_under_the_line_budget`, so that test fails on this
+checkout; the boundary inspector measures the same 3,071 and the gate fails on it. The signed
+`docs/boundary-ceiling-report.json` still carries 3,047 lines from before the directory-fsync change
+(see [docs/boundary-ceiling-report.md](boundary-ceiling-report.md)). Invariant-by-invariant test
 mapping is in [docs/invariants.md](invariants.md).
 
 ### What the core does not do
