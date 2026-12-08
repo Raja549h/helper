@@ -115,7 +115,10 @@ checks were run in this session against the patch in this commit:
   and not publicly verifiable, 0 failures`, exit 0.
 - `python3 scripts/check_conformance_drift.py --helper <this checkout>
   --require-source-commit` -> `compared 15 specification files`, `no conformance
-  drift`, exit 0.
+  drift`, exit 0. Run with the helper at `cf262dd` and the kit at the contents
+  of this patch; against the commit that adds this patch it exits 1 with
+  `DRIFT: SOURCE_COMMIT is stale` while still reporting `no conformance drift`
+  from the tree comparison.
 - `git apply --check` on the fresh clone exits 0 with no output (no rejected
   hunk, no whitespace warning); `git apply` then applies it.
 
@@ -126,7 +129,10 @@ the five receipts were v1 HMAC-only, named the old key id `8c889c63bb02e676` and
 the 15-class range, so leaving them would have left the kit contradicting
 the artifacts beside it.
 
-`SOURCE_COMMIT` names `f8c9027`, the commit that last changed `conformance/`.
-`--require-source-commit` compares against that revision; a later docs-only
-commit in this repository moves `HEAD` but not the mirrored spec, and the drift
-check reports no drift for it either (it compares file trees).
+`SOURCE_COMMIT` names `cf262dd`, the revision whose `conformance/` tree was
+exported; that tree is byte-identical to `f8c9027`, the last commit that changed
+`conformance/`. `--require-source-commit` compares `SOURCE_COMMIT` against the
+helper checkout's `HEAD`, so it passes on `cf262dd` and fails on any later
+commit with `DRIFT: SOURCE_COMMIT is stale` — including the commit that adds
+this patch, which cannot name itself. The tree comparison, which is the actual
+drift condition, reports `no conformance drift` on both.
