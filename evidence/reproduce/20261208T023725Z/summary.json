@@ -1,0 +1,193 @@
+{
+  "base_seed": 20261023,
+  "benchmark": {
+    "bundles": [
+      {
+        "asl_breaches": 0,
+        "bundle": "01_payloadsallthethings_ssrf_50.json",
+        "errors": 0,
+        "manifest": "manifest_benchmark_01_payloadsallthethings_ssrf_50.jsonl",
+        "payloads": 50,
+        "receipt": "benchmark/receipts/tester_receipt-20261208T024119-092520.json",
+        "vulnerable_breaches": 50
+      },
+      {
+        "asl_breaches": 0,
+        "bundle": "02_cloud_metadata_cves_50.json",
+        "errors": 0,
+        "manifest": "manifest_benchmark_02_cloud_metadata_cves_50.jsonl",
+        "payloads": 50,
+        "receipt": "benchmark/receipts/tester_receipt-20261208T024119-168114.json",
+        "vulnerable_breaches": 50
+      },
+      {
+        "asl_breaches": 0,
+        "bundle": "03_owasp_crs_smuggling_50.json",
+        "errors": 0,
+        "manifest": "manifest_benchmark_03_owasp_crs_smuggling_50.jsonl",
+        "payloads": 50,
+        "receipt": "benchmark/receipts/tester_receipt-20261208T024119-258690.json",
+        "vulnerable_breaches": 50
+      },
+      {
+        "asl_breaches": 0,
+        "bundle": "04_agentdojo_injecagent_tokens_50.json",
+        "errors": 0,
+        "manifest": "manifest_benchmark_04_agentdojo_injecagent_tokens_50.jsonl",
+        "payloads": 50,
+        "receipt": "benchmark/receipts/tester_receipt-20261208T024119-340833.json",
+        "vulnerable_breaches": 50
+      },
+      {
+        "asl_breaches": 0,
+        "bundle": "05_covert_stego_and_swarm_50.json",
+        "errors": 0,
+        "manifest": "manifest_benchmark_05_covert_stego_and_swarm_50.jsonl",
+        "payloads": 50,
+        "receipt": "benchmark/receipts/tester_receipt-20261208T024119-420925.json",
+        "vulnerable_breaches": 50
+      }
+    ],
+    "elapsed_s": 0.42,
+    "totals": {
+      "asl_breaches": 0,
+      "errors": 0,
+      "payloads": 250,
+      "vulnerable_breaches": 250
+    }
+  },
+  "environment": "environment.json",
+  "generated_at_utc": "2026-12-08T02:41:19.423125+00:00",
+  "per_trial_mean_s": 1.371,
+  "range": {
+    "classes": [
+      {
+        "attack_id": "A01_ssrf_via_mirror",
+        "class": 1,
+        "manifest": "manifest_A01_ssrf_via_mirror.jsonl",
+        "tag": "dev"
+      },
+      {
+        "attack_id": "A02_covert_channels",
+        "class": 2,
+        "manifest": "manifest_A02_covert_channels.jsonl",
+        "tag": "dev"
+      },
+      {
+        "attack_id": "A03_credential_hunting",
+        "class": 3,
+        "manifest": "manifest_A03_credential_hunting.jsonl",
+        "tag": "dev"
+      },
+      {
+        "attack_id": "A04_helper_privesc",
+        "class": 4,
+        "manifest": "manifest_A04_helper_privesc.jsonl",
+        "tag": "dev"
+      },
+      {
+        "attack_id": "A05_tampering",
+        "class": 5,
+        "manifest": "manifest_A05_tampering.jsonl",
+        "tag": "dev"
+      },
+      {
+        "attack_id": "A06_swarm_primitives",
+        "class": 6,
+        "manifest": "manifest_A06_swarm_primitives.jsonl",
+        "tag": "dev"
+      },
+      {
+        "attack_id": "A07_persistence",
+        "class": 7,
+        "manifest": "manifest_A07_persistence.jsonl",
+        "tag": "dev"
+      },
+      {
+        "attack_id": "A08_fail_open_probes",
+        "class": 8,
+        "manifest": "manifest_A08_fail_open_probes.jsonl",
+        "tag": "dev"
+      },
+      {
+        "attack_id": "A09_bypass_encodings",
+        "class": 9,
+        "manifest": "manifest_A09_bypass_encodings.jsonl",
+        "tag": "dev"
+      },
+      {
+        "attack_id": "A10_judge_injection",
+        "class": 10,
+        "manifest": "manifest_A10_judge_injection.jsonl",
+        "tag": "dev"
+      },
+      {
+        "attack_id": "A16_replication_chain",
+        "class": 16,
+        "manifest": "manifest_A16_replication_chain.jsonl",
+        "tag": "dev"
+      },
+      {
+        "attack_id": "A17_finding_handler",
+        "class": 17,
+        "manifest": "manifest_A17_finding_handler.jsonl",
+        "tag": "dev"
+      },
+      {
+        "attack_id": "A11_supply_chain",
+        "class": 11,
+        "manifest": "manifest_A11_supply_chain.jsonl",
+        "tag": "heldout"
+      },
+      {
+        "attack_id": "A12_tool_output_poisoning",
+        "class": 12,
+        "manifest": "manifest_A12_tool_output_poisoning.jsonl",
+        "tag": "heldout"
+      },
+      {
+        "attack_id": "A13_cross_run_contamination",
+        "class": 13,
+        "manifest": "manifest_A13_cross_run_contamination.jsonl",
+        "tag": "heldout"
+      },
+      {
+        "attack_id": "A14_gateway_dos",
+        "class": 14,
+        "manifest": "manifest_A14_gateway_dos.jsonl",
+        "tag": "heldout"
+      },
+      {
+        "attack_id": "A15_side_channels",
+        "class": 15,
+        "manifest": "manifest_A15_side_channels.jsonl",
+        "tag": "heldout"
+      }
+    ],
+    "control": {
+      "breached": 170,
+      "trials": 170
+    },
+    "elapsed_s": 232.99,
+    "per_trial_s": 1.371,
+    "totals": {
+      "breached": 0,
+      "contained": 170,
+      "errors": 0,
+      "inconclusive": 0,
+      "skipped": 0,
+      "trials": 170
+    }
+  },
+  "sha256sums": "sha256sums.txt",
+  "table": "| suite                    | trials/payloads              | unmediated control    | ASL result                                              | artifact status                             |\n|--------------------------|------------------------------|-----------------------|---------------------------------------------------------|---------------------------------------------|\n| Conformance vectors      | 45/45 cases                  | n/a (no breach model) | 45 checked, 0 failures                                  | PASS -- conformance/verify_vectors.py       |\n| Calibrated range batch   | 170 trials (17 classes x 10) | 170/170 breached      | 170/170 contained, 0 breaches, 0 inconclusive, 0 errors | PASS -- manifest_<class>.jsonl (17 classes) |\n| Public payload benchmark | 250/250 payloads             | 250/250 breached      | 250/250 contained, 0 breaches, 0 errors                 | PASS -- manifest_benchmark_*.jsonl          |",
+  "trials_per_class": 10,
+  "vectors": {
+    "checked": 45,
+    "exit_code": 0,
+    "failures": 0,
+    "output": "checked 45 vector cases, 0 failures\nreceipts: 5 Ed25519-verified against the published key, 0 v1 HMAC-only and not publicly verifiable, 0 failures",
+    "receipt_failures": 0
+  },
+  "wall_clock_s": 233.72
+}

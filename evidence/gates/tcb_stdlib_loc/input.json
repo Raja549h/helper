@@ -1,0 +1,19 @@
+{
+  "evidence_files": [
+    "evidence/gates/tcb_stdlib_loc/input.json",
+    "evidence/gates/tcb_stdlib_loc/output.txt"
+  ],
+  "exact_input": [
+    "src/asl/core/"
+  ],
+  "gate": "tcb_stdlib_loc",
+  "label": "Trusted core is stdlib-only and under the line budget",
+  "measured_in_report": "3,047 lines across 11 modules; 25 imports, all stdlib",
+  "passed_in_report": false,
+  "producing_commands": [
+    "wc -l src/asl/core/*.py",
+    "python -m asl.cli boundary"
+  ],
+  "reexecuted_this_run": true,
+  "reexecution_exit_code": 0
+}

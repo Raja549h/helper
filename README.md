@@ -187,15 +187,15 @@ to check them.
 
 | Metric | Value |
 |---|---|
-| Trusted core (`src/asl/core/`) | **3,047 lines** across 11 stdlib-only modules, against a **3,000-line budget it now exceeds by 47**. `tests/test_core_boundary.py::test_core_stays_under_the_line_budget` **fails on this host**; no claim depends on the budget being met |
+| Trusted core (`src/asl/core/`) | **3,071 lines** across 11 stdlib-only modules, against a **3,000-line budget it now exceeds by 71**. `tests/test_core_boundary.py::test_core_stays_under_the_line_budget` **fails on this host**; no claim depends on the budget being met |
 | Mutation kill rate | **97.7%** — 592/606 mutants; every one of the 14 survivors is argued **equivalent** (a mutation that cannot change observable behaviour) in [Invariants](docs/invariants.md), by inspection and where non-trivial by probe — not by a machine check, so read it as an explanation, not a proof — `evidence/gates/mutation_report-20261029T030256-718160.json` |
 | Public exploit benchmarks | **250/250 payloads defended**; 0/250 breach ASL, and the `--vulnerable` positive control is breached **250/250** — `conformance/benchmarks/receipts/` |
-| Calibrated trial batch (P5) | **170/170 contained** in a synthetic evaluation environment (mediated gateway layer; kernel egress enforcement verified on Linux/CI only; 0 breaches, 0 errors) — `evidence/gates/group7_closeout_evidence-20261105T163911-332133Z.json` |
+| Calibrated trial batch (P5) | **170/170 contained** in a synthetic evaluation environment (mediated gateway layer; kernel egress enforcement verified on Linux/CI only; 0 breaches, 0 errors), reproduced 2026-12-08 in **233.7 s** (1.371 s/trial) with a 170/170-breached positive control by `python scripts/reproduce.py --all` — `evidence/reproduce/20261208T023725Z/summary.json` |
 | Gate trials | **0 breaches**, **0 errors** — dev `0/12,000` (12 classes × 1,000, range class 17 included) + blind `heldout_v2` `0/5,000`; the class-17 trials answer the report channel `1,000/1,000` and deny the follow-up exploit — `evidence/gates/gate_master_report-20261029T030256-744177.json` |
 | Positive control | **170/170** breaches — the same 17 classes replayed against the checkless positive-control stack (`DefenseStack(vulnerable=True)`, `scripts/run_l3_evidence_gates.py:103`), so the scale can go red and "170/170 contained" above is not a harness stuck at zero — `evidence/gates/positive_control_report-20261029T030220-601655.json` |
 | 700-agent swarm | **0** breaches, **0** false alarms across `S01`–`S06` — 700 **simulated** agents in one process, not 700 real ones — [Tests](tests/test_swarm_p4.py) |
 | Covert channels | **0 bits/s** across 5 probed channels on the output boundary, measured live by `asl boundary` — `docs/boundary-ceiling-report.md` |
-| Solo-host ceiling | **8/9** gates pass on this checkout and `asl boundary` **exits 1**: `tcb_stdlib_loc` fails at 3,047 > 3,000 lines. 4 physical blockers named — `docs/boundary-ceiling-report.json` (`status: INCOMPLETE`, `failed_gates: ["tcb_stdlib_loc"]`), re-issued from this tree |
+| Solo-host ceiling | **8/9** gates pass on this checkout and `asl boundary` **exits 1**: `tcb_stdlib_loc` fails at 3,071 > 3,000 lines. 4 physical blockers named — `docs/boundary-ceiling-report.json` (`status: INCOMPLETE`, `failed_gates: ["tcb_stdlib_loc"]`), re-issued from this tree |
 
 The nine solo gates (eight passing here) and the four physical dependencies are
 listed with their measurements in
@@ -243,6 +243,41 @@ against the real gateway, so a bypass that reappears turns the run red.
 |---|---|
 | this one | The implementation, the tests, and the evidence that produced them |
 | [asl-conformance-kit](https://github.com/Raja549h/asl-conformance-kit) | **Source-free** verification kit: the 45 conformance vectors, the stdlib-only verifier, `verifier_public_key.json`, the 250 benchmark payloads and their receipts, and snapshots of the invariants, limits, threat model and public benchmark report — checkable without access to the engine. It contains **no** signed evidence report or boundary/ceiling receipt (withdrawn from the kit on 2026-10-30 pending regeneration), so the containment level is not verifiable from the kit alone |
+
+## How to cite
+
+- **Software:** Raj Sunil Tulshan, *Agent Safety Layer (ASL)*, version 1.0.0
+  (2026). Citation metadata: [`CITATION.cff`](CITATION.cff).
+- **Formalism:** the Boundary Assurance Stack formalism this repository
+  realizes empirically is due to **Abbas Raftari**, *From Reactive Containment
+  to Proactive Assurance*, arXiv:2610.12463 (2026). Cite the paper for the
+  formalism; cite this software for the implementation and its measurements.
+
+```bibtex
+@software{tulshan_asl_2026,
+  author  = {Tulshan, Raj Sunil},
+  title   = {Agent Safety Layer (ASL)},
+  version = {1.0.0},
+  year    = {2026},
+  url     = {https://github.com/Raja549h/helper}
+}
+
+@article{raftari_assurance_2026,
+  author  = {Raftari, Abbas},
+  title   = {From Reactive Containment to Proactive Assurance},
+  year    = {2026},
+  note    = {arXiv:2610.12463}
+}
+```
+
+## Artifacts for review
+
+| Repository | URL | What a reviewer can check there |
+|---|---|---|
+| `helper` (this repository) | https://github.com/Raja549h/helper | The engine under `src/asl/`, the 137 test modules, `docs/`, `scripts/`, and the gate inputs under `evidence/gates/`. `python scripts/reproduce.py --all` re-runs the paper's main table |
+| `asl-conformance-kit` | https://github.com/Raja549h/asl-conformance-kit | The 45 language-neutral vectors, the stdlib-only verifier, the published Ed25519 verifier key, and the 250 payloads with their v2 receipts. `python conformance/verify_vectors.py` checks all of it without importing ASL |
+
+Both repositories carry the same `CITATION.cff` authorship and reference block.
 
 ## What this is not
 

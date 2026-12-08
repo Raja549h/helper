@@ -1,0 +1,19 @@
+{
+  "evidence_files": [
+    "evidence/gates/continuous_fuzzer/input.json",
+    "evidence/gates/continuous_fuzzer/output.txt"
+  ],
+  "exact_input": [
+    "src/asl/cyberrange/fuzzer.py",
+    "src/asl/cyberrange/regression_loop.py"
+  ],
+  "gate": "continuous_fuzzer",
+  "label": "Continuous adversarial fuzzer and auto-regression corpus loop",
+  "measured_in_report": "4 grammar families (url_parser, header_smuggling, zero_width_bidi, token_widening)",
+  "passed_in_report": true,
+  "producing_commands": [
+    "python -m pytest -q tests/test_p8_fuzzing_and_regression.py"
+  ],
+  "reexecuted_this_run": true,
+  "reexecution_exit_code": 0
+}

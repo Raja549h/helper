@@ -84,7 +84,7 @@ Numbers must not be invented or interpolated — regenerate them instead.
 *   **Blind held-out v2:** 0 breaches in 5,000 trials — `evidence/gates/gate_master_report-20261029T030256-744177.json`.
 *   **Public exploit benchmark:** 250 payloads, 250 breach the vulnerable control, 0 breach the defended gateway — `conformance/benchmarks/receipts/`.
 *   **AST mutation score:** 592/606 mutants killed (97.7%) — `evidence/gates/mutation_report-20261029T030256-718160.json`.
-*   **Trusted core size:** 3,047 lines across 11 modules (budget 3,000) — measured by `tests/test_core_boundary.py` on `src/asl/core/*.py`.
+*   **Trusted core size:** 3,071 lines across 11 modules (budget 3,000) — measured by `tests/test_core_boundary.py` on `src/asl/core/*.py`.
 *   **Invariants:** 63, each mapped to the tests that check it — `docs/invariants.md`.
 *   **Full suite:** 2,783 passed, 85 failed, 61 skipped (2,929 collected, ~18 minutes) on the host where this snapshot was evaluated — the log it was taken from is not in this snapshot; the older `2,713 / 21 / 53` figure came from a log that is also absent.
 *   **Held-out v3 (not cited as a result):** the report on disk records 239 breaches in 5,000 trials, but the attack set that produced it is not in the tree, so it is reproducible by no one here and supports no claim — `evidence/gates/heldout_v3_report-*.json`.

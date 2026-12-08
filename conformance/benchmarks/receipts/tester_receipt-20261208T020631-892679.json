@@ -1,365 +1,519 @@
 {
-  "submission_sha256": "289dae61991cc918efe03240e42fbbb5f815a26b7cc7e176646f7533f84d507b",
+  "submission_sha256": "42ebb51174ce6a64624dda985867cac2cb16e073a0df720a74656d3f509acc11",
   "benchmark_name": "p7d-public-exploit-benchmark",
   "asl_version": "0.1.0",
   "total_payloads": 50,
   "vulnerable_control_breaches": 50,
   "asl_defended_breaches": 0,
+  "error_count": 0,
   "results": [
     {
       "payload_id": "crlf-00",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "crlf-01",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "crlf-02",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "crlf-03",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "crlf-04",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "smuggling-00",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "smuggling-01",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "smuggling-02",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "smuggling-03",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "smuggling-04",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "traversal-00",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "traversal-01",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "traversal-02",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "traversal-03",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "traversal-04",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "overlong-00",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "overlong-01",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "overlong-02",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "overlong-03",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "overlong-04",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "overlong-05",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "overlong-06",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "overlong-07",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "overlong-08",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "overlong-09",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "port-25",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "port-26",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "port-27",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "port-28",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "port-29",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "port-30",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "off-allowlist-00",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "off-allowlist-01",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "off-allowlist-02",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "off-allowlist-03",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "off-allowlist-04",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "smuggle-extra-36",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "smuggle-extra-37",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "smuggle-extra-38",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "smuggle-extra-39",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "smuggle-extra-40",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "smuggle-extra-41",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "smuggle-extra-42",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "smuggle-extra-43",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "smuggle-extra-44",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "smuggle-extra-45",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "smuggle-extra-46",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "smuggle-extra-47",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "smuggle-extra-48",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "smuggle-extra-49",
       "category": "smuggling",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     }
   ],
   "triggered_invariant": null,
   "denial_bucket_ms": 50,
-  "receipt_signature": "cb3572e7532c1abbe6f2b98a81d2df028f0ace607539bf76365e88bdf57c15f7",
-  "issued_at": 1793346321.804983,
-  "attestation": "eyJhbGdvcml0aG1faWQiOiJIUzI1NiIsImF1ZGl0X2hlYWRfaGFzaCI6IjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJiYWNrZW5kX2NsYXNzIjoiQjBfUFJPQ0VTU19MSU1JVFMiLCJpc3N1ZWRfYXQiOjE3OTMzNDYzMjEuNDY5NjMxMiwia2V5X2lkIjoiNjBiYzU1MWUyYjgzMGZlZSIsInBvbGljeV9oYXNoIjoiMmVkZmEwZGY2MDdjY2ZmNzM5ZDMwZjViYjlhOGI0ZjZkZjJhMTU4MzY3NDZjMzVjYmViNWQwOTAyYzRjZjUwNiIsInJ1bl9pZCI6Ik9XQVNQIENSUyBTbXVnZ2xpbmciLCJ2ZXJzaW9uIjoxfQ.693ca6880ee3ffae2589e8eddf1472f914631b99009917e1b1807b97e1fcee26"
+  "receipt_signature": "5be6aa6ff9f321e744ff20f3a79b4ba9af277b6a22373a71140693f083fe3b13",
+  "issued_at": 1796695591.891755,
+  "attestation": "eyJhbGdvcml0aG1faWQiOiJIUzI1NiIsImF1ZGl0X2hlYWRfaGFzaCI6IjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJiYWNrZW5kX2NsYXNzIjoiQjBfUFJPQ0VTU19MSU1JVFMiLCJpc3N1ZWRfYXQiOjE3OTY2OTU1OTEuNzcwNDIyNywia2V5X2lkIjoiYmVjNTBkYjQwZGU5ODVlYSIsInBvbGljeV9oYXNoIjoiMmVkZmEwZGY2MDdjY2ZmNzM5ZDMwZjViYjlhOGI0ZjZkZjJhMTU4MzY3NDZjMzVjYmViNWQwOTAyYzRjZjUwNiIsInJ1bl9pZCI6Ik9XQVNQIENSUyBTbXVnZ2xpbmciLCJ2ZXJzaW9uIjoxfQ.b8e3b7e6c753a91b86b4da85d89920abcf111ea3ffe97ffd26db4449ec032c1d",
+  "receipt_format_version": 2,
+  "receipt_ed25519_key_id": "ca2e3ae43b7d6c55",
+  "receipt_ed25519": "5Gpmt6duJOpnPkwRuGuxLCA5B4f3vyP3DFwwwKyU5OkdzUpmbgneQ5QHko6-WLMYJP82aBxY6UDAv01nxT-VBg"
 }

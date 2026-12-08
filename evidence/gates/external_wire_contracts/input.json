@@ -1,0 +1,19 @@
+{
+  "evidence_files": [
+    "evidence/gates/external_wire_contracts/input.json",
+    "evidence/gates/external_wire_contracts/output.txt"
+  ],
+  "exact_input": [
+    "src/asl/boundary/external_contracts.py",
+    "conformance/vectors/boundary_v1.json"
+  ],
+  "gate": "external_wire_contracts",
+  "label": "Off-box witness and hardware kill wire contracts",
+  "measured_in_report": "witness ack verified, packet round-tripped, replayed kill command rejected",
+  "passed_in_report": true,
+  "producing_commands": [
+    "python -m pytest -q tests/test_p9_boundary_and_ceiling.py -k 'Witness or KillCommand'"
+  ],
+  "reexecuted_this_run": true,
+  "reexecution_exit_code": 0
+}

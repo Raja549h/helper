@@ -1,0 +1,3 @@
+NOT RE-EXECUTED ON THIS HOST
+the 700-agent run is attested by the signed evidence report (win32, ML-DSA-87); tests/test_swarm_p4.py exercises the same governor but is not the 700-agent measurement
+input copied to: signed-evidence-report.json

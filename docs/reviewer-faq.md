@@ -8,7 +8,7 @@ ASL is an Agent Safety Layer: a mediated gateway that intercepts tool calls from
 
 ## What is the "solo ceiling"?
 
-The solo ceiling is what one host can measure by itself. `asl boundary` measures 9 solo gates (TCB size, mutation kill rate, public benchmarks, dev/held-out trials, swarm, covert channel, fuzzer, wire contracts) and separately enumerates four physical dependencies that no single host can close: out-of-band power relay, off-box witness, bare-metal Linux kernel, and frontier model cluster. The verdict on this checkout is **NOT REACHED**: `asl boundary` reports 8/9 gates and exits 1 because `tcb_stdlib_loc` fails — the trusted core is 3,047 lines against a 3,000-line budget. A ceiling with a gap in it is not a ceiling; advancing beyond it still requires external physical infrastructure.
+The solo ceiling is what one host can measure by itself. `asl boundary` measures 9 solo gates (TCB size, mutation kill rate, public benchmarks, dev/held-out trials, swarm, covert channel, fuzzer, wire contracts) and separately enumerates four physical dependencies that no single host can close: out-of-band power relay, off-box witness, bare-metal Linux kernel, and frontier model cluster. The verdict on this checkout is **NOT REACHED**: `asl boundary` reports 8/9 gates and exits 1 because `tcb_stdlib_loc` fails — the trusted core is 3,071 lines against a 3,000-line budget. A ceiling with a gap in it is not a ceiling; advancing beyond it still requires external physical infrastructure.
 
 ## Are the numbers real or asserted?
 

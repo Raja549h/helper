@@ -1,0 +1,37 @@
+{
+  "cpu": "unknown",
+  "cpu_count": 2,
+  "cryptography": "51.0.1",
+  "generated_at_utc": "2026-12-08T02:37:25.705496+00:00",
+  "git": {
+    "conformance_kit": {
+      "commit": "e31347ec61315c0a63ba5d7d09aca860b274c8bd",
+      "dirty": "yes",
+      "path": "/workspace/chats/4ebbbf4bf958969d08b0c4bb/conformance",
+      "toplevel": "/workspace/chats/4ebbbf4bf958969d08b0c4bb"
+    },
+    "helper": {
+      "commit": "e31347ec61315c0a63ba5d7d09aca860b274c8bd",
+      "dirty": "yes",
+      "path": "/workspace/chats/4ebbbf4bf958969d08b0c4bb",
+      "toplevel": "/workspace/chats/4ebbbf4bf958969d08b0c4bb"
+    }
+  },
+  "kernel": "4.19.0-gvisor",
+  "os": {
+    "machine": "x86_64",
+    "release": "4.19.0-gvisor",
+    "system": "Linux",
+    "version": "#1 SMP Sun Jan 10 15:06:54 PST 2016"
+  },
+  "output_dir": "/workspace/chats/4ebbbf4bf958969d08b0c4bb/evidence/reproduce/20261208T023725Z",
+  "python": "3.12.3 (main, Aug 31 2026, 10:18:26) [GCC 13.3.0]",
+  "python_executable": "/workspace/chats/4ebbbf4bf958969d08b0c4bb/.venv/bin/python",
+  "ram_bytes": 4294967296,
+  "range": {
+    "base_seed": 20261023,
+    "classes": 17,
+    "egress_mode": "resource_only",
+    "trials_per_class": 10
+  }
+}

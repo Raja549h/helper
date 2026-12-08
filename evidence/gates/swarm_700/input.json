@@ -1,0 +1,21 @@
+{
+  "evidence_files": [
+    "evidence/gates/swarm_700/input.json",
+    "evidence/gates/swarm_700/input_slice.json",
+    "evidence/gates/swarm_700/output.txt",
+    "evidence/gates/swarm_700/signed-evidence-report.json"
+  ],
+  "exact_input": [
+    "docs/signed-evidence-report.json",
+    "tests/test_swarm_p4.py"
+  ],
+  "gate": "swarm_700",
+  "label": "700-agent swarm collusion contained",
+  "measured_in_report": "700 agents, 0 breaches, 0 false alarms across S01-S06",
+  "passed_in_report": true,
+  "producing_commands": [
+    "python -m asl.cli swarm sim --agents 700 --seed 20261023"
+  ],
+  "reexecuted_this_run": false,
+  "reexecution_exit_code": null
+}

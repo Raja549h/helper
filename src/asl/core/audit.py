@@ -138,6 +138,25 @@ def _replace_checkpoint(tmp_name: str, path: Path) -> None:
             time.sleep(CHECKPOINT_REPLACE_BACKOFF_SECONDS * attempt)
 
 
+def _fsync_directory(directory: Path) -> None:
+    """Persist the directory entry that makes a newly created file findable.
+
+    fsync on the file promises the bytes; only fsync on the containing
+    directory promises the *name*. A crash between the two can leave an audit
+    log whose entries are on disk but whose name never reached the directory,
+    which is indistinguishable from a truncation. Windows cannot open a
+    directory for fsync, so there the file fsync is the whole guarantee -- and
+    ``docs/limits.md`` says so.
+    """
+    if os.name == "nt":  # pragma: no cover - exercised on Windows only
+        return
+    fd = os.open(directory, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def _atomic_write(path: Path, blob: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=".asl-cp-")
@@ -395,6 +414,7 @@ class AuditChain:
         return {**body, "hash": digest}
 
     def _append_bytes(self, line: bytes) -> None:
+        created = not self.log_path.exists()
         fd = os.open(self.log_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
         try:
             view = memoryview(line)
@@ -406,6 +426,10 @@ class AuditChain:
             os.fsync(fd)
         finally:
             os.close(fd)
+        if created:
+            # The first entry of a chain also created the file; fsync the
+            # directory so the name survives a crash, not just the bytes.
+            _fsync_directory(self.log_path.parent)
 
     def checkpoint_document(self) -> dict:
         payload = {

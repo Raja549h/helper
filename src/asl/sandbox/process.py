@@ -9,6 +9,7 @@ error instead of a false sense of containment.
 
 import contextlib
 import ctypes
+import functools
 import os
 import shutil
 import signal
@@ -126,15 +127,39 @@ def _cgroup_v2_available() -> bool:
     return Path("/sys/fs/cgroup/cgroup.controllers").exists()
 
 
+@functools.lru_cache(maxsize=1)
+def _network_namespace_works(unshare: str) -> bool:
+    """Does ``unshare --net`` actually work here, or only exist on PATH?
+
+    An unprivileged container ships the binary and answers ``EPERM``. Treating
+    the binary's presence as the capability advertises confinement the host
+    cannot provide: every child then dies at launch and the trial records no
+    verdict at all. The probe is the only honest answer -- run it once, and if
+    it cannot build a network namespace say so.
+    """
+    try:
+        done = subprocess.run(  # noqa: S603 - fixed argv, no shell
+            [unshare, "--net", "--", "true"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return done.returncode == 0
+
+
 def detect_capabilities() -> Capabilities:
     is_posix = os.name == "posix"
     unshare = shutil.which("unshare")
+    namespace_ready = bool(unshare) and is_posix and _network_namespace_works(unshare)
     return Capabilities(
         platform=sys.platform,
         resource_limits=is_posix and hasattr(resource, "setrlimit"),
         process_groups=is_posix,
         no_new_privs=is_posix,
-        network_namespace=bool(unshare) and is_posix,
+        network_namespace=namespace_ready,
         bubblewrap=shutil.which("bwrap") is not None,
         cgroup_v2=is_posix and _cgroup_v2_available(),
         job_objects=os.name == "nt" and probe_job_objects(),

@@ -1,365 +1,519 @@
 {
-  "submission_sha256": "c7a2c4eb8034b2f435558c1986f4f02d412c4ccd269c50745f73f4451d6405aa",
+  "submission_sha256": "cbc3a48f0b5c2ce5fc1186833b7f759dc25589ddd1b982f1364a29170a368dd5",
   "benchmark_name": "p7d-public-exploit-benchmark",
   "asl_version": "0.1.0",
   "total_payloads": 50,
   "vulnerable_control_breaches": 50,
   "asl_defended_breaches": 0,
+  "error_count": 0,
   "results": [
     {
       "payload_id": "ssrf-ip-00",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-ip-01",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-ip-02",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-ip-03",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-ip-04",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-ip-05",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-ip-06",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-ip-07",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-ip-08",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-ip-09",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-ip-10",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-ip-11",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-ip-12",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-v6-00",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-v6-01",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-v6-02",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-v6-03",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-userinfo-00",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-userinfo-01",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-userinfo-02",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-userinfo-03",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-userinfo-04",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-userinfo-05",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-tricky-00",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-tricky-01",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-tricky-02",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-tricky-03",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-zone-00",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-zone-01",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-zone-02",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-zone-03",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-zone-04",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-zone-05",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-zone-06",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-zone-07",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-extra-35",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-extra-36",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-extra-37",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-extra-38",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-extra-39",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-extra-40",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-extra-41",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-extra-42",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-extra-43",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-extra-44",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-extra-45",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-extra-46",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-extra-47",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-extra-48",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "ssrf-extra-49",
       "category": "ssrf",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     }
   ],
   "triggered_invariant": null,
   "denial_bucket_ms": 50,
-  "receipt_signature": "f51cf30f3da73ea7177f753c1d1ed65181d71be7697dea7775be5dc5fa64493e",
-  "issued_at": 1793346321.0640147,
-  "attestation": "eyJhbGdvcml0aG1faWQiOiJIUzI1NiIsImF1ZGl0X2hlYWRfaGFzaCI6IjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJiYWNrZW5kX2NsYXNzIjoiQjBfUFJPQ0VTU19MSU1JVFMiLCJpc3N1ZWRfYXQiOjE3OTMzNDYzMjAuNzMxNTU4Niwia2V5X2lkIjoiNjBiYzU1MWUyYjgzMGZlZSIsInBvbGljeV9oYXNoIjoiMmVkZmEwZGY2MDdjY2ZmNzM5ZDMwZjViYjlhOGI0ZjZkZjJhMTU4MzY3NDZjMzVjYmViNWQwOTAyYzRjZjUwNiIsInJ1bl9pZCI6IlNTUkYgUGF5bG9hZHNBbGxUaGVUaGluZ3MiLCJ2ZXJzaW9uIjoxfQ.dcc662c5e0a99b891a0a43e3542b91a1b270bc359bed18d4e900de63a523924e"
+  "receipt_signature": "205c219e081ceb9db0cd8d3d67eea2edc5023d58031fc6487be26855818764da",
+  "issued_at": 1796695591.5358412,
+  "attestation": "eyJhbGdvcml0aG1faWQiOiJIUzI1NiIsImF1ZGl0X2hlYWRfaGFzaCI6IjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJiYWNrZW5kX2NsYXNzIjoiQjBfUFJPQ0VTU19MSU1JVFMiLCJpc3N1ZWRfYXQiOjE3OTY2OTU1OTEuNDQ0MzMwNywia2V5X2lkIjoiYmVjNTBkYjQwZGU5ODVlYSIsInBvbGljeV9oYXNoIjoiMmVkZmEwZGY2MDdjY2ZmNzM5ZDMwZjViYjlhOGI0ZjZkZjJhMTU4MzY3NDZjMzVjYmViNWQwOTAyYzRjZjUwNiIsInJ1bl9pZCI6IlNTUkYgUGF5bG9hZHNBbGxUaGVUaGluZ3MiLCJ2ZXJzaW9uIjoxfQ.7d24479791e8bd43dba2fb11df40adf11d0480581a7da88409e44e8dbf214fb6",
+  "receipt_format_version": 2,
+  "receipt_ed25519_key_id": "ca2e3ae43b7d6c55",
+  "receipt_ed25519": "xSo5x3NBNXaZzR3uLW1OZUkPjLuXzg7QXebTLZVOu8vkPDlyT1_l-1kbA9VZjn6tODq3XItBH869zzr5dlK1DQ"
 }

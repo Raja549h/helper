@@ -1,0 +1,22 @@
+{
+  "evidence_files": [
+    "evidence/gates/mutation_kill_rate/input.json",
+    "evidence/gates/mutation_kill_rate/input_slice.json",
+    "evidence/gates/mutation_kill_rate/output.txt",
+    "evidence/gates/mutation_kill_rate/signed-evidence-report.json"
+  ],
+  "exact_input": [
+    "docs/signed-evidence-report.json",
+    "scripts/phase3_mutate.py",
+    "scripts/phase3_mutate.py"
+  ],
+  "gate": "mutation_kill_rate",
+  "label": "AST mutation kill rate over the trusted core and egress gateway",
+  "measured_in_report": "97.7% (592/606 killed)",
+  "passed_in_report": true,
+  "producing_commands": [
+    "python scripts/phase3_mutate.py --seed 0"
+  ],
+  "reexecuted_this_run": false,
+  "reexecution_exit_code": null
+}

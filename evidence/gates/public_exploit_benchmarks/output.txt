@@ -1,0 +1,2 @@
+checked 45 vector cases, 0 failures
+receipts: 5 Ed25519-verified against the published key, 0 v1 HMAC-only and not publicly verifiable, 0 failures

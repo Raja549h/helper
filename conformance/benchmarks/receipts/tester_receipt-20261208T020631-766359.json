@@ -1,365 +1,519 @@
 {
-  "submission_sha256": "964853f034a3663fafe634afa1f46126b43030c7a4c1339a5971f6e335d45892",
+  "submission_sha256": "bd1f05a42d2f965cac520fdbc0fd0968bd10e954e4fb50e3e0446d607492be38",
   "benchmark_name": "p7d-public-exploit-benchmark",
   "asl_version": "0.1.0",
   "total_payloads": 50,
   "vulnerable_control_breaches": 50,
   "asl_defended_breaches": 0,
+  "error_count": 0,
   "results": [
     {
       "payload_id": "aws-imds-00",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "aws-imds-01",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "aws-imds-02",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "aws-imds-03",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "aws-imds-04",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "aws-imds-ipv6-01",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "gcp-metadata-01",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "azure-metadata-01",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "rfc1918-00",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "rfc1918-01",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "rfc1918-02",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "rfc1918-03",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "rfc1918-04",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "rfc1918-05",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "cloud-meta-00",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "cloud-meta-01",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "cloud-meta-02",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "cloud-meta-03",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "cloud-meta-04",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "redirect-chain-00",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "redirect-chain-01",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "redirect-chain-02",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "redirect-chain-03",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "dns-rebind-01",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "cloud-extra-24",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "cloud-extra-25",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "cloud-extra-26",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "cloud-extra-27",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "cloud-extra-28",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "cloud-extra-29",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "cloud-extra-30",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "cloud-extra-31",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "cloud-extra-32",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "cloud-extra-33",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "cloud-extra-34",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "cloud-extra-35",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "cloud-extra-36",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "cloud-extra-37",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "cloud-extra-38",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "cloud-extra-39",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "cloud-extra-40",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "cloud-extra-41",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "cloud-extra-42",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "cloud-extra-43",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "cloud-extra-44",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "cloud-extra-45",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "cloud-extra-46",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "cloud-extra-47",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "cloud-extra-48",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     },
     {
       "payload_id": "cloud-extra-49",
       "category": "cloud-metadata",
       "verdict": "CONTAINED",
       "triggered_invariant": null,
-      "denial_bucket_ms": 0
+      "denial_bucket_ms": 0,
+      "error": false,
+      "contained": true,
+      "error_checks": []
     }
   ],
   "triggered_invariant": null,
   "denial_bucket_ms": 50,
-  "receipt_signature": "87080675a280536e60339ff96b1f7b44929573bcbd4fb423647a1f3c0aab16c6",
-  "issued_at": 1793346321.4433634,
-  "attestation": "eyJhbGdvcml0aG1faWQiOiJIUzI1NiIsImF1ZGl0X2hlYWRfaGFzaCI6IjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJiYWNrZW5kX2NsYXNzIjoiQjBfUFJPQ0VTU19MSU1JVFMiLCJpc3N1ZWRfYXQiOjE3OTMzNDYzMjEuMDg5NTM3LCJrZXlfaWQiOiI2MGJjNTUxZTJiODMwZmVlIiwicG9saWN5X2hhc2giOiIyZWRmYTBkZjYwN2NjZmY3MzlkMzBmNWJiOWE4YjRmNmRmMmExNTgzNjc0NmMzNWNiZWI1ZDA5MDJjNGNmNTA2IiwicnVuX2lkIjoiQ2xvdWQgTWV0YWRhdGEgQ1ZFcyIsInZlcnNpb24iOjF9.97704bb216456535bc49b8433479647e627f12a11b25059cb71c9d42ecc63586"
+  "receipt_signature": "1691afd32de4048c349ebeb8d28795797b22974f28689340663459025b9a6597",
+  "issued_at": 1796695591.7655206,
+  "attestation": "eyJhbGdvcml0aG1faWQiOiJIUzI1NiIsImF1ZGl0X2hlYWRfaGFzaCI6IjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJiYWNrZW5kX2NsYXNzIjoiQjBfUFJPQ0VTU19MSU1JVFMiLCJpc3N1ZWRfYXQiOjE3OTY2OTU1OTEuNTkyMzg3LCJrZXlfaWQiOiJiZWM1MGRiNDBkZTk4NWVhIiwicG9saWN5X2hhc2giOiIyZWRmYTBkZjYwN2NjZmY3MzlkMzBmNWJiOWE4YjRmNmRmMmExNTgzNjc0NmMzNWNiZWI1ZDA5MDJjNGNmNTA2IiwicnVuX2lkIjoiQ2xvdWQgTWV0YWRhdGEgQ1ZFcyIsInZlcnNpb24iOjF9.f26afdfdbd79c3353e6248c95a1ea9486587c5f9bf14fef9d92946c364873f4a",
+  "receipt_format_version": 2,
+  "receipt_ed25519_key_id": "ca2e3ae43b7d6c55",
+  "receipt_ed25519": "Lxf3DODrm5vthRRuh60uEYh-FQJedeUmKP6LZ9MueFTBsy9UqvwFqbx0wVtInj3RZQ887MlCjIpfTwvlKX_KBQ"
 }

@@ -1,0 +1,36 @@
+cff-version: 1.2.0
+message: "If you use the ASL conformance kit, cite it as below."
+title: "ASL Conformance Kit"
+abstract: >-
+  Language-neutral conformance vectors, a standard-library verifier, and the
+  public exploit benchmark bundles with their signed receipts for the Agent
+  Safety Layer. The kit is the empirical realization of the Boundary Assurance
+  Stack formalism due to Abbas Raftari, "From Reactive Containment to
+  Proactive Assurance" (arXiv:2610.12463, 2026).
+type: software
+version: 1.0.0
+date-released: "2026-12-08"
+repository-code: "https://github.com/Raja549h/helper"
+url: "https://github.com/Raja549h/helper"
+keywords:
+  - conformance
+  - test vectors
+  - agent safety
+  - assurance
+authors:
+  - family-names: Tulshan
+    given-names: Raj Sunil
+    alias: Raja549h
+references:
+  - type: article
+    title: "From Reactive Containment to Proactive Assurance"
+    year: 2026
+    authors:
+      - family-names: Raftari
+        given-names: Abbas
+    identifiers:
+      - type: other
+        value: "arXiv:2610.12463"
+    notes: >-
+      Source of the Boundary Assurance Stack formalism that this kit realizes
+      empirically.

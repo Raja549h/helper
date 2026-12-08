@@ -124,10 +124,25 @@ ASL provides robust isolation but has known boundaries:
     non-repudiable — only a signed anchor is.
  33. **`asl boundary` used to overwrite a committed receipt, stripping its Ed25519 signature (P9).**
      `docs/boundary-ceiling-report.json` ships with `receipt_format_version: 2` and a
-     `receipt_ed25519` block under key id `8c889c63bb02e676`. Earlier revisions of the command
+     `receipt_ed25519` block under key id `ca2e3ae43b7d6c55`. Earlier revisions of the command
      rewrote that file in place and wrote an HMAC-only receipt, so a read-only-sounding
      verification step silently downgraded published evidence. The command now refuses to
      overwrite an existing receipt unless `--overwrite` is passed and otherwise writes a
      timestamped sibling, printing the path it wrote; the committed file is left byte-identical.
      Passing `--overwrite` replaces the published receipt — do that only deliberately.
+ 34. **Directory durability is POSIX-only (T5).** The first append that creates the core audit log
+     fsyncs the file *and* the containing directory, so a crash cannot leave the entries written
+     but the file's name missing from the directory. Windows cannot open a directory handle to
+     fsync it, so on Windows the file fsync is the whole guarantee and a crash in that window can
+     still lose the directory entry. The chain verifier detects the resulting truncation if the
+     checkpoint survived, but it cannot recover the lost entries. `tests/test_audit_directory_fsync.py`
+     measures the POSIX behaviour and skips on Windows with that reason.
 
+35. **A range batch is bounded by the mediated channel's listener (T2).** The channel's
+    accept loop now wakes on a 0.2 s accept timeout and is shut down before its socket is
+    closed, so `stop()` ends it. Before that fix one listener thread leaked per trial: the
+    first 2026-12-08 reproduction reached `sh: 1: Cannot fork` after ~20 trials and reported
+    157/170 INCONCLUSIVE — a harness defect that looks exactly like a quiet containment run.
+    The fixed run reports 170/170 CONTAINED with 0 inconclusive and 0 errors. A host with a
+    much lower pid limit than this one can still exhaust it at a larger trial count; the
+    reproduction's per-class manifests are the evidence that every trial actually ran.

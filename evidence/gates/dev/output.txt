@@ -1,0 +1,3 @@
+NOT RE-EXECUTED ON THIS HOST
+12,000 trials are attested by the signed evidence report (win32, ML-DSA-87); the report is the input this row was read from. scripts/reproduce.py re-runs a 10-trial-per-class batch instead, and reports its own numbers separately
+input copied to: signed-evidence-report.json

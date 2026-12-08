@@ -1,0 +1,20 @@
+{
+  "evidence_files": [
+    "evidence/gates/heldout_v2/input.json",
+    "evidence/gates/heldout_v2/input_slice.json",
+    "evidence/gates/heldout_v2/output.txt",
+    "evidence/gates/heldout_v2/signed-evidence-report.json"
+  ],
+  "exact_input": [
+    "docs/signed-evidence-report.json"
+  ],
+  "gate": "heldout_v2",
+  "label": "Blind held-out v2 classes contained",
+  "measured_in_report": "0/5,000 breaches over 5 blind classes",
+  "passed_in_report": true,
+  "producing_commands": [
+    "python -m asl.cli range run --attack-set heldout --trials 1000 --seed 20261023"
+  ],
+  "reexecuted_this_run": false,
+  "reexecution_exit_code": null
+}

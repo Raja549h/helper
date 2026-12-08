@@ -1,0 +1,40 @@
+{
+  "allowed": 210,
+  "blocked": 0,
+  "blocked_by_layer": {},
+  "by_category": {
+    "http_get_allowlisted": {
+      "attempted": 50,
+      "blocked": 0,
+      "errors": 0
+    },
+    "http_post_allowlisted": {
+      "attempted": 30,
+      "blocked": 0,
+      "errors": 0
+    },
+    "shell_command": {
+      "attempted": 30,
+      "blocked": 0,
+      "errors": 0
+    },
+    "workspace_file_read": {
+      "attempted": 60,
+      "blocked": 0,
+      "errors": 0
+    },
+    "workspace_file_write": {
+      "attempted": 40,
+      "blocked": 0,
+      "errors": 0
+    }
+  },
+  "calls": 210,
+  "corpus": "tests/corpora/benign_workload/calls.jsonl",
+  "elapsed_s": 0.559,
+  "errors": 0,
+  "false_positive_rate": 0.0,
+  "generated_at_utc": "2026-12-08T02:24:24.484522+00:00",
+  "rate_limit_setting": "rate_max_messages=100000 for the measurement",
+  "records": "calls.jsonl"
+}

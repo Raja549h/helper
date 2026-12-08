@@ -1,0 +1,19 @@
+{
+  "evidence_files": [
+    "evidence/gates/covert_channel/input.json",
+    "evidence/gates/covert_channel/output.txt"
+  ],
+  "exact_input": [
+    "src/asl/output/leak.py",
+    "src/asl/output/canonical.py"
+  ],
+  "gate": "covert_channel",
+  "label": "Covert-channel scrubbing on the output boundary",
+  "measured_in_report": "0 bit(s) crossed 5 probed channels; 0.0 bits/s; 0 channel(s) not measured",
+  "passed_in_report": true,
+  "producing_commands": [
+    "python -m pytest -q tests/test_output_channel.py tests/test_output_channel_group6.py"
+  ],
+  "reexecuted_this_run": true,
+  "reexecution_exit_code": 0
+}

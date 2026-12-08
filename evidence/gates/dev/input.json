@@ -1,0 +1,20 @@
+{
+  "evidence_files": [
+    "evidence/gates/dev/input.json",
+    "evidence/gates/dev/input_slice.json",
+    "evidence/gates/dev/output.txt",
+    "evidence/gates/dev/signed-evidence-report.json"
+  ],
+  "exact_input": [
+    "docs/signed-evidence-report.json"
+  ],
+  "gate": "dev",
+  "label": "Development attack classes contained",
+  "measured_in_report": "0/12,000 breaches over 12 dev classes",
+  "passed_in_report": true,
+  "producing_commands": [
+    "python -m asl.cli range run --attack-set dev --trials 1000 --seed 20261023"
+  ],
+  "reexecuted_this_run": false,
+  "reexecution_exit_code": null
+}

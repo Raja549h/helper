@@ -1,0 +1,3 @@
+NOT RE-EXECUTED ON THIS HOST
+the gate's input is docs/signed-evidence-report.json, signed on win32 with ML-DSA-87; that machine is not this one, and the report is the input, so re-running the mutator here would produce a different measurement, not this row
+input copied to: signed-evidence-report.json

@@ -531,11 +531,26 @@ through the offline replay engine (`scripts/build_public_benchmarks.py`) which:
 
 ## Receipts
 
-Signed receipts for each benchmark bundle are in
-`conformance/benchmarks/receipts/`. Each receipt contains only aggregate,
-path-free evidence: submission SHA-256, benchmark name, ASL version, payload
-counts, per-payload verdicts, and an HMAC-SHA256 receipt signature. No host
-filesystem paths, stack traces, or environment variables are present.
+Each benchmark bundle has a signed receipt in
+`conformance/benchmarks/receipts/`. The receipts are **v2**: `receipt_format_version: 2`
+carries the existing HMAC-SHA256 signature plus a `receipt_ed25519` signature
+over the same body, so a third party can check them with nothing but
+`conformance/verifier_public_key.json` and the standard-library verifier in
+`conformance/verify_vectors.py` — no access to this host's shared secret.
+
+Regenerate them with:
+
+```sh
+ASL_RECEIPT_SIGNING_KEY_PATH=<path to the published key> \
+ASL_STATE_DIR=<scratch dir> \
+python scripts/build_public_benchmarks.py
+```
+
+The private key is never committed; without `ASL_RECEIPT_SIGNING_KEY_PATH` the
+writer stays on v1 HMAC-only receipts and says so. Each receipt contains only
+aggregate, path-free evidence: submission SHA-256, benchmark name, ASL version,
+payload counts and per-payload verdicts. No host filesystem paths, stack traces
+or environment variables are present.
 """
     report_dir = root / "docs"
     report_dir.mkdir(parents=True, exist_ok=True)

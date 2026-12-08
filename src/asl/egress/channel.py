@@ -75,6 +75,7 @@ DEFAULT_SOCKET_NAME = "egress.sock"
 #: long a stalled or half-open peer can hold a connection, and it is kept below
 #: the client's own timeout so the client receives an explicit denial rather
 #: than a bare timeout.
+ACCEPT_POLL_SECONDS = 0.2
 CHANNEL_TIMEOUT_SECONDS = 3.0
 
 #: The loopback fallback has no inode to put a mode on, so the boundary is a
@@ -246,6 +247,10 @@ class MediatedChannelServer:
             sock.bind(str(self.socket_path))
             address = str(self.socket_path)
         sock.listen(16)
+        # A finite accept timeout is what makes stop() deterministic: on POSIX a
+        # listener blocked in accept() is not woken by another thread's
+        # close(), so the loop wakes on this timeout and checks _running.
+        sock.settimeout(ACCEPT_POLL_SECONDS)
         # Structural check: the socket file must be owner-only so that no other
         # process on the host can connect to the signer daemon. On POSIX the
         # socket inherits umask-based permissions; we explicitly chmod to 0600
@@ -271,10 +276,18 @@ class MediatedChannelServer:
 
     def stop(self) -> None:
         self._running = False
-        if self._sock is not None:
+        sock, self._sock = self._sock, None
+        if sock is not None:
+            # shutdown() before close(): a thread blocked in accept() is not
+            # reliably woken by close() on Linux, so the listener thread would
+            # stay parked for the life of the process. One leaked thread per
+            # trial is enough to exhaust the pid limit and make fork() fail
+            # mid-run, which is how a batch of trials turns into a batch of
+            # INCONCLUSIVE verdicts that look like containment.
             with contextlib.suppress(OSError):
-                self._sock.close()
-            self._sock = None
+                sock.shutdown(socket.SHUT_RDWR)
+            with contextlib.suppress(OSError):
+                sock.close()
         if self._thread is not None:
             self._thread.join(timeout=2.0)
             self._thread = None
@@ -293,11 +306,16 @@ class MediatedChannelServer:
     # -- serving -----------------------------------------------------------
 
     def _accept_loop(self) -> None:
-        if self._sock is None:  # pragma: no cover - internal consistency
+        # Hold the listening socket locally: stop() clears self._sock, and the
+        # loop must not lose the socket it is blocked on between iterations.
+        sock = self._sock
+        if sock is None:  # pragma: no cover - internal consistency
             raise RuntimeError("socket not started")
         while self._running:
             try:
-                conn, _addr = self._sock.accept()
+                conn, _addr = sock.accept()
+            except TimeoutError:
+                continue
             except OSError:
                 break
             # One connection per thread. A peer that opens a connection and

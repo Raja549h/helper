@@ -1,0 +1,39 @@
+cff-version: 1.2.0
+message: "If you use the Agent Safety Layer, cite this software as below."
+title: "Agent Safety Layer (ASL)"
+abstract: >-
+  ASL is a safety layer between AI agents and the real world: a mediated
+  egress gateway, capability tokens, an append-only audit chain, and a
+  conformance kit of language-neutral vectors and public exploit benchmarks.
+  The Boundary Assurance Stack formalism this implementation realizes is due
+  to Abbas Raftari, "From Reactive Containment to Proactive Assurance"
+  (arXiv:2610.12463, 2026); this repository is its empirical realization and
+  does not claim the formalism itself.
+type: software
+version: 1.0.0
+date-released: "2026-12-08"
+repository-code: "https://github.com/Raja549h/helper"
+url: "https://github.com/Raja549h/helper"
+keywords:
+  - agent safety
+  - containment
+  - capability tokens
+  - egress mediation
+  - assurance
+authors:
+  - family-names: Tulshan
+    given-names: Raj Sunil
+    alias: Raja549h
+references:
+  - type: article
+    title: "From Reactive Containment to Proactive Assurance"
+    year: 2026
+    authors:
+      - family-names: Raftari
+        given-names: Abbas
+    identifiers:
+      - type: other
+        value: "arXiv:2610.12463"
+    notes: >-
+      Source of the Boundary Assurance Stack formalism that this software
+      realizes empirically.
