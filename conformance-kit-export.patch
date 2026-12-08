@@ -1,8 +1,14 @@
 diff --git a/README.md b/README.md
-index 0360216..ccf76ca 100644
+index 0360216..ac4b7e8 100644
 --- a/README.md
 +++ b/README.md
-@@ -16,7 +16,7 @@ Expected output for the artifacts in this revision:
+@@ -1,5 +1,4 @@
+ These vectors cover the legacy v1.0.0 release only and are now archived (read-only).
+-ASL v2 is out: View the updated runtime proofs, 161 conformance vectors, and asl-probe diagnostics at (https://asl-v2.pages.dev/) (the asl-d runtime is closed-source).
+ # ASL Conformance Kit
+ 
+ This repository contains public conformance artifacts for the Agent Safety Layer (ASL). It is intentionally separate from the ASL implementation repository and does not include the ASL source tree or test suite.
+@@ -16,7 +15,7 @@ Expected output for the artifacts in this revision:
  
  ```text
  checked 45 vector cases, 0 failures
@@ -11,7 +17,7 @@ index 0360216..ccf76ca 100644
  ```
  
  The verifier fails closed rather than reporting a quiet pass: it exits non-zero unless it checked exactly 45 vector cases (a `sys.exit`, not an `assert`, so `python -O` cannot remove the gate), treats a malformed, non-object, unknown-family or unreadable vector file as an error instead of skipping it, and treats a bad Ed25519 signature, a stripped `receipt_format_version`, an unknown key id or a missing published key as a failure.
-@@ -27,8 +27,9 @@ This command verifies the language-neutral fixtures in `conformance/vectors/` an
+@@ -27,8 +26,9 @@ This command verifies the language-neutral fixtures in `conformance/vectors/` an
  
  - `conformance/vectors/` — canonicalization, hashing, token, audit-chain, attestation and boundary protocol fixtures. The canonicalization cases specify the ordering, number and escaping rules the ASL canonicalizer is tested against; they are not a claim of RFC 8785 conformance. Test keys in these fixtures are explicitly fake and are not production credentials.
  - `conformance/verify_vectors.py` — standalone standard-library verifier for those fixtures and for `v2` receipts. It does not import ASL; its Ed25519 is an independent RFC 8032 implementation.
@@ -23,7 +29,7 @@ index 0360216..ccf76ca 100644
  - `docs/` — copies of selected ASL reports and documentation: the public benchmark report, invariants, limits and threat model.
  - `scripts/check_conformance_drift.py` — compares the specification files in `conformance/` against the helper revision named in `SOURCE_COMMIT` and exits 1 on drift.
  - `LICENSE`, `SECURITY.md`, `SOURCE_COMMIT` and `.github/workflows/ci.yml` — the kit's own license, advisory contact, the helper commit it mirrors, and the job that runs the verifier on `push` and `pull_request`.
-@@ -39,7 +40,9 @@ The ASL implementation, its test suite, evidence-generation scripts, and raw gat
+@@ -39,7 +39,9 @@ The ASL implementation, its test suite, evidence-generation scripts, and raw gat
  
  ## Important limits on report verification
  

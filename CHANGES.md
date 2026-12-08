@@ -136,3 +136,14 @@ helper checkout's `HEAD`, so it passes on `cf262dd` and fails on any later
 commit with `DRIFT: SOURCE_COMMIT is stale` — including the commit that adds
 this patch, which cannot name itself. The tree comparison, which is the actual
 drift condition, reports `no conformance drift` on both.
+
+## Removed the outbound pointer to a separate product release
+
+Both `README.md` files carried a banner pointing readers at a different,
+unrelated product release hosted elsewhere. Neither repository contains or
+verifies that product, so both pointers are gone: this repository's `README.md`
+directly, and the kit's through `conformance-kit-export.patch`.
+
+Nothing else that says `v2` was touched. Every remaining use is part of this
+snapshot: `receipt_format_version: 2` (the Ed25519 receipt format the verifier
+checks), the `asl.witness.v2` wire schema, and the `heldout_v2` attack classes.

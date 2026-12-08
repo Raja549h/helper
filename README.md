@@ -1,5 +1,5 @@
 > **This repository is ASL v1.0.0 — archived.** It is kept as the artefact evaluated in the
-> accompanying paper. The current product is **v2**: <https://asl-v2.pages.dev/>
+> accompanying paper.
 >
 > For what this snapshot can and cannot prove, read *What this snapshot can and cannot prove*
 > below before drawing conclusions from anything else here.
